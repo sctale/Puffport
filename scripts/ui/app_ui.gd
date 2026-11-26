@@ -846,11 +846,18 @@ func show_bag_prompt(run_sim: PuffRunSim) -> void:
 	var rarity_color := str(template.get("rarity_color", "#5BC0BE"))
 	bag_value_label.text = "%s · %d 星星币 · 占 %d 格" % [str(template.get("rarity_name", "普通")), int(template.get("value", 0)), int(template.get("slots", 1))]
 	bag_value_label.add_theme_color_override("font_color", PuffTheme.color(rarity_color))
-	var lowest: Dictionary = run_sim.inventory.lowest_by_value()
-	if lowest.is_empty():
-		bag_swap_button.text = "换下最低价值"
+	var plan: Dictionary = run_sim.swap_plan_for_pending()
+	var plan_entries: Array = plan.get("entries", [])
+	bag_swap_button.disabled = not bool(plan.get("fits", false))
+	if bag_swap_button.disabled:
+		bag_swap_button.text = "换不下：需要再腾 %d 格" % int(plan.get("need", 0))
+	elif plan_entries.is_empty():
+		bag_swap_button.text = "直接收进背包"
+	elif plan_entries.size() == 1:
+		var only: Dictionary = plan_entries[0]
+		bag_swap_button.text = "换下「%s」（%d）" % [str(only.get("name", "")), int(only.get("value", 0))]
 	else:
-		bag_swap_button.text = "换下「%s」（%d）" % [str(lowest.get("name", "")), int(lowest.get("value", 0))]
+		bag_swap_button.text = "换下 %d 件，腾 %d 格" % [plan_entries.size(), int(plan.get("freed", 0))]
 	bag_partner_button.disabled = not run_sim.can_partner_take_pending()
 	if bag_partner_button.disabled:
 		bag_partner_button.text = "交给豆豆（只剩 %d 格）" % run_sim.partner_inventory.free_slots()

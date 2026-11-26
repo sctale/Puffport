@@ -1316,18 +1316,19 @@ func _spawn_giant_stomp(pos: Vector2) -> void:
 	cleanup.tween_callback(root.queue_free)
 
 
-func spawn_tracer(from: Vector2, to: Vector2, hex: String, thickness: float = 0.03) -> void:
+func spawn_tracer(from: Vector2, to: Vector2, hex: String, thickness: float = 0.03) -> MeshInstance3D:
 	if fx_root == null or from.distance_to(to) < 0.01:
-		return
+		return null
 	var a := Vector3(from.x, 0.62, from.y)
 	var b := Vector3(to.x, 0.62, to.y)
 	var node := PuffMeshKit.box_between(fx_root, a, b, thickness, hex, 2.8, "Tracer")
 	if node == null:
-		return
+		return null
 	node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	var tween := create_tween()
 	tween.tween_property(node, "scale", Vector3(0.08, 0.15, 0.15), 0.13)
 	tween.tween_callback(node.queue_free)
+	return node
 
 
 func spawn_muzzle_flash(pos: Vector2, hex: String) -> void:

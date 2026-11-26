@@ -228,8 +228,10 @@ func _process(delta: float) -> void:
 				break
 	if sim.awaiting_choice and not bag_open:
 		if demo_mode:
-			var auto_mode := "partner" if sim.can_partner_take_pending() else "swap"
-			var dropped: Dictionary = sim.resolve_pending(auto_mode)
+			var auto_mode := "partner" if sim.can_partner_take_pending() else ("swap" if sim.can_swap_pending() else "drop")
+			var auto_dropped: Array[Dictionary] = sim.resolve_pending(auto_mode)
+			if not auto_dropped.is_empty():
+				print("DEMO_BAG dropped=%d mode=%s" % [auto_dropped.size(), auto_mode])
 			_handle_events(sim.drain_events())
 			bag_open = false
 		else:
@@ -309,12 +311,15 @@ func _handle_events(events: Array[Dictionary]) -> void:
 func _resolve_bag(mode: String) -> void:
 	if sim == null:
 		return
-	var dropped: Dictionary = sim.resolve_pending(mode)
+	var dropped: Array[Dictionary] = sim.resolve_pending(mode)
 	bag_open = false
 	ui.resume_after_choice()
 	_handle_events(sim.drain_events())
 	if not dropped.is_empty():
-		ui.push_toast("背包满，换下了「%s」" % str(dropped.get("name", "")), "#FFD166", 2.0)
+		var names: Array[String] = []
+		for entry in dropped:
+			names.append(str(entry.get("name", "物资")))
+		ui.push_toast("背包满，换下了「%s」" % "、".join(names), "#FFD166", 2.0)
 
 
 func _finish_run() -> void:

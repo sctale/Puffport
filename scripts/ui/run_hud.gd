@@ -38,6 +38,12 @@ var _style_cream: StyleBoxFlat
 var _style_coral: StyleBoxFlat
 var _style_toast: StyleBoxFlat
 var _style_map: StyleBoxFlat
+var _style_objective: StyleBoxFlat
+var _style_pursuit: StyleBoxFlat
+var _style_pursuit_urgent: StyleBoxFlat
+var _style_bag: StyleBoxFlat
+var _style_slot_empty: StyleBoxFlat
+var _slot_style_cache: Dictionary = {}
 var _safe := {"left": 0.0, "top": 0.0, "right": 0.0, "bottom": 0.0}
 var _range_back_rect := Rect2()
 var _pause_center := Vector2.ZERO
@@ -56,6 +62,12 @@ func _ready() -> void:
 	_style_coral = PuffTheme.stylebox("#E47A68", "", 0, 20, true, 0)
 	_style_toast = PuffTheme.stylebox("183F3D", "", 0, 20, true, 0)
 	_style_map = PuffTheme.stylebox("173E3B", "315E57", 1, 16, true, 0)
+	_style_objective = PuffTheme.stylebox("173E3B", "315E57", 1, 14, false, 0)
+	_style_pursuit = PuffTheme.stylebox("3B3526", "#FFC24A", 1, 16, true, 0)
+	_style_pursuit_urgent = PuffTheme.stylebox("4A2B23", "#FFC24A", 2, 16, true, 0)
+	_style_bag = PuffTheme.stylebox("163E3B", "", 0, 16, false, 0)
+	_style_bag.bg_color.a = 0.74
+	_style_slot_empty = PuffTheme.stylebox("FFF6E1", "D8C9AC", 1, 7, false, 0)
 	_style_toast.shadow_size = 5
 	weapon_icon = PuffWeaponIcon.new()
 	weapon_icon.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -144,17 +156,14 @@ func _process(delta: float) -> void:
 		last_weapon_id = weapon_id
 		weapon_icon.set_weapon(weapon)
 	if enabled and not paused and not bag_open:
-		var keyboard_move := Vector2.ZERO
-		if Input.is_key_pressed(KEY_A) or Input.is_key_pressed(KEY_LEFT):
-			keyboard_move.x -= 1.0
-		if Input.is_key_pressed(KEY_D) or Input.is_key_pressed(KEY_RIGHT):
-			keyboard_move.x += 1.0
-		if Input.is_key_pressed(KEY_W) or Input.is_key_pressed(KEY_UP):
-			keyboard_move.y += 1.0
-		if Input.is_key_pressed(KEY_S) or Input.is_key_pressed(KEY_DOWN):
-			keyboard_move.y -= 1.0
+		var keyboard_move := _keyboard_vector(
+			Input.is_key_pressed(KEY_W) or Input.is_key_pressed(KEY_UP),
+			Input.is_key_pressed(KEY_S) or Input.is_key_pressed(KEY_DOWN),
+			Input.is_key_pressed(KEY_A) or Input.is_key_pressed(KEY_LEFT),
+			Input.is_key_pressed(KEY_D) or Input.is_key_pressed(KEY_RIGHT)
+		)
 		if not joy_active:
-			move_vector = keyboard_move.limit_length(1.0)
+			move_vector = keyboard_move
 			move_value = move_vector.x
 		var key_fire := Input.is_key_pressed(KEY_J)
 		var wants_fire := fire_touch or key_fire
@@ -284,6 +293,20 @@ func _apply_joystick_delta(delta: Vector2) -> void:
 	move_value = move_vector.x
 
 
+func _keyboard_vector(up: bool, down: bool, left: bool, right: bool) -> Vector2:
+	# 屏幕方向上 = 地图 y-；键盘只做调试输入，契约必须和触屏一致。
+	var value := Vector2.ZERO
+	if left:
+		value.x -= 1.0
+	if right:
+		value.x += 1.0
+	if up:
+		value.y -= 1.0
+	if down:
+		value.y += 1.0
+	return value.limit_length(1.0)
+
+
 func _near(pos: Vector2, center: Vector2, radius: float) -> bool:
 	return pos.distance_to(center) <= radius
 
@@ -386,7 +409,7 @@ func _draw_shields() -> void:
 		var delta := core_pos - Vector2(float(sim.player["x"]), float(sim.player["y"]))
 		objective = "核心 %d 米 %s" % [int(round(delta.length())), _map_arrow(delta)]
 	var chip_rect := Rect2(size.x * 0.5 - 132.0, y + 25.0, 264.0, 30.0)
-	draw_style_box(PuffTheme.stylebox("173E3B", "315E57", 1, 14, false, 0), chip_rect)
+	draw_style_box(_style_objective, chip_rect)
 	draw_string(font_bold, Vector2(chip_rect.position.x + 16.0, chip_rect.position.y + 21.0), objective, HORIZONTAL_ALIGNMENT_LEFT, -1, 16, Color(0.87, 0.96, 0.9, 0.98))
 	if has_core and sim.gate_inside:
 		var gp := sim.gate_hold / maxf(0.001, float(sim.tuning.get("extract_hold", 2.5)))
@@ -460,9 +483,9 @@ func _draw_pursuit() -> void:
 	var rect := Rect2(size.x * 0.5 - 160.0, top, 320.0, 48.0)
 	var urgent := float(sim.pursuit_time) <= 8.0
 	var pulse := 0.5 + 0.5 * sin(_pulse * 7.0)
-	var bg := PuffTheme.stylebox("4A2B23" if urgent else "3B3526", "#FFC24A", 2 if urgent else 1, 16, true, 0)
+	var bg := _style_pursuit_urgent if urgent else _style_pursuit
 	if urgent:
-		bg.border_color = Color("#FFC24A").lerp(Color("#F06B52"), pulse * 0.55)
+		_style_pursuit_urgent.border_color = Color("#FFC24A").lerp(Color("#F06B52"), pulse * 0.55)
 	draw_style_box(bg, rect)
 	# 警示菱形
 	var icon_center := Vector2(rect.position.x + 25.0, rect.position.y + 24.0)
@@ -496,9 +519,7 @@ func _draw_inventory() -> void:
 	var gap := 4.0
 	var group_gap := 13.0
 	var slots_y := start.y + 18.0
-	var bag_back := PuffTheme.stylebox("163E3B", "", 0, 16, false, 0)
-	bag_back.bg_color.a = 0.74
-	draw_style_box(bag_back, Rect2(start.x - 10.0, start.y - 17.0, 349.0, 72.0))
+	draw_style_box(_style_bag, Rect2(start.x - 10.0, start.y - 17.0, 349.0, 72.0))
 	draw_string(font_bold, start, "回收背包", HORIZONTAL_ALIGNMENT_LEFT, -1, 15, Color(0.96, 1.0, 0.94, 1.0))
 	_draw_inventory_group(sim.inventory, Vector2(start.x, slots_y), 6, slot_w, gap)
 	var partner_x := start.x + 6 * (slot_w + gap) + group_gap
@@ -509,19 +530,26 @@ func _draw_inventory() -> void:
 func _draw_inventory_group(inv: PuffInventory, origin: Vector2, slot_count: int, slot_w: float, gap: float) -> void:
 	for i in slot_count:
 		var rect := Rect2(origin.x + i * (slot_w + gap), origin.y, slot_w, 28.0)
-		draw_style_box(PuffTheme.stylebox("FFF6E1", "D8C9AC", 1, 7, false, 0), rect)
+		draw_style_box(_style_slot_empty, rect)
 	var cursor := 0
 	for item in inv.items:
 		var slots := maxi(1, int(item.get("slots", 1)))
 		var color := PuffTheme.color(str(item.get("color", "#FFD166")))
 		var width := float(slots) * slot_w + float(slots - 1) * gap
 		var rect := Rect2(origin.x + cursor * (slot_w + gap), origin.y + 2.0, width, 24.0)
-		draw_style_box(PuffTheme.stylebox(color.darkened(0.12).to_html(), color.lightened(0.25).to_html(), 2, 7, false, 0), rect)
+		draw_style_box(_item_slot_style(color), rect)
 		if str(item.get("id", "")) == "core":
 			draw_circle(rect.position + rect.size * 0.5, 6.0, Color("#D9FFF0"))
 		else:
 			draw_circle(rect.position + rect.size * 0.5, 4.5, color.lightened(0.25))
 		cursor += slots
+
+
+func _item_slot_style(color: Color) -> StyleBoxFlat:
+	var key := color.to_html()
+	if not _slot_style_cache.has(key):
+		_slot_style_cache[key] = PuffTheme.stylebox(color.darkened(0.12).to_html(), color.lightened(0.25).to_html(), 2, 7, false, 0)
+	return _slot_style_cache[key] as StyleBoxFlat
 
 
 func _draw_weapon_panel() -> void:

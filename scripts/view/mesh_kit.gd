@@ -218,8 +218,16 @@ static func box_between(parent: Node3D, a: Vector3, b: Vector3, thickness: float
 	var length := delta.length()
 	if length <= 0.001:
 		return null
-	var node := box(parent, (a + b) * 0.5, Vector3(length, thickness, thickness), hex, Vector3.ZERO, emission, name)
-	node.rotation.z = atan2(delta.y, delta.x)
+	var mesh := BoxMesh.new()
+	# 长轴放在局部 Z，才能用 looking_at 指向任意三维方向。
+	mesh.size = Vector3(thickness, thickness, length)
+	var node := make_mesh_instance(mesh, material(hex, emission), name)
+	node.position = (a + b) * 0.5
+	var up := Vector3.UP
+	if absf(delta.normalized().dot(up)) > 0.999:
+		up = Vector3.RIGHT
+	node.basis = Basis.looking_at(delta.normalized(), up)
+	parent.add_child(node)
 	return node
 
 

@@ -840,16 +840,6 @@ func _enemy_patrol(enemy: Dictionary, dt: float) -> void:
 		_move_enemy_plane(enemy, dir.normalized() * float(enemy["speed"]) * 0.35 * dt)
 
 
-func _clamp_patrol(enemy: Dictionary) -> void:
-	var center := Vector2(float(enemy.get("patrol_center", enemy["x"])), float(enemy.get("patrol_center_y", enemy["y"])))
-	var range_value := float(enemy.get("patrol_range", 2.0))
-	var p := Vector2(float(enemy["x"]), float(enemy["y"]))
-	if p.distance_to(center) > range_value:
-		p = center + (p - center).normalized() * range_value
-		enemy["x"] = p.x
-		enemy["y"] = p.y
-
-
 func _damage_player(amount: int, source: Vector2) -> void:
 	if float(player["invuln"]) > 0.0 or state != "playing":
 		return
@@ -881,9 +871,12 @@ func _update_ammo_drops(dt: float) -> void:
 			var amount := int(drop["amount"])
 			if bool(drop.get("repair", false)):
 				var shield_cap := int(tuning.get("shields", 5))
-				if int(player["shields"]) < shield_cap:
-					player["shields"] = mini(shield_cap, int(player["shields"]) + 1)
-					events.append({"type": "repair", "position": Vector2(float(drop["x"]), float(drop["y"])), "shields": int(player["shields"])})
+				if int(player["shields"]) >= shield_cap:
+					# 护盾满时不要吃掉修理包，留在原地等下次受伤。
+					remaining.append(drop)
+					continue
+				player["shields"] = mini(shield_cap, int(player["shields"]) + 1)
+				events.append({"type": "repair", "position": Vector2(float(drop["x"]), float(drop["y"])), "shields": int(player["shields"])})
 				continue
 			for weapon_state in weapon_states:
 				var reserve := int(weapon_state["reserve"])
@@ -900,12 +893,19 @@ func _update_ammo_drops(dt: float) -> void:
 func _update_loot() -> void:
 	if awaiting_choice:
 		return
+	var player_pos := Vector2(float(player["x"]), float(player["y"]))
+	var pickup_radius := float(tuning.get("pickup_radius", 1.15))
 	for entry in loot:
-		if not bool(entry["alive"]) or bool(entry["ignored"]):
+		if not bool(entry["alive"]):
 			continue
 		var pos := Vector2(float(entry["x"]), float(entry["y"]))
-		var player_pos := Vector2(float(player["x"]), float(player["y"]))
-		if player_pos.distance_to(pos) > float(tuning.get("pickup_radius", 1.15)):
+		var distance := player_pos.distance_to(pos)
+		if bool(entry.get("ignored", false)):
+			# “先放着”只是暂时跳过；离开拾取圈后自动恢复，孩子可以回头再捡。
+			if distance > pickup_radius * 1.7:
+				entry["ignored"] = false
+			continue
+		if distance > pickup_radius:
 			continue
 		var template: Dictionary = entry["template"]
 		if inventory.can_add(template):
@@ -922,21 +922,37 @@ func _update_loot() -> void:
 			return
 
 
-func resolve_pending(mode: String) -> Dictionary:
+func swap_plan_for_pending() -> Dictionary:
 	if not awaiting_choice or pending_pickup.is_empty():
-		return {}
+		return {"fits": false, "entries": [], "indices": [], "freed": 0, "need": 0}
+	return inventory.plan_swap(pending_pickup["template"])
+
+
+func can_swap_pending() -> bool:
+	return awaiting_choice and not pending_pickup.is_empty() and bool(inventory.plan_swap(pending_pickup["template"])["fits"])
+
+
+func resolve_pending(mode: String) -> Array[Dictionary]:
+	if not awaiting_choice or pending_pickup.is_empty():
+		return []
 	var entry: Dictionary = pending_pickup["entry"]
 	var template: Dictionary = pending_pickup["template"]
-	var dropped: Dictionary = {}
+	var dropped: Array[Dictionary] = []
 	if mode == "swap":
-		dropped = inventory.replace_lowest(template, str(entry["id"]))
-		entry["alive"] = false
-		events.append(_loot_event("pickup", Vector2(float(entry["x"]), float(entry["y"])), template))
-		if str(template.get("id", "")) == "core":
-			events.append({"type": "core_found"})
-			_start_pursuit()
-		if not dropped.is_empty():
-			events.append({"type": "dropped", "item": str(dropped.get("id", "")), "name": str(dropped.get("name", ""))})
+		var plan: Dictionary = inventory.plan_swap(template)
+		if not bool(plan["fits"]):
+			# 防御：界面不应允许换不下，但外部调用也不能让背包超容。
+			entry["ignored"] = true
+			events.append({"type": "loot_ignored", "item": str(template.get("id", "")), "reason": "no_space"})
+		else:
+			dropped = inventory.apply_swap(template, str(entry["id"]))
+			entry["alive"] = false
+			events.append(_loot_event("pickup", Vector2(float(entry["x"]), float(entry["y"])), template))
+			if str(template.get("id", "")) == "core":
+				events.append({"type": "core_found"})
+				_start_pursuit()
+			for removed in dropped:
+				events.append({"type": "dropped", "item": str(removed.get("id", "")), "name": str(removed.get("name", ""))})
 	elif mode == "partner" and partner_inventory.can_add(template):
 		partner_inventory.add_item(template, str(entry["id"]))
 		entry["alive"] = false
@@ -946,7 +962,7 @@ func resolve_pending(mode: String) -> Dictionary:
 			_start_pursuit()
 	else:
 		entry["ignored"] = true
-		events.append({"type": "loot_ignored", "item": str(template.get("id", ""))})
+		events.append({"type": "loot_ignored", "item": str(template.get("id", "")), "reason": "later"})
 	pending_pickup = {}
 	awaiting_choice = false
 	return dropped
@@ -987,11 +1003,11 @@ func _use_tool() -> void:
 				continue
 			var delta := Vector2(float(enemy["x"]), float(enemy["y"])) - origin
 			var dist := delta.length()
-			if dist <= 4.8:
-				enemy["x"] = float(enemy["x"]) + (1.0 if delta.x >= 0.0 else -1.0) * 4.2
+			if dist <= 4.8 and dist > 0.001:
+				# 径向推开，按碰撞推回，避免把机器人塞进墙里。
+				_move_enemy_plane(enemy, delta.normalized() * 4.2)
 				enemy["stun"] = maxf(float(enemy["stun"]), 2.0)
 				enemy["shield_broken"] = maxf(float(enemy["shield_broken"]), 5.0)
-				_clamp_patrol(enemy)
 				found += 1
 		if found == 0:
 			events.append({"type": "tool_empty", "tool": tool_id})
@@ -1002,19 +1018,25 @@ func _use_tool() -> void:
 		var best: Dictionary = {}
 		var best_dist := 6.0
 		for entry in loot:
-			if not bool(entry["alive"]):
+			if not bool(entry["alive"]) or bool(entry.get("ignored", false)):
 				continue
 			var pos := Vector2(float(entry["x"]), float(entry["y"]))
 			var d := pos.distance_to(origin)
-			if d <= 6.0 and d < best_dist:
+			if d <= 6.0 and d < best_dist and geometry.has_line_of_sight(origin, pos, 0.5):
 				best = entry
 				best_dist = d
 		if best.is_empty():
 			events.append({"type": "tool_empty", "tool": tool_id})
 			return
-		var pull := _aim_direction()
-		best["x"] = origin.x + pull.x * 0.55
-		best["y"] = origin.y + pull.y * 0.55
+		var to_loot := Vector2(float(best["x"]), float(best["y"])) - origin
+		var pull_dir := to_loot.normalized() if to_loot.length_squared() > 0.0001 else _aim_direction()
+		var landing := origin + pull_dir * 0.55
+		if geometry.point_blocked(landing, 0.0):
+			landing = origin + pull_dir * 0.2
+		if geometry.point_blocked(landing, 0.0):
+			landing = origin
+		best["x"] = landing.x
+		best["y"] = landing.y
 		tool_cooldown = cooldown
 		events.append({"type": "magnet_pull", "position": origin, "target": str(best["id"])})
 

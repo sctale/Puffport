@@ -12,7 +12,10 @@ func _init() -> void:
 	_test_gate_blocked()
 	_test_partner_net()
 	_test_tools()
+	_test_aim_directions()
 	_test_pending_pickup()
+	_test_repair_keeps_when_full()
+	_test_ignored_reset()
 	_test_pursuit()
 	if errors.is_empty():
 		print("SYSTEMS_OK checks=%d" % checks)
@@ -104,6 +107,7 @@ func _test_tools() -> void:
 	sonic.request_tool()
 	sonic.tick()
 	_check(float(shield["shield_broken"]) > 0.0, "声波推没有破盾")
+	_check(not sonic.geometry.point_blocked(Vector2(float(shield["x"]), float(shield["y"])), 0.0), "声波推把机器人推进了墙里")
 	# 泡泡网
 	var bubble_loadout := PuffData.default_loadout()
 	bubble_loadout["tool"] = "bubble"
@@ -115,7 +119,7 @@ func _test_tools() -> void:
 	bubble.request_tool()
 	bubble.tick()
 	_check(float(can["stun"]) > 0.0, "泡泡网没有罩住罐罐")
-	# 磁力钩
+	# 磁力钩：正前方有空地，应吸到脚边并拾取
 	var magnet_loadout := PuffData.default_loadout()
 	magnet_loadout["tool"] = "magnet"
 	var magnet := PuffRunSim.new(9406, magnet_loadout)
@@ -129,6 +133,24 @@ func _test_tools() -> void:
 	magnet.tick()
 	_check(absf(float(core_entry["x"]) - float(magnet.player["x"])) < 1.2, "磁力钩没有吸动物资")
 	_check(magnet.inventory.used_slots() >= 1 and magnet.inventory.has_core(), "吸到身边的物资没有自动拾取")
+	# 磁力钩不能隔墙吸
+	var blocked := PuffRunSim.new(9410, magnet_loadout)
+	_disable_enemies(blocked)
+	blocked.player["x"] = 16.0
+	blocked.player["y"] = 5.0
+	var behind_wall: Dictionary = {}
+	for entry in blocked.loot:
+		if str(entry["item"]) != "core":
+			behind_wall = entry
+			break
+	for entry in blocked.loot:
+		if entry != behind_wall:
+			entry["alive"] = false
+	behind_wall["x"] = 19.0
+	behind_wall["y"] = 5.0
+	blocked.request_tool()
+	blocked.tick()
+	_check(is_equal_approx(float(behind_wall["x"]), 19.0), "磁力钩隔着玻璃把物资吸走了")
 
 
 func _test_pursuit() -> void:
@@ -156,6 +178,43 @@ func _test_pursuit() -> void:
 	_check(str(sim.result.get("reason", "")) == "pursuit", "巨像失败 result.reason 错误")
 
 
+func _test_aim_directions() -> void:
+	var sim := PuffRunSim.new(9414, PuffData.default_loadout())
+	for enemy in sim.enemies:
+		enemy["alive"] = false
+		enemy["health"] = 0.0
+	sim.enemies[0]["alive"] = true
+	sim.enemies[0]["health"] = sim.enemies[0]["max_health"]
+	sim.player["x"] = 20.0
+	sim.player["y"] = 16.0
+	sim.enemies[0]["x"] = 20.0
+	sim.enemies[0]["y"] = 11.0
+	sim.enemies[0]["patrol_range"] = 0.0
+	sim._update_aim()
+	_check(str(sim.player["aim_target"]) == str(sim.enemies[0]["id"]), "自动瞄准没有选中上方敌人")
+	_check(float(sim.player["aim_y"]) < 15.5, "向上瞄准的 aim_y 没有变小")
+	sim.set_fire(true)
+	sim.tick()
+	var events := sim.drain_events()
+	var trace_y := 0.0
+	var saw_shot := false
+	for ev in events:
+		if str(ev.get("type", "")) == "shot" and not (ev.get("traces", []) as Array).is_empty():
+			var trace: Dictionary = ev["traces"][0]
+			var from_point: Vector2 = trace["from"]
+			var to_point: Vector2 = trace["to"]
+			trace_y = to_point.y - from_point.y
+			saw_shot = true
+			break
+	_check(saw_shot and trace_y < -0.5, "向上开火的实际弹道没有向上")
+
+	sim.set_fire(false)
+	sim.enemies[0]["x"] = 26.0
+	sim.enemies[0]["y"] = 16.0
+	sim._update_aim()
+	_check(absf(float(sim.player["aim_angle"])) < 0.2, "向右瞄准角度不是 0")
+
+
 func _test_pending_pickup() -> void:
 	var sim := PuffRunSim.new(9407, PuffData.default_loadout())
 	_disable_enemies(sim)
@@ -171,3 +230,68 @@ func _test_pending_pickup() -> void:
 	_check(dropped.is_empty(), "选择交给豆豆却换下了背包物资")
 	_check(sim.partner_inventory.used_slots() == 2, "豆豆未接受两格小风扇")
 	_check(not sim.awaiting_choice, "满包选择后仍处于等待状态")
+
+	# 换包必须真的腾出 2 格，不能只看“换下 1 件”
+	var swap_sim := PuffRunSim.new(9409, PuffData.default_loadout())
+	_disable_enemies(swap_sim)
+	for item_id in ["star_seed", "gear_flower", "glass_shard", "spring_ball", "bubble_gum"]:
+		swap_sim.inventory.add_item(PuffData.items()[item_id], "swap_test_" + item_id)
+	swap_sim.inventory.add_item(PuffData.items()["core"], "swap_core")
+	swap_sim.pending_pickup = {
+		"entry": {"id": "swap_fan", "x": 6.0, "y": 0.6},
+		"template": PuffData.items()["fan"],
+		"source": "swap_fan"
+	}
+	swap_sim.awaiting_choice = true
+	var swap_dropped := swap_sim.resolve_pending("swap")
+	_check(swap_sim.inventory.used_slots() <= swap_sim.inventory.capacity, "换包后背包超容量")
+	_check(swap_sim.inventory.has_core(), "换包时丢掉了能量核心")
+	_check(swap_dropped.size() >= 2, "两格物资只腾出了一格")
+
+	# 只有 1 格且全是核心时，换不下就不能硬塞
+	var tight := PuffRunSim.new(9411, PuffData.default_loadout())
+	_disable_enemies(tight)
+	tight.inventory = PuffInventory.new(1)
+	tight.inventory.add_item(PuffData.items()["core"], "tight_core")
+	tight.pending_pickup = {
+		"entry": {"id": "tight_fan", "x": 6.0, "y": 0.6},
+		"template": PuffData.items()["fan"],
+		"source": "tight_fan"
+	}
+	tight.awaiting_choice = true
+	_check(not tight.can_swap_pending(), "1 格核心背包不应允许换入 2 格物资")
+	var tight_dropped := tight.resolve_pending("swap")
+	_check(tight_dropped.is_empty(), "换不下时不应丢核心")
+	_check(tight.inventory.used_slots() == 1 and tight.inventory.has_core(), "换不下时破坏了核心背包")
+	_check(not tight.awaiting_choice, "换不下时没有结束选择")
+
+
+func _test_repair_keeps_when_full() -> void:
+	var sim := PuffRunSim.new(9412, PuffData.default_loadout())
+	_disable_enemies(sim)
+	var cap := int(sim.tuning.get("shields", 6))
+	sim.player["shields"] = cap
+	sim.ammo_drops = [{
+		"id": "repair_test", "x": float(sim.player["x"]), "y": float(sim.player["y"]),
+		"amount": 0, "alive": true, "bob": 0.0, "repair": true
+	}]
+	sim.tick()
+	_check(sim.ammo_drops.size() == 1, "护盾满时修理包被吃掉了")
+	_check(int(sim.player["shields"]) == cap, "护盾满时修理包改变了护盾")
+	sim.player["shields"] = cap - 1
+	sim.tick()
+	_check(sim.ammo_drops.is_empty(), "受伤后修理包没有被拾取")
+	_check(int(sim.player["shields"]) == cap, "修理包没有补回 1 格护盾")
+
+
+func _test_ignored_reset() -> void:
+	var sim := PuffRunSim.new(9413, PuffData.default_loadout())
+	_disable_enemies(sim)
+	var entry: Dictionary = sim.loot[0]
+	entry["x"] = 30.0
+	entry["y"] = 30.0
+	entry["ignored"] = true
+	sim.player["x"] = 4.0
+	sim.player["y"] = 4.0
+	sim._update_loot()
+	_check(not bool(entry["ignored"]), "离开拾取圈后“先放着”没有恢复")

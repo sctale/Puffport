@@ -51,6 +51,18 @@ func _run() -> void:
 		failures += 1
 		push_error("FLOW run HUD input state wrong")
 	var hud: PuffRunHud = scene.ui.run_hud
+	# 键盘也必须遵守“屏幕上 = 地图 y-”，不能只在触屏上正确。
+	var keyboard_up: Vector2 = hud._keyboard_vector(true, false, false, false)
+	var keyboard_down: Vector2 = hud._keyboard_vector(false, true, false, false)
+	var keyboard_diag: Vector2 = hud._keyboard_vector(true, false, true, false)
+	checks += 1
+	if keyboard_up.y >= -0.9 or keyboard_down.y <= 0.9:
+		failures += 1
+		push_error("FLOW keyboard vertical direction inverted")
+	checks += 1
+	if absf(keyboard_diag.length() - 1.0) > 0.01:
+		failures += 1
+		push_error("FLOW keyboard diagonal is not normalized")
 	var layout: Dictionary = hud._button_layout()
 	hud._handle_touch_down(Vector2(layout["fire"]), 101)
 	await process_frame
@@ -64,6 +76,18 @@ func _run() -> void:
 	if scene.sim.fire_held:
 		failures += 1
 		push_error("FLOW fire release did not reach sim")
+	# 弹道特效必须沿 2.5D 地面方向旋转，而不是只会在 X 轴横着画。
+	var tracer_z: MeshInstance3D = scene.world.spawn_tracer(Vector2(30.0, 14.0), Vector2(30.0, 20.0), "#FFF3D6", 0.03)
+	await process_frame
+	checks += 1
+	if tracer_z == null or absf(tracer_z.basis.z.normalized().z) < 0.9:
+		failures += 1
+		push_error("FLOW tracer not oriented along vertical map axis")
+	var tracer_x: MeshInstance3D = scene.world.spawn_tracer(Vector2(30.0, 14.0), Vector2(36.0, 14.0), "#FFF3D6", 0.03)
+	checks += 1
+	if tracer_x == null or absf(tracer_x.basis.z.normalized().x) < 0.9:
+		failures += 1
+		push_error("FLOW tracer not oriented along horizontal map axis")
 	hud._handle_touch_down(Vector2(220, 520), 102)
 	hud._handle_drag(Vector2(280, 520), 102)
 	await process_frame
