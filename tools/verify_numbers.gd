@@ -46,6 +46,10 @@ func _verify_weapons() -> void:
 		_check(int(weapon.get("mag", 0)) > 0, "武器弹匣为空: " + id)
 		_check(float(weapon.get("reload", 0.0)) > 0.0, "武器换弹时间无效: " + id)
 		_check(not str(weapon.get("sfx", "")).is_empty(), "武器缺少音效键: " + id)
+		var dps := float(weapon.get("damage", 0.0)) * float(weapon.get("pellets", 1)) / maxf(0.035, float(weapon.get("fire_interval", 0.1)))
+		_check(dps >= 30.0 and dps <= 115.0, "武器 DPS 超出儿童向区间: %s %.1f" % [id, dps])
+		if int(weapon.get("reserve", 0)) >= 0:
+			_check(int(weapon.get("reserve", 0)) >= int(weapon.get("mag", 1)) * 2, "武器备弹过少: " + id)
 	var required := ["手枪", "冲锋枪", "突击步枪", "霰弹枪", "精确射手步枪", "轻机枪", "榴弹发射器", "电磁钉枪"]
 	for name in required:
 		_check(classes.has(name), "缺少枪种: " + name)
@@ -75,6 +79,13 @@ func _verify_modules_and_tools() -> void:
 	for tool in tools:
 		_check(float(tool.get("cooldown", 0.0)) > 0.0, "工具冷却无效")
 		_check(not str(tool.get("desc", "")).is_empty(), "工具缺少说明")
+		var tool_id := str(tool.get("id", ""))
+		if tool_id == "bubble":
+			_check(float(tool.get("radius", 0.0)) > 0.0 and float(tool.get("stun", 0.0)) > 0.0, "泡泡网数值缺失")
+		elif tool_id == "sonic":
+			_check(float(tool.get("radius", 0.0)) > 0.0 and float(tool.get("push", 0.0)) > 0.0, "声波推数值缺失")
+		elif tool_id == "magnet":
+			_check(float(tool.get("range", 0.0)) > 0.0, "磁力钩范围缺失")
 	var loadout := PuffLoadout.new(PuffData.default_loadout())
 	var stats0 := loadout.effective_weapon(0)
 	var stats1 := loadout.effective_weapon(1)
@@ -162,6 +173,11 @@ func _verify_items_and_level() -> void:
 
 	var enemies: Array = level.get("enemies", [])
 	_check(enemies.size() == 20, "敌人数量应为 20")
+	var elite_count := 0
+	for enemy in enemies:
+		if bool(enemy.get("elite", false)):
+			elite_count += 1
+	_check(elite_count >= 1 and elite_count <= 4, "精英敌人数量应为 1–4，实际 %d" % elite_count)
 	for enemy in enemies:
 		var robot: Dictionary = PuffData.robots().get(str(enemy.get("type", "")), {})
 		_check(not robot.is_empty(), "敌人类型不存在: " + str(enemy.get("type", "")))
@@ -245,6 +261,7 @@ func _verify_tuning_and_simulation() -> void:
 	_check(not is_equal_approx(float(tuning.get("extract_hold", 0.0)), 0.0), "返航驻留时间不能为 0")
 	_check(float(tuning.get("emergency_ammo_delay", 0.0)) > 0.0, "应急弹药延迟无效")
 	_check(float(tuning.get("emergency_ammo_ratio", 0.0)) > 0.0, "应急弹药比例无效")
+	_check(float(tuning.get("elite_health_mult", 0.0)) > 1.0, "精英敌人加成无效")
 
 	var sim_a := PuffRunSim.new(9001, PuffData.default_loadout())
 	var sim_b := PuffRunSim.new(9001, PuffData.default_loadout())

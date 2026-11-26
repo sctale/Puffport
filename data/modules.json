@@ -64,7 +64,9 @@
       "short": "罩住",
       "color": "#9EE7D6",
       "desc": "罩住前方 4 米的机器人 4 秒，冷却 6 秒。",
-      "cooldown": 6.0
+      "cooldown": 6.0,
+      "radius": 4.2,
+      "stun": 4.0
     },
     {
       "id": "sonic",
@@ -72,7 +74,11 @@
       "short": "推开",
       "color": "#F7B2D9",
       "desc": "推开周围机器人并破盾，冷却 8 秒。",
-      "cooldown": 8.0
+      "cooldown": 8.0,
+      "radius": 4.8,
+      "push": 4.2,
+      "stun": 2.0,
+      "shield_break": 5.0
     },
     {
       "id": "magnet",
@@ -80,7 +86,8 @@
       "short": "吸物",
       "color": "#FFD166",
       "desc": "把 6 米内的物资吸到身边，冷却 3 秒。",
-      "cooldown": 3.0
+      "cooldown": 3.0,
+      "range": 6.0
     }
   ]
 }

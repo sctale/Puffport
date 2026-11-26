@@ -19,6 +19,7 @@ var shadow: MeshInstance3D
 var alert_ring: MeshInstance3D
 var behavior := "charger"
 var local_height := 1.0
+var elite := false
 
 
 func setup(enemy: Dictionary) -> void:
@@ -26,6 +27,7 @@ func setup(enemy: Dictionary) -> void:
 	robot_type = str(enemy.get("type", "can"))
 	behavior = str(enemy.get("behavior", "charger"))
 	local_height = float(enemy.get("height", 1.0))
+	elite = bool(enemy.get("elite", false))
 	_build(str(enemy.get("color", "#F28C7A")), str(enemy.get("accent", "#FFD166")))
 
 
@@ -59,6 +61,9 @@ func _build(hex: String, accent: String) -> void:
 	alert_ring.visible = false
 	alert_ring.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	_build_health_bar(hex)
+	if elite:
+		PuffMeshKit.cylinder(self, Vector3(0, local_height + 0.62, 0), 0.2, 0.035, "#FFD166", 14, Vector3.ZERO, 1.4, "EliteHalo")
+		PuffMeshKit.ico(self, Vector3(0, local_height + 0.86, 0), 0.075, "#FFF3D6", 2.0, "EliteStar")
 	stun_bubble = PuffMeshKit.sphere(self, Vector3(0, local_height * 0.55, 0), local_height * 0.68, "#9EE7D6", 9, 5, 0.0, "StunBubble")
 	stun_bubble.material_override = PuffMeshKit.material("#9EE7D6", 0.25, true)
 	stun_bubble.visible = false
@@ -224,6 +229,6 @@ func update_from_sim(enemy: Dictionary, delta: float) -> void:
 	health_root.visible = ratio < 0.999
 	health_fill.scale.x = ratio
 	health_fill.position.x = -health_width * 0.5 * (1.0 - ratio)
-	bar_fill_mat.albedo_color = PuffMeshKit.color_of(str(enemy["color"]))
+	bar_fill_mat.albedo_color = PuffMeshKit.color_of("#FFD166" if elite else str(enemy["color"]))
 	if behavior == "shield" and float(enemy["shield_broken"]) > 0.0:
 		bar_fill_mat.albedo_color = Color("#FFD166")

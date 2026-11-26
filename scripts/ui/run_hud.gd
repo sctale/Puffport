@@ -718,6 +718,10 @@ func _draw_buttons() -> void:
 	if sim.tool_cooldown > 0.0:
 		tool_cd = sim.tool_cooldown / maxf(0.1, float(tool.get("cooldown", 6.0)))
 		draw_arc(layout["tool"], layout["tool_r"] + 6.0, -PI * 0.5, -PI * 0.5 + TAU * (1.0 - tool_cd), 32, Color(1, 1, 1, 0.55), 3.0)
+		var cd_text := "%.1fs" % sim.tool_cooldown
+		var cd_pos: Vector2 = layout["tool"] + Vector2(-18.0, layout["tool_r"] + 20.0)
+		draw_string(font_bold, cd_pos + Vector2(1, 1), cd_text, HORIZONTAL_ALIGNMENT_LEFT, -1, 13, Color(0.04, 0.11, 0.10, 0.55))
+		draw_string(font_bold, cd_pos, cd_text, HORIZONTAL_ALIGNMENT_LEFT, -1, 13, Color(0.96, 1.0, 0.94, 0.9))
 
 
 func _draw_round_button(center: Vector2, radius: float, fill: Color, text: String, font_size: int, ink: Color, pressed: bool) -> void:

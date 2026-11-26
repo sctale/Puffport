@@ -136,26 +136,30 @@ func _setup() -> void:
 		var template: Dictionary = robots.get(str(raw.get("type", "")), {})
 		if template.is_empty():
 			continue
+		var elite := bool(raw.get("elite", false))
+		var elite_health := float(tuning.get("elite_health_mult", 1.35)) if elite else 1.0
+		var elite_speed := float(tuning.get("elite_speed_mult", 1.05)) if elite else 1.0
 		var enemy := {
 			"id": str(raw.get("id", "enemy")),
 			"type": str(raw.get("type", "")),
 			"name": str(template.get("name", "机器人")),
+			"elite": elite,
 			"x": float(raw.get("x", 0.0)),
 			"y": float(raw.get("y", 0.0)),
 			"base_y": float(raw.get("y", 0.0)),
 			"facing": -1,
-			"health": float(template.get("health", 1.0)),
-			"max_health": float(template.get("health", 1.0)),
+			"health": float(template.get("health", 1.0)) * elite_health,
+			"max_health": float(template.get("health", 1.0)) * elite_health,
 			"width": float(template.get("width", 0.8)),
 			"height": float(template.get("height", 1.0)),
-			"speed": float(template.get("speed", 1.0)),
+			"speed": float(template.get("speed", 1.0)) * elite_speed,
 			"behavior": str(template.get("behavior", "charger")),
 			"detect_range": float(template.get("detect_range", 8.0)),
 			"attack_range": float(template.get("attack_range", 1.2)),
 			"attack_interval": float(template.get("attack_interval", 1.5)),
 			"damage": int(template.get("damage", 1)),
 			"color": str(template.get("color", "#F28C7A")),
-			"accent": str(template.get("accent", "#FFD166")),
+			"accent": "#FFD166" if elite else str(template.get("accent", "#FFD166")),
 			"patrol_center": float(raw.get("x", 0.0)),
 			"patrol_center_y": float(raw.get("y", 0.0)),
 			"patrol_range": float(raw.get("patrol", 2.0)),
@@ -666,7 +670,7 @@ func _kill_enemy(enemy: Dictionary) -> void:
 	})
 	if not is_range:
 		var stats: Dictionary = _current_state()["stats"]
-		var amount := maxi(2, int(round(float(stats.get("mag", 10)) * 0.12)))
+		var amount := maxi(2, int(round(float(stats.get("mag", 10)) * 0.12 * (float(tuning.get("elite_ammo_mult", 2.0)) if bool(enemy.get("elite", false)) else 1.0))))
 		ammo_drops.append({"id": "ammo_%s_%d" % [str(enemy["id"]), kills], "x": float(enemy["x"]), "y": float(enemy["y"]), "amount": amount, "alive": true, "bob": float(rng.randf_range(0.0, TAU)), "repair": false})
 		if kills % 3 == 0:
 			ammo_drops.append({"id": "repair_%s_%d" % [str(enemy["id"]), kills], "x": float(enemy["x"]), "y": float(enemy["y"]) + 0.2, "amount": 0, "alive": true, "bob": float(rng.randf_range(0.0, TAU)), "repair": true})
@@ -1011,12 +1015,14 @@ func _use_tool() -> void:
 	var cooldown := float(tool.get("cooldown", 6.0))
 	if tool_id == "bubble":
 		var found := 0
+		var bubble_radius := float(tool.get("radius", 4.2))
+		var bubble_stun := float(tool.get("stun", 4.0))
 		for enemy in enemies:
 			if not bool(enemy["alive"]) or float(enemy["dying"]) > 0.0:
 				continue
 			var delta := Vector2(float(enemy["x"]), float(enemy["y"])) - origin
-			if delta.length() <= 4.2:
-				enemy["stun"] = maxf(float(enemy["stun"]), 4.0)
+			if delta.length() <= bubble_radius:
+				enemy["stun"] = maxf(float(enemy["stun"]), bubble_stun)
 				found += 1
 				events.append({"type": "stun_burst", "position": Vector2(float(enemy["x"]), float(enemy["y"])), "color": "#9EE7D6"})
 		if found == 0:
@@ -1026,16 +1032,18 @@ func _use_tool() -> void:
 		events.append({"type": "tool_used", "tool": tool_id, "color": "#9EE7D6"})
 	elif tool_id == "sonic":
 		var found := 0
+		var sonic_radius := float(tool.get("radius", 4.8))
+		var sonic_push := float(tool.get("push", 4.2))
 		for enemy in enemies:
 			if not bool(enemy["alive"]) or float(enemy["dying"]) > 0.0:
 				continue
 			var delta := Vector2(float(enemy["x"]), float(enemy["y"])) - origin
 			var dist := delta.length()
-			if dist <= 4.8 and dist > 0.001:
+			if dist <= sonic_radius and dist > 0.001:
 				# 径向推开，按碰撞推回，避免把机器人塞进墙里。
-				_move_enemy_plane(enemy, delta.normalized() * 4.2)
-				enemy["stun"] = maxf(float(enemy["stun"]), 2.0)
-				enemy["shield_broken"] = maxf(float(enemy["shield_broken"]), 5.0)
+				_move_enemy_plane(enemy, delta.normalized() * sonic_push)
+				enemy["stun"] = maxf(float(enemy["stun"]), float(tool.get("stun", 2.0)))
+				enemy["shield_broken"] = maxf(float(enemy["shield_broken"]), float(tool.get("shield_break", 5.0)))
 				found += 1
 		if found == 0:
 			events.append({"type": "tool_empty", "tool": tool_id})
@@ -1044,13 +1052,14 @@ func _use_tool() -> void:
 		events.append({"type": "sonic_burst", "position": origin, "color": "#F7B2D9"})
 	elif tool_id == "magnet":
 		var best: Dictionary = {}
-		var best_dist := 6.0
+		var magnet_range := float(tool.get("range", 6.0))
+		var best_dist := magnet_range
 		for entry in loot:
 			if not bool(entry["alive"]) or bool(entry.get("ignored", false)):
 				continue
 			var pos := Vector2(float(entry["x"]), float(entry["y"]))
 			var d := pos.distance_to(origin)
-			if d <= 6.0 and d < best_dist and geometry.has_line_of_sight(origin, pos, 0.5):
+			if d <= magnet_range and d < best_dist and geometry.has_line_of_sight(origin, pos, 0.5):
 				best = entry
 				best_dist = d
 		if best.is_empty():

@@ -37,5 +37,8 @@
   "dash_time": 0.16,
   "dash_cooldown": 1.1,
   "emergency_ammo_delay": 5.0,
-  "emergency_ammo_ratio": 0.35
+  "emergency_ammo_ratio": 0.35,
+  "elite_health_mult": 1.35,
+  "elite_speed_mult": 1.05,
+  "elite_ammo_mult": 2.0
 }

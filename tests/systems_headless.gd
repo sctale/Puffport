@@ -16,6 +16,7 @@ func _init() -> void:
 	_test_pending_pickup()
 	_test_repair_keeps_when_full()
 	_test_emergency_ammo()
+	_test_elite_enemy()
 	_test_ignored_reset()
 	_test_pursuit()
 	if errors.is_empty():
@@ -303,6 +304,19 @@ func _test_emergency_ammo() -> void:
 			break
 	_check(got_event, "双枪打空后没有应急弹药")
 	_check(int(sim.current_weapon_state()["mag"]) > 0, "应急弹药没有装进当前弹匣")
+
+
+func _test_elite_enemy() -> void:
+	var sim := PuffRunSim.new(9416, PuffData.default_loadout())
+	var found := false
+	for enemy in sim.enemies:
+		if bool(enemy.get("elite", false)):
+			found = true
+			var base := float(PuffData.robots()[str(enemy["type"])]["health"])
+			_check(float(enemy["max_health"]) > base * 1.2, "精英敌人生命没有提升")
+			_check(str(enemy.get("accent", "")) == "#FFD166", "精英敌人没有金色强调色")
+			break
+	_check(found, "关卡没有精英敌人")
 
 
 func _test_ignored_reset() -> void:

@@ -377,12 +377,12 @@ func _build_prep() -> void:
 	dim.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	prep_screen.add_child(dim)
 	var outer := PanelContainer.new()
-	outer.position = Vector2(28, 0)
-	outer.size = Vector2(1224, 720)
+	outer.position = Vector2(28, 4)
+	outer.size = Vector2(1224, 712)
 	outer.add_theme_stylebox_override("panel", _translucent_style("#FFF8E8", 0.975, "#E3CAA6", 1, 30, true))
 	prep_screen.add_child(outer)
 	var margin := MarginContainer.new()
-	puff_margins(margin, 22, 12, 22, 12)
+	puff_margins(margin, 22, 8, 22, 8)
 	outer.add_child(margin)
 	var box := VBoxContainer.new()
 	box.add_theme_constant_override("separation", 8)
@@ -528,7 +528,7 @@ func _build_prep() -> void:
 	stats_box.add_theme_constant_override("separation", 1)
 	stats_margin.add_child(stats_box)
 	stats_box.add_child(_label("枪械数据", 13, PuffTheme.TEAL, true))
-	prep_stats_label = _label("", 14, PuffTheme.INK_SOFT, false)
+	prep_stats_label = _label("", 13, PuffTheme.INK_SOFT, false)
 	stats_box.add_child(prep_stats_label)
 	right_box.add_child(_spacer(2))
 	var goal_card := PanelContainer.new()
@@ -545,9 +545,9 @@ func _build_prep() -> void:
 	# 底栏
 	var footer := HBoxContainer.new()
 	footer.add_theme_constant_override("separation", 12)
-	footer.custom_minimum_size.y = 54
+	footer.custom_minimum_size.y = 50
 	box.add_child(footer)
-	var test := PuffTheme.make_button("先去靶场试两枪", PuffTheme.MINT, false, 22, 54)
+	var test := PuffTheme.make_button("先去靶场试两枪", PuffTheme.MINT, false, 22, 50)
 	test.custom_minimum_size.x = 236
 	test.pressed.connect(_request_test_range)
 	footer.add_child(test)
@@ -555,7 +555,7 @@ func _build_prep() -> void:
 	prep_hint_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	prep_hint_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	footer.add_child(prep_hint_label)
-	var launch := PuffTheme.make_button("出发 →", PuffTheme.CORAL, true, 29, 56)
+	var launch := PuffTheme.make_button("出发 →", PuffTheme.CORAL, true, 29, 52)
 	launch.custom_minimum_size.x = 236
 	launch.pressed.connect(_request_launch)
 	footer.add_child(launch)
@@ -689,9 +689,11 @@ func _refresh_prep() -> void:
 	if prep_desc_label != null:
 		prep_desc_label.text = "%s 先试射再出发；两把枪共享弹药补给。" % str(wdata.get("desc", ""))
 	if prep_stats_label != null:
-		prep_stats_label.text = "伤害 %.1f · 间隔 %.2fs · 射程 %.1fm · 换弹 %.2fs" % [
-			float(wdata.get("damage", 0.0)) * float(wdata.get("pellets", 1)),
-			float(wdata.get("fire_interval", 0.0)), float(wdata.get("range", 0.0)), float(wdata.get("reload", 0.0))
+		var effective := PuffLoadout.new(current_loadout).effective_weapon(prep_active_slot)
+		prep_stats_label.text = "伤害 %.1f · 射程 %.1fm · 弹匣 %d · 间隔 %.2fs · 换弹 %.2fs" % [
+			float(effective.get("damage", 0.0)) * float(effective.get("pellets", 1)),
+			float(effective.get("range", 0.0)), int(effective.get("mag", 0)),
+			float(effective.get("fire_interval", 0.0)), float(effective.get("reload", 0.0))
 		]
 	var weapon_slot: Dictionary = current_loadout["weapons"][prep_active_slot]
 	for entry in prep_module_buttons:
@@ -705,7 +707,13 @@ func _refresh_prep() -> void:
 		_style_chip(entry["button"], selected, str(tool.get("color", PuffTheme.TEAL)))
 	var a: Dictionary = weapons.get(primary, {})
 	var b: Dictionary = weapons.get(secondary, {})
-	prep_hint_label.text = "主：%s / 副：%s · 试射不消耗时间" % [str(a.get("name", "")), str(b.get("name", ""))]
+	var compare_loadout := PuffLoadout.new(current_loadout)
+	var a_eff := compare_loadout.effective_weapon(0)
+	var b_eff := compare_loadout.effective_weapon(1)
+	prep_hint_label.text = "主 %s 伤%.1f 弹%d ｜ 副 %s 伤%.1f 弹%d · 试射不消耗时间" % [
+		str(a.get("name", "")), float(a_eff.get("damage", 0.0)) * float(a_eff.get("pellets", 1)), int(a_eff.get("mag", 0)),
+		str(b.get("name", "")), float(b_eff.get("damage", 0.0)) * float(b_eff.get("pellets", 1)), int(b_eff.get("mag", 0))
+	]
 
 
 func _style_tab(button: Button, selected: bool) -> void:
@@ -1410,6 +1418,7 @@ func _collection_card(item: Dictionary, count: int) -> PanelContainer:
 	info.add_child(_label(str(item.get("name", "")) if found else "未发现", 18, PuffTheme.INK if found else PuffTheme.INK_SOFT, true))
 	if found:
 		info.add_child(_label(("NEW · 第一次带回" if count == 1 else "%s · 已带回 %d 次" % [str(item.get("rarity_name", "普通")), count]), 14, _rarity_ink(rarity_color), false))
+		info.add_child(_label(str(item.get("desc", "")), 12, PuffTheme.INK_SOFT, false))
 	else:
 		info.add_child(_label("继续探索回收港", 14, PuffTheme.INK_SOFT, false))
 	var value := _label(("%d 分" % int(item.get("value", 0))) if found else "?", 15, PuffTheme.TEAL if found else PuffTheme.INK_SOFT, true)

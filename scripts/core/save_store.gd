@@ -79,12 +79,22 @@ func save_to_disk() -> bool:
 		return false
 	file.store_string(JSON.stringify(data, "  "))
 	file.close()
+	var save_abs := ProjectSettings.globalize_path(SAVE_PATH)
+	var temp_abs := ProjectSettings.globalize_path(temp)
+	var backup_abs := ProjectSettings.globalize_path(SAVE_PATH + ".bak")
 	if FileAccess.file_exists(SAVE_PATH):
-		DirAccess.remove_absolute(ProjectSettings.globalize_path(SAVE_PATH))
-	var err := DirAccess.rename_absolute(ProjectSettings.globalize_path(temp), ProjectSettings.globalize_path(SAVE_PATH))
+		if FileAccess.file_exists(SAVE_PATH + ".bak"):
+			DirAccess.remove_absolute(backup_abs)
+		DirAccess.copy_absolute(save_abs, backup_abs)
+		DirAccess.remove_absolute(save_abs)
+	var err := DirAccess.rename_absolute(temp_abs, save_abs)
 	if err != OK:
 		push_warning("存档替换失败: %s" % err)
+		if FileAccess.file_exists(SAVE_PATH + ".bak"):
+			DirAccess.rename_absolute(backup_abs, save_abs)
 		return false
+	if FileAccess.file_exists(SAVE_PATH + ".bak"):
+		DirAccess.remove_absolute(backup_abs)
 	return true
 
 
