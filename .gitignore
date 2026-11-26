@@ -1,0 +1,14 @@
+build/
+.godot/
+reference/
+keystore/
+keystore.properties
+export_presets.cfg
+*.apk
+*.keystore
+docs/shots/*.png
+docs/shots/*.mp4
+__pycache__/
+.adbtmp/
+*.log
+*.tmp

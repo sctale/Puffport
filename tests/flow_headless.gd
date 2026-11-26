@@ -1,0 +1,201 @@
+extends SceneTree
+
+# 无头 UI/状态机回归：首页 → 准备 → 关卡 → 满包 → 成功/失败 → 范围 → 返回。
+# 验收 token：FLOW_OK steps=N
+
+
+func _init() -> void:
+	call_deferred("_run")
+
+
+func _run() -> void:
+	var checks := 0
+	var failures := 0
+	var scene: Node = (load("res://scenes/main.tscn") as PackedScene).instantiate()
+	root.add_child(scene)
+	await process_frame
+	await process_frame
+
+	checks += 1
+	if scene.state != "home" or not scene.ui.home_screen.visible:
+		failures += 1
+		push_error("FLOW first screen is not home")
+
+	scene.open_prep()
+	await process_frame
+	checks += 1
+	if scene.state != "prep" or not scene.ui.prep_screen.visible:
+		failures += 1
+		push_error("FLOW cannot open prep")
+	checks += 1
+	if scene.ui.prep_cards.size() != 8:
+		failures += 1
+		push_error("FLOW weapon cards != 8")
+	checks += 1
+	if scene.ui.prep_module_buttons.size() != 6 or scene.ui.prep_tool_buttons.size() != 3:
+		failures += 1
+		push_error("FLOW module/tool chips count mismatch")
+	checks += 1
+	if str(scene.ui.current_loadout["weapons"][0]["id"]) == str(scene.ui.current_loadout["weapons"][1]["id"]):
+		failures += 1
+		push_error("FLOW primary and secondary duplicated")
+
+	scene.start_run(PuffData.default_loadout(), false)
+	await process_frame
+	checks += 1
+	if scene.state != "run" or scene.sim == null or not scene.ui.run_hud.visible:
+		failures += 1
+		push_error("FLOW cannot enter run")
+	checks += 1
+	if not scene.ui.run_hud.enabled or scene.ui.run_hud.range_mode:
+		failures += 1
+		push_error("FLOW run HUD input state wrong")
+	var hud: PuffRunHud = scene.ui.run_hud
+	var layout: Dictionary = hud._button_layout()
+	hud._handle_touch_down(Vector2(layout["fire"]), 101)
+	await process_frame
+	checks += 1
+	if not scene.sim.fire_held:
+		failures += 1
+		push_error("FLOW fire touch did not reach sim")
+	hud._handle_touch_up(101)
+	await process_frame
+	checks += 1
+	if scene.sim.fire_held:
+		failures += 1
+		push_error("FLOW fire release did not reach sim")
+	hud._handle_touch_down(Vector2(220, 520), 102)
+	hud._handle_drag(Vector2(280, 520), 102)
+	await process_frame
+	checks += 1
+	if scene.sim.input_move < 0.2:
+		failures += 1
+		push_error("FLOW joystick did not reach sim")
+	hud._handle_touch_up(102)
+	hud._handle_touch_down(Vector2(layout["jump"]), 103)
+	checks += 1
+	if float(scene.sim.player["jump_buffer"]) <= 0.0:
+		failures += 1
+		push_error("FLOW jump touch did not reach sim")
+	hud._handle_touch_up(103)
+	scene.sim.paused = true
+	scene.ui.run_hud.set_enabled(false)
+
+	# 满包面板
+	for item_id in ["star_seed", "gear_flower", "glass_shard", "spring_ball", "bubble_gum", "magnet_fish"]:
+		scene.sim.inventory.add_item(PuffData.items()[item_id], "flow_" + item_id)
+	scene.sim.partner_inventory.add_item(PuffData.items()["bubble_gum"], "flow_partner")
+	var template: Dictionary = PuffData.items()["fan"]
+	scene.sim.pending_pickup = {"entry": {"id": "flow_fan", "x": 20.0, "y": 0.5}, "template": template, "source": "flow_fan"}
+	scene.sim.awaiting_choice = true
+	scene.ui.show_bag_prompt(scene.sim)
+	await process_frame
+	checks += 1
+	if not scene.ui.bag_panel.visible or not scene.ui.overlay_host.visible:
+		failures += 1
+		push_error("FLOW bag overlay missing")
+	checks += 1
+	if scene.ui.run_hud.enabled:
+		failures += 1
+		push_error("FLOW HUD still accepts input behind bag")
+	scene.ui.hide_overlay_only()
+	scene.sim.awaiting_choice = false
+	scene.sim.pending_pickup = {}
+
+	# 成功结算走真实 finish 路径
+	var success_result := {
+		"success": true, "reason": "return", "score": 200, "items": [
+			PuffData.items()["core"].duplicate(true), PuffData.items()["star_seed"].duplicate(true)
+		], "kept": [], "kills": 9, "shots": 100, "hits": 40, "time_left": 31.0,
+		"has_core": true, "bonus": 10
+	}
+	scene.sim.result = success_result
+	scene.sim.state = "success"
+	scene._finish_run()
+	await process_frame
+	checks += 1
+	if scene.state != "result" or not scene.ui.result_panel.visible:
+		failures += 1
+		push_error("FLOW success result missing")
+	checks += 1
+	if scene.ui.run_hud.visible:
+		failures += 1
+		push_error("FLOW HUD not hidden behind result")
+
+	# 失败路径
+	scene.start_run(PuffData.default_loadout(), false)
+	await process_frame
+	if not check_touch_targets(scene):
+		failures += 1
+	var fail_result := {
+		"success": false, "reason": "time", "score": 18, "items": [],
+		"kept": [PuffData.items()["star_seed"].duplicate(true)], "kills": 2,
+		"shots": 30, "hits": 9, "time_left": 0.0, "has_core": false, "bonus": 0
+	}
+	scene.sim.result = fail_result
+	scene.sim.state = "failed"
+	scene._finish_run()
+	await process_frame
+	checks += 1
+	if scene.state != "result" or not scene.ui.result_panel.visible:
+		failures += 1
+		push_error("FLOW failure result missing")
+
+	# 范围练习
+	scene.open_prep()
+	await process_frame
+	scene.start_run(PuffData.default_loadout(), true)
+	await process_frame
+	checks += 1
+	if scene.state != "range" or scene.sim == null or not scene.sim.is_range:
+		failures += 1
+		push_error("FLOW range mode not entered")
+	checks += 1
+	if not scene.ui.run_hud.range_mode:
+		failures += 1
+		push_error("FLOW range HUD flag missing")
+	scene.leave_range()
+	await process_frame
+	checks += 1
+	if scene.state != "prep" or not scene.ui.prep_screen.visible:
+		failures += 1
+		push_error("FLOW range did not return to prep")
+
+	scene.open_home()
+	await process_frame
+	checks += 1
+	if scene.state != "home" or not scene.ui.home_screen.visible:
+		failures += 1
+		push_error("FLOW did not return home")
+
+	checks += 1
+	if scene.ui.design_root.size != Vector2(1280, 720):
+		failures += 1
+		push_error("FLOW design root size changed")
+
+	scene.queue_free()
+	await process_frame
+	if failures == 0:
+		print("FLOW_OK steps=%d checks=%d" % [checks, checks])
+		quit(0)
+	else:
+		print("FLOW_FAIL steps=%d failures=%d" % [checks, failures])
+		quit(1)
+
+
+func check_touch_targets(scene: Node) -> bool:
+	var layout: Dictionary = scene.ui.run_hud._button_layout()
+	var ok := true
+	if float(layout["fire_r"]) * 2.0 < 64.0:
+		push_error("FLOW fire target < 64")
+		ok = false
+	if float(layout["jump_r"]) * 2.0 < 64.0:
+		push_error("FLOW jump target < 64")
+		ok = false
+	if float(layout["switch_r"]) * 2.0 < 60.0:
+		push_error("FLOW switch target < 60")
+		ok = false
+	if float(layout["tool_r"]) * 2.0 < 60.0:
+		push_error("FLOW tool target < 60")
+		ok = false
+	return ok

@@ -1,0 +1,41 @@
+; 泡泡港回收队 Puffport
+; 版本单一数据源：application/config/version
+
+config_version=5
+
+[application]
+
+config/name="泡泡港回收队 Puffport"
+config/version="0.1.0"
+config/quit_on_go_back=false
+run/main_scene="res://scenes/main.tscn"
+config/features=PackedStringArray("4.7", "GL Compatibility")
+config/icon="res://assets/icons/app_icon.svg"
+
+[display]
+
+window/size/viewport_width=1280
+window/size/viewport_height=720
+window/size/window_width_override=1280
+window/size/window_height_override=720
+window/stretch/mode="canvas_items"
+window/stretch/aspect="expand"
+window/handheld/orientation=0
+
+[gui]
+
+fonts/dynamic_fonts/use_oversampling=true
+
+[input_devices]
+
+pointing/emulate_touch_from_mouse=true
+
+[rendering]
+
+renderer/rendering_method="gl_compatibility"
+renderer/rendering_method.mobile="gl_compatibility"
+textures/canvas_textures/default_texture_filter=1
+textures/vram_compression/import_etc2_astc=true
+textures/vram_compression/import_s3tc_bptc=true
+anti_aliasing/quality/msaa_3d=2
+environment/defaults/default_clear_color=Color(1, 0.84, 0.69, 1)

@@ -1,0 +1,76 @@
+{
+  "id": "range",
+  "name": "试射台",
+  "length": 22.0,
+  "spawn": {
+    "x": 3.0,
+    "y": 2.0
+  },
+  "return_gate": {
+    "x": 999.0,
+    "width": 0.1,
+    "y": 0.0
+  },
+  "hints": [],
+  "zones": [
+    {
+      "id": "range",
+      "name": "试射台",
+      "x0": 0,
+      "x1": 22,
+      "sky_top": "#F7A97B",
+      "sky_bottom": "#9EE7D6",
+      "ground": "#C79062",
+      "accent": "#FFD166"
+    }
+  ],
+  "platforms": [
+    {
+      "id": "range_deck",
+      "x0": 0.0,
+      "x1": 18.0,
+      "y": 2.0,
+      "thickness": 1.4,
+      "kind": "deck"
+    }
+  ],
+  "loot": [],
+  "enemies": [
+    {
+      "id": "dummy_a",
+      "type": "can",
+      "x": 7.2,
+      "y": 2.5,
+      "patrol": 0.0
+    },
+    {
+      "id": "dummy_b",
+      "type": "shield",
+      "x": 9.6,
+      "y": 2.675,
+      "patrol": 0.0
+    },
+    {
+      "id": "dummy_c",
+      "type": "flyer",
+      "x": 12.0,
+      "y": 4.15,
+      "patrol": 0.0
+    }
+  ],
+  "props": [
+    {
+      "type": "sign",
+      "x": 5.0,
+      "y": 3.8,
+      "z": -0.2,
+      "text": "试射"
+    },
+    {
+      "type": "crate",
+      "x": 15.6,
+      "y": 2.0,
+      "z": 0.8
+    }
+  ]
+}

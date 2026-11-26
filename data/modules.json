@@ -1,0 +1,86 @@
+{
+  "modules": [
+    {
+      "id": "optic_steady",
+      "slot": "optic",
+      "name": "稳像准星",
+      "short": "稳像",
+      "color": "#9EE7D6",
+      "desc": "扩散 -25%，跟枪更稳。",
+      "spread_mult": 0.75
+    },
+    {
+      "id": "optic_focus",
+      "slot": "optic",
+      "name": "聚焦镜片",
+      "short": "聚焦",
+      "color": "#82C4F4",
+      "desc": "有效射程 +25%，适合中远距。",
+      "range_mult": 1.25
+    },
+    {
+      "id": "optic_rapid",
+      "slot": "optic",
+      "name": "快瞄环",
+      "short": "快瞄",
+      "color": "#FFD166",
+      "desc": "射速 +8%，扩散 +8%。",
+      "fire_interval_mult": 0.92,
+      "spread_mult": 1.08
+    },
+    {
+      "id": "part_mag",
+      "slot": "part",
+      "name": "扩容弹匣",
+      "short": "扩容",
+      "color": "#FFB870",
+      "desc": "弹匣 +40%。",
+      "mag_mult": 1.4
+    },
+    {
+      "id": "part_damper",
+      "slot": "part",
+      "name": "柔性缓冲",
+      "short": "缓冲",
+      "color": "#B7A6E8",
+      "desc": "移动扩散 -35%，后坐更柔和。",
+      "move_spread_mult": 0.65
+    },
+    {
+      "id": "part_core",
+      "slot": "part",
+      "name": "增压核心",
+      "short": "增压",
+      "color": "#F28C7A",
+      "desc": "伤害 +14%，扩散 +10%。",
+      "damage_mult": 1.14,
+      "spread_mult": 1.1
+    }
+  ],
+  "tools": [
+    {
+      "id": "bubble",
+      "name": "泡泡网",
+      "short": "罩住",
+      "color": "#9EE7D6",
+      "desc": "罩住前方 4 米的机器人 4 秒，冷却 6 秒。",
+      "cooldown": 6.0
+    },
+    {
+      "id": "sonic",
+      "name": "声波推",
+      "short": "推开",
+      "color": "#F7B2D9",
+      "desc": "推开周围机器人并破盾，冷却 8 秒。",
+      "cooldown": 8.0
+    },
+    {
+      "id": "magnet",
+      "name": "磁力钩",
+      "short": "吸物",
+      "color": "#FFD166",
+      "desc": "把 6 米内的物资吸到身边，冷却 3 秒。",
+      "cooldown": 3.0
+    }
+  ]
+}
