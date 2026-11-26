@@ -1,6 +1,6 @@
 # SPEC-0002 — 回收巨像追逐与回收图鉴
 
-状态：实现完成；发布与真机验收进行中
+状态：v0.3.0 已发布到 GitHub 与 SCTale 工坊；arm64 真机待补
 版本目标：0.3.0
 日期：2026-11-26
 
@@ -95,4 +95,5 @@
 - 图鉴存档 schema=2；旧 schema=1 存档可迁移。失败保留不含玩家背包中的核心。
 - APK v0.3.0 / versionCode 3 / 40.94 MB / SHA-256 `ee5f8a1930e56be0a1e36505696401c28b645ad7ae58da3f6a8fffe256f68953`；
   最终包在 x86_64 模拟器自动通关 success（score 120、15 kills），约 10–21 fps（ARM 转译基线）。
+- 线上：GitHub `https://github.com/sctale/Puffport/releases/tag/v0.3.0`；SCTale 工坊已发布 v0.3.0，下载直链与封面/3 张截图均 200。
 - arm64 真机待下载者首轮测试。
