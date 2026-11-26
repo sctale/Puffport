@@ -1,6 +1,6 @@
 # SPEC-0001 — Android 垂直切片
 
-状态：v0.2.0 构建与门禁完成；GitHub/工坊发布进行中；arm64 真机待补
+状态：v0.2.0 已发布到 GitHub 与 SCTale 工坊并核验线上；arm64 真机待补
 版本目标：0.2.0
 日期：2026-11-26
 
@@ -43,7 +43,8 @@
 - [x] 原创 BGM 与 22 个 SFX；OFL 中文字体与完整授权清单。
 - [x] VERIFY_OK / SIM_OK / WEAPONS_OK / SYSTEMS_OK / FLOW_OK / CONTENT_OK / ART_OK / SHOT_OK 门禁。
 - [x] v0.2.0 APK 构建与签名校验：40.89 MB，SHA-256 `e1775e4f7be25f3f2b45d3a301d395776178c3a30866bd6abd4e4aabe3c9215e`。
-- [ ] GitHub v0.2.0 Release；SCTale 工坊更新并核验线上下载（真机验收待补）。
+- [x] GitHub v0.2.0 Release `https://github.com/sctale/Puffport/releases/tag/v0.2.0`；
+  SCTale 工坊更新并核验线上（`https://pocket-workshop-oepevwxacy6.qoder.zone`，公开访问，下载直链 200）。真机验收待补。
 
 ### 不做
 
@@ -120,8 +121,9 @@
 - APK：40.89 MB，SHA-256 `e1775e4f7be25f3f2b45d3a301d395776178c3a30866bd6abd4e4aabe3c9215e`；
   versionCode 2，versionName 0.2.0；v2/v3 签名，证书 `CN=Puffport`，无 INTERNET/ACCESS_NETWORK_STATE，横屏。
 - 设备：Android x86_64 模拟器安装最终包，无跳跃自动通关 success，score 223、20 kills；运行约 20–24 fps（ARM 转译，仅基线）。
-- 截图：`docs/shots/ui_*.png` 8 张（1280×720）与 1920×1080 clean keyart；`assets/previews/` 同步；
-  设备成功画面在 `docs/shots/android_qa_*`。不进入 Git 的录屏按需生成。
+- 截图：`docs/shots/ui_*.png` 8 张（1280×720）与 1920×1080 clean keyart；`assets/previews/` 与工坊 3 张设备截图同步；
+  最终包 100 秒无跳跃自动通关录屏在 `docs/shots/puffport_v020_full.mp4`（不进入 Git）。
+- 线上：SCTale 工坊 v0.2.0 已发布，首页/`site-data.js`/封面/3 张截图/下载直链均 200；ghproxy.net 镜像 6/6 可下载。
 - v0.1.0 历史：APK 40.74 MB，SHA-256 `05d654997bfc11ca6eec0aab4968d8a7175487468c515fc04f6238dce11adfed`；
   x86_64 模拟器完整通关。
 - v0.1.0 已知问题（已在 v0.2.0 修复）：主地面为单层，无上下空间；有必须跳跃的沟；角色过于方块化。

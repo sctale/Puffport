@@ -10,7 +10,8 @@
 
 ## 下载
 
-- GitHub Releases：https://github.com/sctale/Puffport/releases
+- GitHub Releases：https://github.com/sctale/Puffport/releases/tag/v0.2.0
+- SCTale 工坊下载页：https://pocket-workshop-oepevwxacy6.qoder.zone/#puffport
 - v0.2.0 APK：`Puffport-v0.2.0.apk`（Android arm64，40.89 MB，SHA-256 `e1775e4f7be25f3f2b45d3a301d395776178c3a30866bd6abd4e4aabe3c9215e`）
 - 当前 Android 真机验收状态：待连接 arm64 手机补验；x86_64 模拟器已用最终包完成无跳跃自动通关。
 
