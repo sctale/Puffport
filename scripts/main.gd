@@ -32,6 +32,8 @@ var demo_report := 0.0
 
 
 func _ready() -> void:
+	if OS.has_feature("mobile"):
+		get_viewport().scaling_3d_scale = clampf(float(PuffData.tuning().get("mobile_3d_scale", 0.85)), 0.6, 1.0)
 	save = PuffSaveStore.new()
 	last_loadout = PuffLoadout.new(save.data.get("last_loadout", PuffData.default_loadout())).to_dict()
 	best_before = int(save.data.get("best_score", 0))

@@ -41,6 +41,7 @@ var gate_beam_mat: StandardMaterial3D
 var gate_progress := 0.0
 var return_path_root: Node3D
 var return_path_built := false
+var core_beam: MeshInstance3D
 var rotators: Array[Dictionary] = []
 var level_zones: Array = []
 var current_zone_index := 0
@@ -169,6 +170,7 @@ func _reset_scene() -> void:
 	ammo_nodes.clear()
 	projectile_nodes.clear()
 	gate_root = null
+	core_beam = null
 	return_path_root = null
 	return_path_built = false
 	gate_portal_mat = null
@@ -255,7 +257,7 @@ func _build_core_plinth() -> void:
 	core_sky.emission = Color("#FFC24A")
 	core_sky.emission_energy_multiplier = 0.8
 	core_sky.cull_mode = BaseMaterial3D.CULL_DISABLED
-	var core_beam := PuffMeshKit.cylinder(root, Vector3(0, 2.2, 0), 0.12, 4.0, GOLD, 10, Vector3.ZERO, 0.0, "CoreSkyBeam")
+	core_beam = PuffMeshKit.cylinder(root, Vector3(0, 2.2, 0), 0.12, 4.0, GOLD, 10, Vector3.ZERO, 0.0, "CoreSkyBeam")
 	core_beam.material_override = core_sky
 
 
@@ -1163,6 +1165,8 @@ func _update_run_views(delta: float) -> void:
 		_build_return_path()
 	if return_path_root != null:
 		return_path_root.visible = has_core
+	if core_beam != null:
+		core_beam.visible = not has_core
 	# 飞船/远景风扇等旋转
 	gate_progress = sim.gate_hold / maxf(0.001, float(sim.tuning.get("extract_hold", 2.5)))
 	if gate_root != null:

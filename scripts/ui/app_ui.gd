@@ -276,7 +276,7 @@ func _build_home() -> void:
 	brand.add_theme_constant_override("separation", 12)
 	box.add_child(brand)
 	var icon := TextureRect.new()
-	icon.custom_minimum_size = Vector2(54, 54)
+	icon.custom_minimum_size = Vector2(48, 48)
 	icon.texture = load("res://assets/icons/app_icon.svg") as Texture2D
 	icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
@@ -292,12 +292,12 @@ func _build_home() -> void:
 	var online := _pill("开源 · 无内购", "#E7F7ED", "#2E7D7A")
 	brand.add_child(online)
 
-	box.add_child(_spacer(20))
-	var title := _label("泡泡港回收队", 54, PuffTheme.INK, true)
+	box.add_child(_spacer(8))
+	var title := _label("泡泡港回收队", 50, PuffTheme.INK, true)
 	box.add_child(title)
 	var subtitle := PuffTheme.make_label("带上豆豆，找到能量核心，在巨像醒来前回到码头。", 24, PuffTheme.INK_SOFT, false)
 	subtitle.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	subtitle.custom_minimum_size = Vector2(540, 52)
+	subtitle.custom_minimum_size = Vector2(540, 46)
 	box.add_child(subtitle)
 
 	var features := HBoxContainer.new()
@@ -378,20 +378,20 @@ func _build_prep() -> void:
 	prep_screen.add_child(dim)
 	var outer := PanelContainer.new()
 	outer.position = Vector2(28, 4)
-	outer.size = Vector2(1224, 712)
+	outer.size = Vector2(1224, 700)
 	outer.add_theme_stylebox_override("panel", _translucent_style("#FFF8E8", 0.975, "#E3CAA6", 1, 30, true))
 	prep_screen.add_child(outer)
 	var margin := MarginContainer.new()
 	puff_margins(margin, 22, 8, 22, 8)
 	outer.add_child(margin)
 	var box := VBoxContainer.new()
-	box.add_theme_constant_override("separation", 8)
+	box.add_theme_constant_override("separation", 6)
 	margin.add_child(box)
 
 	# 顶栏
 	var header := HBoxContainer.new()
 	header.add_theme_constant_override("separation", 14)
-	header.custom_minimum_size.y = 54
+	header.custom_minimum_size.y = 50
 	box.add_child(header)
 	var back := PuffTheme.make_button("‹ 港口", PuffTheme.TEAL, false, 18, 46)
 	back.custom_minimum_size.x = 100
@@ -537,7 +537,7 @@ func _build_prep() -> void:
 	var goal_margin := MarginContainer.new()
 	puff_margins(goal_margin, 12, 7, 12, 7)
 	goal_card.add_child(goal_margin)
-	var goal_label := _label("本局目标：右下回收塔拿核心，再回左上码头。失败会尽量保住物资。", 13, PuffTheme.INK_SOFT, false)
+	var goal_label := _label("本局目标：右下回收塔拿核心，再回左上码头。失败只保普通物资，核心要亲自带回。", 13, PuffTheme.INK_SOFT, false)
 	goal_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	goal_margin.add_child(goal_label)
 	right_box.add_child(_expander())
@@ -922,7 +922,7 @@ func _build_bag_panel() -> void:
 	ignore.pressed.connect(_bag_pick.bind("drop"))
 	box.add_child(ignore)
 	box.add_child(_expander())
-	var note := _label("豆豆能额外带 2 格物资，返航失败也会尽量保留。", 13, PuffTheme.INK_SOFT, false)
+	var note := _label("豆豆能额外带 2 格物资；失败时保留普通物资，能量核心必须亲自带回。", 13, PuffTheme.INK_SOFT, false)
 	box.add_child(note)
 
 
@@ -1027,7 +1027,7 @@ func _build_info_panel() -> void:
 	box.add_child(row)
 	row.add_child(_info_step("1", "探索搜集", "上下左右探索房间，靠近物资自动拾取。背包只有 6 格，豆豆还能带 2 格。", "#FFF0D2"))
 	row.add_child(_info_step("2", "开枪开路", "8 把原创枪械任选 2 把。自动瞄准帮你跟住机器人，护盾机器人要绕侧或用工具。", "#E9F8EF"))
-	row.add_child(_info_step("3", "返航", "核心在右下回收塔最里间。带回至少 1 枚，在左上码头返航门里站 2.5 秒；失败也会尽量保住物资。", "#FFE9E2"))
+	row.add_child(_info_step("3", "返航", "核心在右下回收塔最里间。带回至少 1 枚，在左上码头返航门里站 2.5 秒；失败只保留普通物资，核心要亲自带回。", "#FFE9E2"))
 	box.add_child(_spacer(6))
 	var controls := _label("触屏：左侧摇杆移动，右侧开火 / 冲刺 / 换枪 / 工具。
 键盘：WASD 或方向键移动，空格冲刺，J 开火，Q 换枪，E 工具，R 换弹，Esc 暂停。", 14, PuffTheme.INK_SOFT, false)

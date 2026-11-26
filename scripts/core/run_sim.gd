@@ -1202,10 +1202,12 @@ func _finish_failure(reason: String) -> void:
 	state = "failed"
 	finish_reason = reason
 	var kept: Array[Dictionary] = []
-	if not partner_inventory.items.is_empty():
-		kept = partner_inventory.copy_entries()
-	else:
-		# 安慰奖只保留普通物资；玩家背包里的核心必须真正撤离才算带回。
+	# 失败时豆豆护住普通物资，但能量核心必须真正返航才算带回。
+	for item in partner_inventory.items:
+		if str(item.get("id", "")) == "core":
+			continue
+		kept.append(item.duplicate(true))
+	if kept.is_empty():
 		var lowest: Dictionary = {}
 		for item in inventory.items:
 			if str(item.get("id", "")) == "core":

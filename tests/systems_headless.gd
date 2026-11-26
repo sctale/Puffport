@@ -180,6 +180,16 @@ func _test_pursuit() -> void:
 	_check(sim.state == "failed", "巨像追逐超时未失败")
 	_check(sim.finish_reason == "pursuit", "巨像失败原因不是 pursuit")
 	_check(str(sim.result.get("reason", "")) == "pursuit", "巨像失败 result.reason 错误")
+	var core_fail := PuffRunSim.new(9417, PuffData.default_loadout())
+	_disable_enemies(core_fail)
+	core_fail.partner_inventory.add_item(PuffData.items()["core"], "fail_core")
+	core_fail._finish_failure("pursuit")
+	_check(not bool(core_fail.result.get("has_core", true)), "失败时豆豆不应把核心算作带回")
+	var kept_has_core := false
+	for entry in (core_fail.result.get("kept", []) as Array):
+		if str(entry.get("id", "")) == "core":
+			kept_has_core = true
+	_check(not kept_has_core, "失败保留清单里仍有核心")
 
 
 func _test_aim_directions() -> void:
