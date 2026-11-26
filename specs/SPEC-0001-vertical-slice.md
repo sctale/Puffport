@@ -29,7 +29,7 @@
 - [x] 原创 low-poly 场景、角色、豆豆、机器人、8 把枪、环境套件、UI、图标。
 - [x] 原创 BGM 与 22 个 SFX；OFL 中文字体与完整授权清单。
 - [x] VERIFY_OK / SIM_OK / WEAPONS_OK / SYSTEMS_OK / FLOW_OK / CONTENT_OK / ART_OK / SHOT_OK 门禁。
-- [x] 本地签名 APK，包名 `com.sctale.puffport`，`arm64-v8a`，v2/v3 签名（40.74 MB，SHA-256 `2462099a7ed74ce664ee01460a21fb848c5cd835b7264581fc2e0b49d71d6a51`）。
+- [x] 本地签名 APK，包名 `com.sctale.puffport`，`arm64-v8a`，v2/v3 签名（40.74 MB，SHA-256 `05d654997bfc11ca6eec0aab4968d8a7175487468c515fc04f6238dce11adfed`）。
 - [ ] GitHub 公开仓库与 v0.1.0 Release；SCTale 工坊上新并核验线上下载（待 arm64 真机验收）。
 
 ### 不做
@@ -91,7 +91,7 @@
 ## 验证记录
 
 - 2026-11-26：`VERIFY_OK checks=284`、`SIM_OK runs=20`、`WEAPONS_OK count=8`、`SYSTEMS_OK checks=13`、`FLOW_OK steps=21`、`CONTENT_OK files=31`、`SHOT_OK count=8`、`ART_OK checks=5`。
-- APK：40.74 MB，SHA-256 `2462099a7ed74ce664ee01460a21fb848c5cd835b7264581fc2e0b49d71d6a51`；签名 v2/v3，证书 `CN=Puffport`，无 INTERNET/ACCESS_NETWORK_STATE，横屏。
+- APK：40.74 MB，SHA-256 `05d654997bfc11ca6eec0aab4968d8a7175487468c515fc04f6238dce11adfed`；签名 v2/v3，证书 `CN=Puffport`，无 INTERNET/ACCESS_NETWORK_STATE，横屏。
 - 设备：Android x86_64 模拟器完成首页/准备/试射/完整自动通关（success, score 214）与结算；arm64 真机待补。
 - 截图：`docs/shots/ui_*.png` 8 张，`docs/shots/android_qa_*.png` 模拟器截图，`docs/shots/puff_success2.mp4` 通关录屏。
 - 性能基线：x86_64 模拟器约 26–34 fps；本轮不做优化结论。

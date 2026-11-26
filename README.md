@@ -11,7 +11,7 @@
 ## 下载
 
 - GitHub Releases：https://github.com/sctale/Puffport/releases
-- v0.1.0 APK：`Puffport-v0.1.0.apk`（Android arm64，40.74 MB，SHA-256 `2462099a7ed74ce664ee01460a21fb848c5cd835b7264581fc2e0b49d71d6a51`）
+- v0.1.0 APK：`Puffport-v0.1.0.apk`（Android arm64，40.74 MB，SHA-256 `05d654997bfc11ca6eec0aab4968d8a7175487468c515fc04f6238dce11adfed`）
 - 当前 Android 真机验收状态：待连接 arm64 手机补验；x86_64 模拟器已完成完整通关。
 
 ## 已完成

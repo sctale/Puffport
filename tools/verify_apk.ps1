@@ -1,12 +1,13 @@
 ﻿param(
     [Parameter(Mandatory = $true)][string]$Apk,
-    [string]$ProjectRoot = (Split-Path -Parent $PSScriptRoot),
+    [string]$ProjectRoot = "",
     [string]$ExpectedPackage = "com.sctale.puffport",
     [string]$ExpectedCertCN = "Puffport",
     [int]$ExpectedVersionCode = -1
 )
 
 $ErrorActionPreference = "Stop"
+if ([string]::IsNullOrWhiteSpace($ProjectRoot)) { $ProjectRoot = Split-Path -Parent $PSScriptRoot }
 
 $JavaHome = $env:JAVA_HOME
 if (-not $JavaHome -or -not (Test-Path (Join-Path $JavaHome "bin\java.exe"))) {
