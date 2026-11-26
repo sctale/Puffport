@@ -17,6 +17,7 @@ var paused := false
 var bag_open := false
 var range_mode := false
 var move_value := 0.0
+var move_vector := Vector2.ZERO
 
 var fire_touch := false
 var fire_effective := false
@@ -36,6 +37,7 @@ var _style_dark: StyleBoxFlat
 var _style_cream: StyleBoxFlat
 var _style_coral: StyleBoxFlat
 var _style_toast: StyleBoxFlat
+var _style_map: StyleBoxFlat
 var _safe := {"left": 0.0, "top": 0.0, "right": 0.0, "bottom": 0.0}
 var _range_back_rect := Rect2()
 var _pause_center := Vector2.ZERO
@@ -53,6 +55,7 @@ func _ready() -> void:
 	_style_cream = PuffTheme.stylebox("#FFF7E4", "", 0, 20, true, 0)
 	_style_coral = PuffTheme.stylebox("#E47A68", "", 0, 20, true, 0)
 	_style_toast = PuffTheme.stylebox("183F3D", "", 0, 20, true, 0)
+	_style_map = PuffTheme.stylebox("173E3B", "315E57", 1, 16, true, 0)
 	_style_toast.shadow_size = 5
 	weapon_icon = PuffWeaponIcon.new()
 	weapon_icon.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -79,6 +82,7 @@ func attach(run_sim: PuffRunSim, run_world: PuffWorldView) -> void:
 	joy_finger = -1
 	joy_active = false
 	move_value = 0.0
+	move_vector = Vector2.ZERO
 	queue_redraw()
 
 
@@ -117,6 +121,7 @@ func _release_all() -> void:
 	joy_active = false
 	joy_finger = -1
 	move_value = 0.0
+	move_vector = Vector2.ZERO
 	queue_redraw()
 
 
@@ -139,20 +144,26 @@ func _process(delta: float) -> void:
 		last_weapon_id = weapon_id
 		weapon_icon.set_weapon(weapon)
 	if enabled and not paused and not bag_open:
-		var keyboard_move := 0.0
+		var keyboard_move := Vector2.ZERO
 		if Input.is_key_pressed(KEY_A) or Input.is_key_pressed(KEY_LEFT):
-			keyboard_move -= 1.0
+			keyboard_move.x -= 1.0
 		if Input.is_key_pressed(KEY_D) or Input.is_key_pressed(KEY_RIGHT):
-			keyboard_move += 1.0
+			keyboard_move.x += 1.0
+		if Input.is_key_pressed(KEY_W) or Input.is_key_pressed(KEY_UP):
+			keyboard_move.y += 1.0
+		if Input.is_key_pressed(KEY_S) or Input.is_key_pressed(KEY_DOWN):
+			keyboard_move.y -= 1.0
 		if not joy_active:
-			move_value = keyboard_move
+			move_vector = keyboard_move.limit_length(1.0)
+			move_value = move_vector.x
 		var key_fire := Input.is_key_pressed(KEY_J)
 		var wants_fire := fire_touch or key_fire
 		if wants_fire != fire_effective:
 			fire_effective = wants_fire
 			fire_changed.emit(fire_effective)
 	else:
-		if move_value != 0.0:
+		if move_vector != Vector2.ZERO:
+			move_vector = Vector2.ZERO
 			move_value = 0.0
 	queue_redraw()
 
@@ -223,6 +234,7 @@ func _handle_touch_down(pos: Vector2, finger: int) -> void:
 		joy_radius = 88.0
 		joy_knob = pos
 		move_value = 0.0
+		move_vector = Vector2.ZERO
 		get_viewport().set_input_as_handled()
 
 
@@ -231,6 +243,7 @@ func _handle_touch_up(finger: int) -> void:
 		joy_finger = -1
 		joy_active = false
 		move_value = 0.0
+		move_vector = Vector2.ZERO
 	if finger == fire_finger:
 		fire_finger = -1
 		fire_touch = false
@@ -243,7 +256,8 @@ func _handle_drag(pos: Vector2, finger: int) -> void:
 	if delta.length() > joy_radius:
 		delta = delta.normalized() * joy_radius
 	joy_knob = joy_center + delta
-	move_value = delta.x / joy_radius
+	move_vector = Vector2(delta.x, -delta.y) / joy_radius
+	move_value = move_vector.x
 
 
 func _near(pos: Vector2, center: Vector2, radius: float) -> bool:
@@ -274,7 +288,8 @@ func _draw() -> void:
 		_draw_timer()
 		_draw_shields()
 		_draw_inventory()
-		_draw_gate_status()
+		_draw_minimap()
+		_draw_pursuit()
 	_draw_pause_or_back()
 	_draw_aim_reticle()
 	_draw_joystick()
@@ -326,27 +341,129 @@ func _draw_shields() -> void:
 			draw_arc(center, 11.0, 0, TAU, 20, PuffTheme.color("#5BC0BE"), 2.0)
 		else:
 			draw_arc(center, 10.5, 0, TAU, 20, Color(1, 1, 1, 0.22), 2.0)
-	# 目标胶囊，给出核心距离，降低儿童迷路成本。
+	# 目标胶囊：给出二维距离和方向，俯视地图也能找到核心/返航门。
 	var objective := "能量核心 已拿到"
-	if not (sim.inventory.has_core() or sim.partner_inventory.has_core()):
-		var core_x := 192.0
-		var core_y := 0.5
+	var has_core := sim.inventory.has_core() or sim.partner_inventory.has_core()
+	if has_core:
+		var gate: Dictionary = sim.level_data.get("return_gate", {})
+		var gate_pos := Vector2(float(gate.get("x", 6.0)), float(gate.get("y", 10.0)))
+		var pv := Vector2(float(sim.player["x"]), float(sim.player["y"]))
+		var gd := gate_pos - pv
+		if sim.gate_inside:
+			objective = "返航门 · 站住别动"
+		else:
+			objective = "返航门 %d 米 %s" % [int(round(gd.length())), _map_arrow(gd)]
+	else:
+		var core_pos := Vector2(58.0, 41.0)
 		for entry in sim.loot:
 			if str(entry.get("item", "")) == "core":
-				core_x = float(entry.get("x", core_x))
-				core_y = float(entry.get("y", core_y))
+				core_pos = Vector2(float(entry.get("x", core_pos.x)), float(entry.get("y", core_pos.y)))
 				break
-		var delta := core_x - float(sim.player["x"])
-		var height_delta := core_y - float(sim.player["y"])
-		var arrow := "→" if delta >= 0.0 else "←"
-		if height_delta > 1.4:
-			arrow += "↑"
-		elif height_delta < -1.4:
-			arrow += "↓"
-		objective = "核心 %d 米 %s" % [int(absf(delta)), arrow]
-	var chip_rect := Rect2(size.x * 0.5 - 112.0, y + 25.0, 224.0, 30.0)
+		var delta := core_pos - Vector2(float(sim.player["x"]), float(sim.player["y"]))
+		objective = "核心 %d 米 %s" % [int(round(delta.length())), _map_arrow(delta)]
+	var chip_rect := Rect2(size.x * 0.5 - 132.0, y + 25.0, 264.0, 30.0)
 	draw_style_box(PuffTheme.stylebox("173E3B", "315E57", 1, 14, false, 0), chip_rect)
 	draw_string(font_bold, Vector2(chip_rect.position.x + 16.0, chip_rect.position.y + 21.0), objective, HORIZONTAL_ALIGNMENT_LEFT, -1, 16, Color(0.87, 0.96, 0.9, 0.98))
+	if has_core and sim.gate_inside:
+		var gp := sim.gate_hold / maxf(0.001, float(sim.tuning.get("extract_hold", 2.5)))
+		draw_rect(Rect2(chip_rect.position.x + 12.0, chip_rect.end.y + 3.0, chip_rect.size.x - 24.0, 4.0), Color(1, 1, 1, 0.12))
+		draw_rect(Rect2(chip_rect.position.x + 12.0, chip_rect.end.y + 3.0, (chip_rect.size.x - 24.0) * clampf(gp, 0.0, 1.0), 4.0), PuffTheme.color("#9EE7D6"))
+
+
+func _draw_minimap() -> void:
+	var map_w := float(sim.level_data.get("width", 72.0))
+	var map_h := float(sim.level_data.get("height", 52.0))
+	var pw := 174.0
+	var ph := 132.0
+	var px := size.x - float(_safe.get("right", 0.0)) - pw - 24.0
+	var py := float(_safe.get("top", 0.0)) + 80.0
+	draw_style_box(_style_map, Rect2(px, py, pw, ph))
+	var area := Rect2(px + 10.0, py + 28.0, pw - 20.0, ph - 38.0)
+	var sc := minf(area.size.x / map_w, area.size.y / map_h)
+	var ox := area.position.x + (area.size.x - map_w * sc) * 0.5
+	var oy := area.position.y + (area.size.y - map_h * sc) * 0.5
+	var map_rect := Rect2(ox, oy, map_w * sc, map_h * sc)
+	draw_rect(map_rect, Color(0.05, 0.12, 0.12, 0.72))
+	for zone in sim.level_data.get("zones", []):
+		var zr := Rect2(
+			ox + float(zone.get("x0", 0.0)) * sc,
+			oy + float(zone.get("y0", 0.0)) * sc,
+			(float(zone.get("x1", 0.0)) - float(zone.get("x0", 0.0))) * sc,
+			(float(zone.get("y1", 0.0)) - float(zone.get("y0", 0.0))) * sc
+		)
+		var col := PuffTheme.color(str(zone.get("ground", "#6F9E7A")))
+		col.a = 0.58
+		draw_rect(zr, col)
+	for wall in sim.level_data.get("walls", []):
+		var wr := Rect2(
+			ox + float(wall.get("x0", 0.0)) * sc,
+			oy + float(wall.get("y0", 0.0)) * sc,
+			maxf(1.0, (float(wall.get("x1", 0.0)) - float(wall.get("x0", 0.0))) * sc),
+			maxf(1.0, (float(wall.get("y1", 0.0)) - float(wall.get("y0", 0.0))) * sc)
+		)
+		draw_rect(wr, Color(0.83, 0.93, 0.82, 0.34) if str(wall.get("kind", "wall")) == "glass" else Color(0.88, 0.78, 0.58, 0.62))
+	# 核心与返航门
+	var core_pos := Vector2(58.0, 41.0)
+	for entry in sim.loot:
+		if str(entry.get("item", "")) == "core":
+			core_pos = Vector2(float(entry.get("x", core_pos.x)), float(entry.get("y", core_pos.y)))
+			break
+	var core_screen := Vector2(ox + core_pos.x * sc, oy + core_pos.y * sc)
+	var has_core := sim.inventory.has_core() or sim.partner_inventory.has_core()
+	if not has_core:
+		var r := 4.0 + sin(_pulse * 4.0) * 0.8
+		draw_colored_polygon(PackedVector2Array([core_screen + Vector2(0, -r), core_screen + Vector2(r, 0), core_screen + Vector2(0, r), core_screen + Vector2(-r, 0)]), Color("#FFC24A"))
+	else:
+		draw_circle(core_screen, 2.2, Color(0.9, 0.85, 0.55, 0.55))
+	var gate: Dictionary = sim.level_data.get("return_gate", {})
+	var gate_screen := Vector2(ox + float(gate.get("x", 6.0)) * sc, oy + float(gate.get("y", 8.0)) * sc)
+	draw_circle(gate_screen, 5.4, Color(0.25, 0.78, 0.68, 0.38))
+	draw_circle(gate_screen, 3.2, Color("#8FF5CF"))
+	# 玩家
+	var pv := Vector2(float(sim.player["x"]), float(sim.player["y"]))
+	var player_screen := Vector2(ox + pv.x * sc, oy + pv.y * sc)
+	draw_circle(player_screen, 4.6, Color(0.08, 0.18, 0.17, 0.9))
+	draw_circle(player_screen, 3.3, Color("#FFF3D6"))
+	var zone := sim.geometry.zone_at(pv)
+	draw_string(font_bold, Vector2(px + 12.0, py + 19.0), str(zone.get("name", "回收港")), HORIZONTAL_ALIGNMENT_LEFT, -1, 14, Color(0.91, 0.97, 0.88, 0.98))
+	draw_rect(Rect2(px + 10.0, py + ph - 8.0, pw - 20.0, 2.0), Color(1, 1, 1, 0.08))
+
+
+func _draw_pursuit() -> void:
+	if sim == null or not sim.pursuit_active:
+		return
+	var top: float = float(_safe.get("top", 0.0)) + 102.0
+	var rect := Rect2(size.x * 0.5 - 160.0, top, 320.0, 48.0)
+	var urgent := float(sim.pursuit_time) <= 8.0
+	var pulse := 0.5 + 0.5 * sin(_pulse * 7.0)
+	var bg := PuffTheme.stylebox("4A2B23" if urgent else "3B3526", "#FFC24A", 2 if urgent else 1, 16, true, 0)
+	if urgent:
+		bg.border_color = Color("#FFC24A").lerp(Color("#F06B52"), pulse * 0.55)
+	draw_style_box(bg, rect)
+	# 警示菱形
+	var icon_center := Vector2(rect.position.x + 25.0, rect.position.y + 24.0)
+	draw_colored_polygon(PackedVector2Array([
+		icon_center + Vector2(0, -12), icon_center + Vector2(12, 0),
+		icon_center + Vector2(0, 12), icon_center + Vector2(-12, 0)
+	]), Color("#FFC24A"))
+	draw_string(font_bold, icon_center + Vector2(-4.0, 6.0), "!", HORIZONTAL_ALIGNMENT_LEFT, -1, 16, Color("#3B2A20"))
+	draw_string(font_bold, Vector2(rect.position.x + 45.0, rect.position.y + 22.0), "回收巨像醒了", HORIZONTAL_ALIGNMENT_LEFT, -1, 16, Color("#FFE8B8"))
+	draw_string(font, Vector2(rect.position.x + 45.0, rect.position.y + 40.0), "快回左上码头返航门", HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Color(0.94, 0.9, 0.78, 0.88))
+	draw_string(font_bold, Vector2(rect.position.x + rect.size.x - 102.0, rect.position.y + 27.0), PuffTheme.format_time(float(sim.pursuit_time)), HORIZONTAL_ALIGNMENT_RIGHT, 78.0, 19, Color("#FFF3D6") if not urgent else Color("#FFB08B"))
+	var bar := Rect2(rect.position.x + 16.0, rect.end.y - 7.0, rect.size.x - 32.0, 3.0)
+	draw_rect(bar, Color(1, 1, 1, 0.16))
+	var progress := clampf(float(sim.pursuit_time) / maxf(0.001, float(sim.pursuit_duration)), 0.0, 1.0)
+	draw_rect(Rect2(bar.position, Vector2(bar.size.x * progress, bar.size.y)), Color("#FFC24A") if not urgent else Color("#FF8E6B"))
+
+
+func _map_arrow(delta: Vector2) -> String:
+	if absf(delta.y) <= 1.2:
+		return "→" if delta.x >= 0.0 else "←"
+	if absf(delta.x) <= 2.0:
+		return "↓" if delta.y >= 0.0 else "↑"
+	if delta.y >= 0.0:
+		return "↘" if delta.x >= 0.0 else "↙"
+	return "↗" if delta.x >= 0.0 else "↖"
 
 
 func _draw_inventory() -> void:
@@ -418,8 +535,8 @@ func _draw_weapon_panel() -> void:
 
 func _draw_gate_status() -> void:
 	var gate: Dictionary = sim.level_data.get("return_gate", {})
-	var gate_x := float(gate.get("x", 999.0))
-	var dist := absf(float(sim.player["x"]) - gate_x)
+	var gate_pos := Vector2(float(gate.get("x", 999.0)), float(gate.get("y", 10.0)))
+	var dist := Vector2(float(sim.player["x"]), float(sim.player["y"])).distance_to(gate_pos)
 	if dist > 15.0:
 		return
 	var has_core: bool = sim.inventory.has_core() or sim.partner_inventory.has_core()
@@ -433,7 +550,7 @@ func _draw_gate_status() -> void:
 		draw_rect(Rect2(bar.position, Vector2(bar.size.x * clampf(p, 0.0, 1.0), bar.size.y)), PuffTheme.color("#9EE7D6"))
 	else:
 		draw_string(font_bold, rect.position + Vector2(18, 23), "还差 1 枚能量核心", HORIZONTAL_ALIGNMENT_LEFT, -1, 16, Color("#FFD166"))
-		draw_string(font, rect.position + Vector2(18, 42), "在 192 米回收塔顶，从楼梯上去", HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Color(0.82, 0.9, 0.85))
+		draw_string(font, rect.position + Vector2(18, 42), "在右下方回收塔的最里间", HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Color(0.82, 0.9, 0.85))
 
 
 func _draw_pause_or_back() -> void:
@@ -473,7 +590,7 @@ func _draw_joystick() -> void:
 	draw_circle(base, radius + 8.0, Color(0.06, 0.16, 0.15, 0.22))
 	draw_circle(base, radius, Color(0.10, 0.26, 0.24, 0.55))
 	draw_arc(base, radius - 2.0, 0, TAU, 48, Color(0.61, 0.9, 0.83, 0.36), 3.0)
-	var knob := joy_knob if joy_active else base
+	var knob := joy_knob if joy_active else base + Vector2(move_vector.x, -move_vector.y) * 48.0
 	draw_circle(knob, 35.0, Color(0.95, 1.0, 0.91, 0.78))
 	draw_circle(knob, 27.0, PuffTheme.color("#9EE7D6"))
 	draw_circle(knob + Vector2(-7, -7), 8.0, Color(1, 1, 1, 0.38))
@@ -484,7 +601,7 @@ func _draw_joystick() -> void:
 		var perp := Vector2(-dir.y, dir.x)
 		draw_colored_polygon(PackedVector2Array([center + dir * 6.0, center - dir * 3.0 + perp * 5.0, center - dir * 3.0 - perp * 5.0]), Color(0.85, 0.98, 0.9, 0.45))
 	if not joy_active:
-		draw_string(font, base + Vector2(-56, radius + 30.0), "拖动移动", HORIZONTAL_ALIGNMENT_LEFT, -1, 13, Color(0.16, 0.3, 0.28, 0.72))
+		draw_string(font, base + Vector2(-56, radius + 30.0), "上下左右移动", HORIZONTAL_ALIGNMENT_LEFT, -1, 13, Color(0.16, 0.3, 0.28, 0.72))
 
 
 func _draw_buttons() -> void:
@@ -495,11 +612,16 @@ func _draw_buttons() -> void:
 	var charge := sim.charge_ratio()
 	if charge > 0.01:
 		draw_arc(layout["fire"], layout["fire_r"] + 10.0, -PI * 0.5, -PI * 0.5 + TAU * charge, 40, Color("#FFF3D6"), 5.0)
-	# 跳跃
-	_draw_round_button(layout["jump"], layout["jump_r"], PuffTheme.color("#9EE7D6"), "跳", 24, PuffTheme.INK, false)
+	# 冲刺（沿用原跳跃键位）
+	var dash_cd := clampf(float(sim.player.get("dash_cd", 0.0)) / maxf(0.01, float(sim.tuning.get("dash_cooldown", 1.1))), 0.0, 1.0)
+	_draw_round_button(layout["jump"], layout["jump_r"], PuffTheme.color("#9EE7D6"), "冲", 23, PuffTheme.INK, false)
 	draw_colored_polygon(PackedVector2Array([
-		layout["jump"] + Vector2(0, -24), layout["jump"] + Vector2(-10, -11), layout["jump"] + Vector2(10, -11)
+		layout["jump"] + Vector2(-15, -4), layout["jump"] + Vector2(-3, -14), layout["jump"] + Vector2(-3, -7),
+		layout["jump"] + Vector2(13, -7), layout["jump"] + Vector2(13, 1), layout["jump"] + Vector2(-3, 1),
+		layout["jump"] + Vector2(-3, 8)
 	]), PuffTheme.color(PuffTheme.INK))
+	if dash_cd > 0.0:
+		draw_arc(layout["jump"], layout["jump_r"] + 6.0, -PI * 0.5, -PI * 0.5 + TAU * (1.0 - dash_cd), 32, Color(1, 1, 1, 0.5), 3.0)
 	# 切枪
 	_draw_round_button(layout["switch"], layout["switch_r"], PuffTheme.color("#FFF3D6"), "换", 20, PuffTheme.INK, false)
 	# 工具
@@ -524,7 +646,8 @@ func _draw_round_button(center: Vector2, radius: float, fill: Color, text: Strin
 func _draw_toast() -> void:
 	if toast_time <= 0.0 or toast_text == "":
 		return
-	var width := minf(570.0, font.get_string_size(toast_text, HORIZONTAL_ALIGNMENT_LEFT, -1, 17).x + 64.0)
+	var max_width := minf(size.x - 48.0, 820.0)
+	var width := minf(max_width, font_bold.get_string_size(toast_text, HORIZONTAL_ALIGNMENT_LEFT, -1, 21).x + 64.0)
 	var pos := Vector2(size.x * 0.5 - width * 0.5, float(_safe.get("top", 0.0)) + 154.0)
 	draw_style_box(_style_toast, Rect2(pos, Vector2(width, 52.0)))
 	draw_string(font_bold, pos + Vector2(24, 33), toast_text, HORIZONTAL_ALIGNMENT_LEFT, width - 40.0, 21, PuffTheme.color(toast_color))

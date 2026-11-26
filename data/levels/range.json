@@ -1,76 +1,37 @@
 {
   "id": "range",
   "name": "试射台",
-  "length": 22.0,
-  "spawn": {
-    "x": 3.0,
-    "y": 2.0
-  },
-  "return_gate": {
-    "x": 999.0,
-    "width": 0.1,
-    "y": 0.0
-  },
+  "width": 32.0,
+  "height": 26.0,
+  "length": 32.0,
+  "spawn": {"x": 16.0, "y": 17.0},
+  "return_gate": {"x": 999.0, "y": 10.0, "radius": 0.1},
   "hints": [],
   "zones": [
-    {
-      "id": "range",
-      "name": "试射台",
-      "x0": 0,
-      "x1": 22,
-      "sky_top": "#F7A97B",
-      "sky_bottom": "#9EE7D6",
-      "ground": "#C79062",
-      "accent": "#FFD166"
-    }
+    {"id":"range","name":"试射台","x0":0.0,"x1":32.0,"y0":0.0,"y1":26.0,"sky_top":"#F7A97B","sky_bottom":"#9EE7D6","ground":"#B58A61","accent":"#FFD166"}
   ],
-  "platforms": [
-    {
-      "id": "range_deck",
-      "x0": 0.0,
-      "x1": 18.0,
-      "y": 2.0,
-      "thickness": 1.4,
-      "kind": "deck"
-    }
+  "walls": [
+    {"x0":0.0,"y0":0.0,"x1":32.0,"y1":1.2,"height":1.7,"kind":"wall"},
+    {"x0":0.0,"y0":24.8,"x1":32.0,"y1":26.0,"height":1.7,"kind":"wall"},
+    {"x0":0.0,"y0":1.2,"x1":1.2,"y1":24.8,"height":1.7,"kind":"wall"},
+    {"x0":30.8,"y0":1.2,"x1":32.0,"y1":24.8,"height":1.7,"kind":"wall"},
+    {"x0":8.0,"y0":7.6,"x1":24.0,"y1":8.2,"height":0.8,"kind":"metal"}
   ],
   "loot": [],
   "enemies": [
-    {
-      "id": "dummy_a",
-      "type": "can",
-      "x": 7.2,
-      "y": 2.5,
-      "patrol": 0.0
-    },
-    {
-      "id": "dummy_b",
-      "type": "shield",
-      "x": 9.6,
-      "y": 2.675,
-      "patrol": 0.0
-    },
-    {
-      "id": "dummy_c",
-      "type": "flyer",
-      "x": 12.0,
-      "y": 4.15,
-      "patrol": 0.0
-    }
+    {"id":"dummy_a","type":"can","x":12.5,"y":12.5,"patrol":0.0},
+    {"id":"dummy_b","type":"shield","x":16.0,"y":11.5,"patrol":0.0},
+    {"id":"dummy_c","type":"flyer","x":19.5,"y":12.5,"patrol":0.0},
+    {"id":"dummy_d","type":"sprinkler","x":22.5,"y":16.0,"patrol":0.0}
   ],
   "props": [
-    {
-      "type": "sign",
-      "x": 5.0,
-      "y": 3.8,
-      "z": -0.2,
-      "text": "试射"
-    },
-    {
-      "type": "crate",
-      "x": 15.6,
-      "y": 2.0,
-      "z": 0.8
-    }
-  ]
+    {"type":"sign","x":16.0,"y":21.0,"text":"试射台"},
+    {"type":"crate","x":6.0,"y":21.0},
+    {"type":"crate","x":26.0,"y":21.0},
+    {"type":"planter","x":4.0,"y":4.5},
+    {"type":"lantern","x":27.5,"y":4.0},
+    {"type":"gate","x":999.0,"y":10.0}
+  ],
+  "bot_route_core": [],
+  "bot_route_gate": []
 }

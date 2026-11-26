@@ -9,7 +9,7 @@ from PIL import Image, ImageStat
 
 ROOT = Path(__file__).resolve().parent.parent
 SHOTS = ROOT / "docs" / "shots"
-EXPECTED = ["home", "prep", "run", "combat", "range", "bag", "result", "fail"]
+EXPECTED = ["home", "prep", "run", "combat", "range", "bag", "result", "fail", "chase", "collection"]
 
 
 def main() -> int:

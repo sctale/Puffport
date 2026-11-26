@@ -25,6 +25,9 @@ var demo_quit := false
 var demo_last_x := 0.0
 var demo_stuck := 0
 var demo_move := 0.0
+var demo_move_vec := Vector2.ZERO
+var demo_route_index := 0
+var demo_had_core := false
 var demo_report := 0.0
 
 
@@ -128,6 +131,7 @@ func start_run(loadout: Dictionary, is_range: bool) -> void:
 	runtime_seed = (Time.get_ticks_msec() % 90000) + 1000 if cli_seed < 0 else cli_seed
 	if is_range:
 		sim = PuffRunSim.new(runtime_seed, last_loadout, "range", true)
+		sim._update_aim()
 		state = "range"
 		range_mode = true
 		world.start_run(sim, true)
@@ -207,7 +211,10 @@ func _process(delta: float) -> void:
 	if demo_mode and state == "run" and sim != null and not sim.paused:
 		_demo_control()
 	if not sim.paused and not sim.awaiting_choice:
-		sim.set_move(demo_move if demo_mode else ui.run_hud.move_value)
+		if demo_mode:
+			sim.set_move_vec(demo_move_vec)
+		else:
+			sim.set_move_vec(ui.run_hud.move_vector)
 		accumulator = minf(accumulator + delta, STEP * 6.0)
 		var steps := 0
 		while accumulator >= STEP and steps < 6:
@@ -247,10 +254,20 @@ func _handle_events(events: Array[Dictionary]) -> void:
 		match str(ev.get("type", "")):
 			"hint":
 				ui.push_toast(str(ev.get("text", "")), "#FFF3D6", 4.6)
-			"pickup":
-				ui.push_toast("拾取「%s」" % str(ev.get("name", "物资")), "#FFD166", 1.5)
-			"partner_item":
-				ui.push_toast("豆豆收好「%s」" % str(ev.get("name", "物资")), "#9EE7D6", 1.8)
+			"pickup", "partner_item":
+				var rarity := str(ev.get("rarity", "common"))
+				var rarity_name := str(ev.get("rarity_name", "普通"))
+				var rarity_color := str(ev.get("rarity_color", "#FFD166"))
+				if str(ev.get("type", "")) == "partner_item":
+					ui.push_toast("豆豆收好「%s」" % str(ev.get("name", "物资")), "#9EE7D6", 1.8)
+				elif rarity == "legend":
+					ui.push_toast("港传说「%s」" % str(ev.get("name", "物资")), rarity_color, 3.0)
+				elif rarity == "epic":
+					ui.push_toast("史诗回收「%s」" % str(ev.get("name", "物资")), rarity_color, 2.4)
+				elif rarity == "rare":
+					ui.push_toast("稀有回收「%s」" % str(ev.get("name", "物资")), rarity_color, 2.2)
+				else:
+					ui.push_toast("拾取「%s」" % str(ev.get("name", "物资")), "#FFD166", 1.5)
 			"dropped":
 				ui.push_toast("换下了「%s」" % str(ev.get("name", "物资")), "#FFF3D6", 1.6)
 			"loot_ignored":
@@ -260,7 +277,11 @@ func _handle_events(events: Array[Dictionary]) -> void:
 			"rescue":
 				ui.push_toast("豆豆把滑下去的你拉回来了 · -1 护盾", "#FFD166", 2.3)
 			"core_found":
-				ui.push_toast("拿到能量核心！去码头返航", "#8FF5CF", 4.0)
+				ui.push_toast("拿到能量核心！巨像醒了，快回码头", "#8FF5CF", 4.0)
+			"pursuit_start":
+				ui.push_toast("回收巨像醒了！快回左上码头返航门", "#FFC24A", 4.5)
+			"pursuit_low":
+				ui.push_toast("巨像就在身后，别停！", "#F06B52", 2.2)
 			"gate_blocked":
 				ui.push_toast("返航门需要至少 1 枚能量核心", "#FFD166", 2.8)
 			"gate_enter":
@@ -313,7 +334,8 @@ func _finish_run() -> void:
 			"has_core": false,
 			"bonus": 0
 		}
-	save.record_result(result, last_loadout)
+	var collection_progress := save.record_result(result, last_loadout)
+	result["collection"] = collection_progress
 	state = "result"
 	ui.show_result(result, best_before)
 	result_delay = -1.0
@@ -328,7 +350,18 @@ func _finish_run() -> void:
 
 
 func _shot_keyart() -> void:
-	open_home()
+	var loadout := PuffLoadout.new(PuffData.default_loadout()).to_dict()
+	var run_sim := PuffRunSim.new(8500, loadout)
+	run_sim.player["x"] = 10.0
+	run_sim.player["y"] = 14.0
+	run_sim.player["last_safe"] = Vector2(10.0, 14.0)
+	run_sim.player["on_ground"] = true
+	run_sim._update_aim()
+	sim = run_sim
+	state = "run"
+	range_mode = false
+	world.start_run(sim, false)
+	ui.show_run_hud(sim, world, false)
 	await get_tree().process_frame
 	ui.visible = false
 
@@ -340,6 +373,9 @@ func _run_shot() -> void:
 	match shot_name:
 		"home":
 			open_home()
+		"collection":
+			open_home()
+			ui.show_collection()
 		"keyart":
 			_shot_keyart()
 		"prep":
@@ -349,6 +385,12 @@ func _run_shot() -> void:
 			start_run(lo, true)
 		"run":
 			start_run(PuffData.default_loadout(), false)
+		"chase":
+			_shot_chase()
+		"atrium":
+			_shot_at(Vector2(30.0, 14.0), 8401)
+		"tower":
+			_shot_at(Vector2(54.0, 28.0), 8402)
 		"combat":
 			_shot_combat()
 		"bag":
@@ -369,30 +411,73 @@ func _run_shot() -> void:
 	get_tree().quit(0)
 
 
+func _shot_chase() -> void:
+	var loadout := PuffLoadout.new(PuffData.default_loadout()).to_dict()
+	var run_sim := PuffRunSim.new(8403, loadout)
+	run_sim.player["x"] = 56.0
+	run_sim.player["y"] = 24.0
+	run_sim.player["last_safe"] = Vector2(56.0, 24.0)
+	run_sim.player["on_ground"] = true
+	run_sim.inventory.add_item(PuffData.items()["core"], "shot_core")
+	run_sim._start_pursuit()
+	run_sim.pursuit_time = 31.0
+	run_sim._update_aim()
+	sim = run_sim
+	state = "run"
+	range_mode = false
+	world.start_run(sim, false)
+	ui.show_run_hud(sim, world, false)
+
+
+func _shot_at(map_pos: Vector2, seed_value: int) -> void:
+	var loadout := PuffLoadout.new(PuffData.default_loadout()).to_dict()
+	var run_sim := PuffRunSim.new(seed_value, loadout)
+	run_sim.player["x"] = map_pos.x
+	run_sim.player["y"] = map_pos.y
+	run_sim.player["last_safe"] = map_pos
+	run_sim.player["on_ground"] = true
+	run_sim._update_aim()
+	sim = run_sim
+	state = "run"
+	range_mode = false
+	world.start_run(sim, false)
+	ui.show_run_hud(sim, world, false)
+
+
 func _shot_combat() -> void:
 	var loadout := PuffLoadout.new(PuffData.default_loadout()).to_dict()
 	var run_sim := PuffRunSim.new(8200, loadout)
-	run_sim.player["x"] = 62.0
-	run_sim.player["y"] = 0.7
-	run_sim.player["last_safe"] = Vector2(62.0, 0.7)
-	run_sim.player["invuln"] = 0.0
+	run_sim.player["x"] = 30.0
+	run_sim.player["y"] = 14.0
+	run_sim.player["last_safe"] = Vector2(30.0, 14.0)
+	run_sim.player["on_ground"] = true
 	run_sim.inventory.add_item(PuffData.items()["star_seed"], "shot_star")
 	run_sim.inventory.add_item(PuffData.items()["gear_flower"], "shot_gear")
-	# 为宣传截图把三种机器人放到同一段可视区域，玩法逻辑不变。
 	for enemy in run_sim.enemies:
 		match str(enemy["id"]):
 			"e02":
-				enemy["x"] = 59.0
-				enemy["patrol_center"] = 59.0
+				enemy["x"] = 27.0
+				enemy["y"] = 12.6
+				enemy["patrol_center"] = 27.0
+				enemy["patrol_center_y"] = 12.6
 				enemy["patrol_range"] = 0.0
 			"e03":
-				enemy["x"] = 66.0
-				enemy["patrol_center"] = 66.0
+				enemy["x"] = 34.0
+				enemy["y"] = 15.0
+				enemy["patrol_center"] = 34.0
+				enemy["patrol_center_y"] = 15.0
 				enemy["patrol_range"] = 0.0
 			"e06":
-				enemy["x"] = 64.0
-				enemy["y"] = 3.9
-				enemy["patrol_center"] = 64.0
+				enemy["x"] = 31.0
+				enemy["y"] = 16.2
+				enemy["patrol_center"] = 31.0
+				enemy["patrol_center_y"] = 16.2
+				enemy["patrol_range"] = 0.0
+			"e07":
+				enemy["x"] = 33.0
+				enemy["y"] = 10.0
+				enemy["patrol_center"] = 33.0
+				enemy["patrol_center_y"] = 10.0
 				enemy["patrol_range"] = 0.0
 	run_sim._update_aim()
 	sim = run_sim
@@ -405,14 +490,15 @@ func _shot_combat() -> void:
 func _shot_bag() -> void:
 	var loadout := PuffLoadout.new(PuffData.default_loadout()).to_dict()
 	var run_sim := PuffRunSim.new(8201, loadout)
-	run_sim.player["x"] = 114.0
-	run_sim.player["y"] = 0.7
-	run_sim.player["last_safe"] = Vector2(114.0, 0.7)
+	run_sim.player["x"] = 30.0
+	run_sim.player["y"] = 14.0
+	run_sim.player["last_safe"] = Vector2(30.0, 14.0)
+	run_sim.player["on_ground"] = true
 	for id in ["star_seed", "gear_flower", "glass_shard", "spring_ball", "bubble_gum", "magnet_fish"]:
 		run_sim.inventory.add_item(PuffData.items()[id], "shot_" + id)
 	run_sim.partner_inventory.add_item(PuffData.items()["bubble_gum"], "shot_partner")
 	var template: Dictionary = PuffData.items()["fan"]
-	run_sim.pending_pickup = {"entry": {"id": "shot_fan", "x": 115.0, "y": 0.55}, "template": template, "source": "shot_fan"}
+	run_sim.pending_pickup = {"entry": {"id": "shot_fan", "x": 31.0, "y": 14.0}, "template": template, "source": "shot_fan"}
 	run_sim.awaiting_choice = true
 	sim = run_sim
 	state = "run"
@@ -426,9 +512,10 @@ func _shot_bag() -> void:
 func _shot_result(success: bool) -> void:
 	var loadout := PuffLoadout.new(PuffData.default_loadout()).to_dict()
 	var run_sim := PuffRunSim.new(8202, loadout)
-	run_sim.player["x"] = 204.0
-	run_sim.player["y"] = 0.7
-	run_sim.player["last_safe"] = Vector2(204.0, 0.7)
+	run_sim.player["x"] = 30.0
+	run_sim.player["y"] = 14.0
+	run_sim.player["last_safe"] = Vector2(30.0, 14.0)
+	run_sim.player["on_ground"] = true
 	sim = run_sim
 	state = "run"
 	range_mode = false
@@ -446,7 +533,7 @@ func _shot_result(success: bool) -> void:
 		item_score += int(entry.get("value", 0))
 	var result := {
 		"success": success,
-		"reason": "return" if success else "time",
+		"reason": "return" if success else "pursuit",
 		"score": item_score + 10 if success else kept_score,
 		"items": entries,
 		"kept": kept_entries,
@@ -455,7 +542,8 @@ func _shot_result(success: bool) -> void:
 		"hits": 112,
 		"time_left": 38.0 if success else 0.0,
 		"has_core": success,
-		"bonus": 10 if success else 0
+		"bonus": 10 if success else 0,
+		"collection": {"new": 2, "found": 6, "total": 10}
 	}
 	ui.show_result(result, 0)
 	state = "result"
@@ -501,41 +589,51 @@ func _start_demo() -> void:
 func _demo_control() -> void:
 	if sim == null or sim.state != "playing":
 		demo_move = 0.0
+		demo_move_vec = Vector2.ZERO
 		return
 	demo_report += get_process_delta_time()
+	var has_core: bool = sim.inventory.has_core() or sim.partner_inventory.has_core()
+	if has_core and not demo_had_core:
+		demo_had_core = true
+		demo_route_index = 0
+	var route: Array[Vector2] = sim.geometry.bot_route_gate if has_core else sim.geometry.bot_route_core
 	if demo_report >= 5.0:
 		demo_report = 0.0
-		print("DEMO_PROGRESS x=%.1f time=%.1f shields=%d target=%s move=%.1f onground=%s state=%s fps=%.1f" % [
-			float(sim.player["x"]), float(sim.time_left), int(sim.player["shields"]),
-			str(sim.player.get("aim_target", "")), demo_move, str(sim.player["on_ground"]), sim.state,
+		print("DEMO_PROGRESS x=%.1f y=%.1f time=%.1f shields=%d target=%s route=%d move=%.1f state=%s fps=%.1f" % [
+			float(sim.player["x"]), float(sim.player["y"]), float(sim.time_left), int(sim.player["shields"]),
+			str(sim.player.get("aim_target", "")), demo_route_index, demo_move_vec.length(), sim.state,
 			Engine.get_frames_per_second()
 		])
-	if str(sim.player.get("aim_target", "")) != "":
-		pass
 	sim.set_fire(true)
 	var gate: Dictionary = sim.level_data.get("return_gate", {})
-	var has_core: bool = sim.inventory.has_core() or sim.partner_inventory.has_core()
-	var at_gate := has_core and absf(float(sim.player["x"]) - float(gate.get("x", 999.0))) <= 1.05
-	var target := _demo_aim_target()
-	var stop_range := float(sim.current_stats().get("range", 10.0)) * 0.78
-	if not bool(sim.player["on_ground"]):
-		demo_move = 1.0
-	elif at_gate:
-		demo_move = 0.0
-	elif target.is_empty() or float(target.get("dist", 99.0)) > stop_range:
-		demo_move = 1.0
+	var gate_pos := Vector2(float(gate.get("x", 6.0)), float(gate.get("y", 8.0)))
+	var player_pos := Vector2(float(sim.player["x"]), float(sim.player["y"]))
+	var at_gate := has_core and player_pos.distance_to(gate_pos) <= float(gate.get("radius", 2.2)) * 0.55
+	if at_gate:
+		demo_move_vec = Vector2.ZERO
 	else:
-		demo_move = 0.0
+		while demo_route_index < route.size() and player_pos.distance_to(route[demo_route_index]) < 0.7:
+			demo_route_index += 1
+		var target_point := gate_pos
+		if demo_route_index < route.size():
+			target_point = route[demo_route_index]
+		var to_target := target_point - player_pos
+		if to_target.length() < 0.2:
+			demo_move_vec = Vector2.ZERO
+		else:
+			demo_move_vec = to_target.normalized()
+	demo_move = demo_move_vec.length()
+	sim.set_move_vec(demo_move_vec)
 	if sim.tool_cooldown <= 0.0:
 		for enemy in sim.enemies:
 			if bool(enemy["alive"]) and str(enemy["behavior"]) == "shield":
-				if Vector2(float(enemy["x"]), float(enemy["y"])).distance_to(Vector2(float(sim.player["x"]), float(sim.player["y"]))) < 4.5:
+				if Vector2(float(enemy["x"]), float(enemy["y"])).distance_to(player_pos) < 4.5:
 					sim.request_tool()
 					break
-	if absf(float(sim.player["x"]) - demo_last_x) < 0.0005:
+	if absf(float(sim.player["x"]) - demo_last_x) < 0.0005 and float(sim.player["dash_time"]) <= 0.0:
 		demo_stuck += 1
-		if demo_stuck > 45 and bool(sim.player["on_ground"]) and not at_gate and target.is_empty():
-			sim.request_jump()
+		if demo_stuck > 40 and not at_gate:
+			sim.request_dash()
 			demo_stuck = 0
 	else:
 		demo_stuck = 0

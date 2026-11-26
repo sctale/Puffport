@@ -64,6 +64,7 @@ func _build(hex: String, accent: String) -> void:
 	stun_z.outline_modulate = Color(0.1, 0.25, 0.25, 1)
 	stun_z.outline_size = 5
 	stun_z.position = Vector3(0.1, local_height + 0.42, 0.2)
+	stun_z.billboard = BaseMaterial3D.BILLBOARD_ENABLED
 	stun_z.visible = false
 	add_child(stun_z)
 	flash = PuffMeshKit.ico(self, Vector3(0, local_height * 0.5, 0), local_height * 0.55, "#FFFFFF", 0.0, "Flash")
@@ -167,8 +168,13 @@ func update_from_sim(enemy: Dictionary, delta: float) -> void:
 	visible = alive and not dying
 	if not visible:
 		return
-	global_position = Vector3(float(enemy["x"]), float(enemy["y"]) - float(enemy["height"]) * 0.5, 0.0)
-	model_root.rotation.y = 0.0 if int(enemy["facing"]) >= 0 else PI
+	var hover_height := float(enemy.get("hover", 0.0)) if str(enemy.get("behavior", "charger")) == "flyer" else 0.0
+	global_position = Vector3(float(enemy["x"]), hover_height, float(enemy["y"]))
+	var face_angle := float(enemy.get("face_angle", 0.0))
+	model_root.rotation.y = -face_angle
+	health_root.rotation.x = -0.78
+	if shadow != null:
+		shadow.position.y = -hover_height + 0.018
 	var stun := float(enemy["stun"]) > 0.0
 	var hover_bob := sin(bob_time * 3.1 + float(enemy["anim_phase"])) * 0.05
 	if str(enemy["behavior"]) == "flyer":

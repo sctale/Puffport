@@ -1,6 +1,6 @@
 extends SceneTree
 
-# 固定种子的无头玩法回归：机器人一路向右、自动走台阶、不跳跃，持续射击并处理满包。
+# 固定种子的无头玩法回归：机器人沿地图 waypoint 从码头到核心再返航，持续射击并处理满包。
 # 验收 token：SIM_OK runs=N
 
 const RUNS := 20
@@ -12,8 +12,8 @@ func _init() -> void:
 		var seed_value := 8100 + run_index
 		var outcome := _run_once(seed_value)
 		if not outcome["ok"]:
-			failures.append("seed=%d reason=%s x=%.2f time=%.1f shields=%d" % [
-				seed_value, outcome["reason"], outcome["x"], outcome["time"], outcome["shields"]
+			failures.append("seed=%d reason=%s x=%.2f y=%.2f time=%.1f shields=%d" % [
+				seed_value, outcome["reason"], outcome["x"], outcome["y"], outcome["time"], outcome["shields"]
 			])
 		else:
 			print("SIM_RUN seed=%d state=%s score=%d kills=%d time=%.1f hash=%s" % [
@@ -37,8 +37,10 @@ func _run_once(seed_value: int) -> Dictionary:
 	var sim := PuffRunSim.new(seed_value, loadout)
 	sim.set_fire(true)
 	var max_ticks := 250 * 60
-	var last_x := float(sim.player["x"])
+	var last_pos := Vector2(float(sim.player["x"]), float(sim.player["y"]))
 	var stuck_ticks := 0
+	var route_index := 0
+	var had_core := false
 	for tick_index in max_ticks:
 		if sim.state != "playing":
 			break
@@ -47,42 +49,53 @@ func _run_once(seed_value: int) -> Dictionary:
 				sim.resolve_pending("partner")
 			else:
 				sim.resolve_pending("swap")
-		var target := _aim_target(sim)
-		var stop_range := float(sim.current_stats().get("range", 10.0)) * 0.78
-		var gate: Dictionary = sim.level_data.get("return_gate", {})
 		var has_core: bool = sim.inventory.has_core() or sim.partner_inventory.has_core()
-		var at_gate := has_core and absf(float(sim.player["x"]) - float(gate.get("x", 999.0))) <= 1.05
-		if not bool(sim.player["on_ground"]):
-			sim.set_move(1.0)
-		elif at_gate:
-			sim.set_move(0.0)
-		elif target.is_empty() or float(target.get("dist", 99.0)) > stop_range:
-			sim.set_move(1.0)
-		else:
-			sim.set_move(0.0)
+		if has_core and not had_core:
+			had_core = true
+			route_index = 0
+		var route: Array[Vector2] = sim.geometry.bot_route_gate if has_core else sim.geometry.bot_route_core
+		var player_pos := Vector2(float(sim.player["x"]), float(sim.player["y"]))
+		var gate: Dictionary = sim.level_data.get("return_gate", {})
+		var gate_pos := Vector2(float(gate.get("x", 6.0)), float(gate.get("y", 8.0)))
+		var at_gate := has_core and player_pos.distance_to(gate_pos) <= float(gate.get("radius", 2.2)) * 0.55
+		var move := Vector2.ZERO
+		if not at_gate:
+			while route_index < route.size() and player_pos.distance_to(route[route_index]) < 0.7:
+				route_index += 1
+			var target_pos := gate_pos
+			if not has_core:
+				target_pos = Vector2(58.0, 41.0)
+			if route_index < route.size():
+				target_pos = route[route_index]
+			var delta := target_pos - player_pos
+			if delta.length() > 0.15:
+				move = delta.normalized()
+		sim.set_move_vec(move)
 		sim.set_fire(true)
 		if sim.tool_cooldown <= 0.0:
 			for enemy in sim.enemies:
 				if bool(enemy["alive"]) and str(enemy["behavior"]) == "shield":
-					if Vector2(float(enemy["x"]), float(enemy["y"])).distance_to(Vector2(float(sim.player["x"]), float(sim.player["y"]))) < 4.5:
+					if Vector2(float(enemy["x"]), float(enemy["y"])).distance_to(player_pos) < 4.5:
 						sim.request_tool()
 						break
 		sim.tick()
 		sim.drain_events()
-		if absf(float(sim.player["x"]) - last_x) < 0.0005:
+		var now_pos := Vector2(float(sim.player["x"]), float(sim.player["y"]))
+		if now_pos.distance_to(last_pos) < 0.0005 and float(sim.player["dash_time"]) <= 0.0:
 			stuck_ticks += 1
-			if stuck_ticks > 45 and bool(sim.player["on_ground"]) and not at_gate and target.is_empty():
-				sim.request_jump()
+			if stuck_ticks > 40 and not at_gate:
+				sim.request_dash()
 				stuck_ticks = 0
 		else:
 			stuck_ticks = 0
-		last_x = float(sim.player["x"])
+		last_pos = now_pos
 	var ok := str(sim.state) == "success"
 	return {
 		"ok": ok,
 		"state": sim.state,
 		"reason": sim.finish_reason,
 		"x": float(sim.player["x"]),
+		"y": float(sim.player["y"]),
 		"time": float(sim.time_left),
 		"shields": int(sim.player["shields"]),
 		"score": int(sim.result.get("score", 0)),

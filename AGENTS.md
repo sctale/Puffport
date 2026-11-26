@@ -4,11 +4,11 @@
 
 ## 1. 定位与边界
 
-- 横版 2.5D low-poly、面向 8–12 岁、原创科幻枪械、搜集返航。
+- 2.5D 斜俯视 low-poly、面向 8–12 岁、原创科幻枪械、搜集返航。
 - 不实现微信壳；未来移植只能新增平台层/导出壳，不改玩法层。
 - 不引入联网、账号、广告、内购、抽卡、陌生人社交。
 - 不搬运任何旧项目或第三方游戏素材。所有美术、音频、字体来源记录在 `assets/LICENSE-MANIFEST.md`。
-- 只借鉴《三角洲行动》的通用机制，不使用其名称、角色、地图、武器、UI、音频或品牌暗示。
+- 只借鉴《三角洲行动》《修勾逃生巨人危机》等作品的通用机制；不使用其名称、狗/巨人角色、地图、武器、UI、音频、广告或品牌暗示。
 
 ## 2. 目录
 
@@ -36,8 +36,8 @@ godot --headless --path . --script res://tools/verify_numbers.gd
 godot --headless --path . --script res://tests/sim_headless.gd
 godot --headless --path . --script res://tests/flow_headless.gd
 python tools\content_check.py
-powershell -ExecutionPolicy Bypass -File .\tools\build.ps1 -VersionCode 1
-powershell -ExecutionPolicy Bypass -File .\tools\verify_apk.ps1 -Apk .\Puffport-v0.2.0.apk
+powershell -ExecutionPolicy Bypass -File .\tools\build.ps1 -VersionCode 3
+powershell -ExecutionPolicy Bypass -File .\tools\verify_apk.ps1 -Apk .\Puffport-v0.3.0.apk
 ```
 
 - 版本号单一来源：`project.godot` 的 `application/config/version`。
@@ -69,4 +69,4 @@ powershell -ExecutionPolicy Bypass -File .\tools\verify_apk.ps1 -Apk .\Puffport-
 - aapt2/apksigner 应通过 `Start-Process` 捕获输出，避免 stderr 触发 PowerShell 错误。
 - adb 端口可能落在 Windows 保留区间；截图必须在设备侧写文件再 pull。
 - Godot 默认字体不保证中文字形；必须显式加载随包 OFL 字体，截图检查缺字。
-- 3D 侧视可读性优先于花哨镜头；不要让纵深影响玩法平面。
+- 2.5D 俯视可读性优先于花哨镜头；墙体/门洞必须和碰撞数据一致，不要让纵深影响玩法平面。

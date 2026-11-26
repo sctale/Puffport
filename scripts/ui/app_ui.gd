@@ -32,6 +32,11 @@ var prep_screen: Control
 var home_best_label: Label
 var home_runs_label: Label
 var home_sound_button: Button
+var home_collection_button: Button
+var collection_panel: PanelContainer
+var collection_grid: GridContainer
+var collection_progress_label: Label
+var home_save_data: Dictionary = {}
 var prep_best_label: Label
 var prep_title_label: Label
 var prep_slot_tabs: Array[Button] = []
@@ -118,6 +123,7 @@ func _ready() -> void:
 	_build_bag_panel()
 	_build_info_panel()
 	_build_result_panel()
+	_build_collection_panel()
 	_connect_hud()
 	_connect_buttons()
 	show_home({})
@@ -262,7 +268,7 @@ func _build_home() -> void:
 	brand_text.add_theme_constant_override("separation", 0)
 	brand.add_child(brand_text)
 	brand_text.add_child(_label("SCTALE 工坊 · 原创企划", 13, PuffTheme.INK_SOFT, true))
-	brand_text.add_child(_label("横版 2.5D · 8 把原创枪械", 12, PuffTheme.INK_SOFT, false))
+	brand_text.add_child(_label("斜俯视 2.5D · 8 把原创枪械", 12, PuffTheme.INK_SOFT, false))
 	var brand_expander := _expander()
 	brand.add_child(brand_expander)
 	var online := _pill("开源 · 无内购", "#E7F7ED", "#2E7D7A")
@@ -271,7 +277,7 @@ func _build_home() -> void:
 	box.add_child(_spacer(20))
 	var title := _label("泡泡港回收队", 54, PuffTheme.INK, true)
 	box.add_child(title)
-	var subtitle := PuffTheme.make_label("带豆豆去浮岛，把遗失的宝贝带回家。", 22, PuffTheme.INK_SOFT, false)
+	var subtitle := PuffTheme.make_label("带豆豆穿过回收港，摸完金再逃回码头。", 22, PuffTheme.INK_SOFT, false)
 	subtitle.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	subtitle.custom_minimum_size = Vector2(540, 52)
 	box.add_child(subtitle)
@@ -289,11 +295,15 @@ func _build_home() -> void:
 	var secondary := HBoxContainer.new()
 	secondary.add_theme_constant_override("separation", 10)
 	box.add_child(secondary)
-	var info_button := PuffTheme.make_button("怎么玩", PuffTheme.TEAL, false, 21, 50)
+	var info_button := PuffTheme.make_button("怎么玩", PuffTheme.TEAL, false, 19, 50)
 	info_button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	info_button.pressed.connect(show_info)
 	secondary.add_child(info_button)
-	home_sound_button = PuffTheme.make_button("声音：开", PuffTheme.TEAL, false, 21, 50)
+	home_collection_button = PuffTheme.make_button("图鉴 0/10", PuffTheme.MINT, false, 19, 50)
+	home_collection_button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	home_collection_button.pressed.connect(show_collection)
+	secondary.add_child(home_collection_button)
+	home_sound_button = PuffTheme.make_button("声音：开", PuffTheme.TEAL, false, 19, 50)
 	home_sound_button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	home_sound_button.pressed.connect(_on_sound_pressed)
 	secondary.add_child(home_sound_button)
@@ -480,7 +490,7 @@ func _build_prep() -> void:
 	var goal_margin := MarginContainer.new()
 	puff_margins(goal_margin, 12, 7, 12, 7)
 	goal_card.add_child(goal_margin)
-	var goal_label := _label("本局目标：找到 1 枚能量核心，带着物资回到返航门。失败会保住豆豆的 2 格物资。", 10, PuffTheme.INK_SOFT, false)
+	var goal_label := _label("本局目标：穿过回收港找到 1 枚能量核心，再回到左上码头的返航门。失败会保住豆豆的 2 格物资。", 10, PuffTheme.INK_SOFT, false)
 	goal_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	goal_margin.add_child(goal_label)
 	right_box.add_child(_expander())
@@ -546,6 +556,7 @@ func _short_tool_text(tool_id: String) -> String:
 
 func show_home(save_data: Dictionary) -> void:
 	_hide_overlay()
+	home_save_data = save_data.duplicate(true)
 	home_screen.visible = true
 	prep_screen.visible = false
 	run_hud.visible = false
@@ -555,6 +566,13 @@ func show_home(save_data: Dictionary) -> void:
 	var successes := int(save_data.get("successes", 0))
 	home_best_label.text = "%d 分" % best
 	home_runs_label.text = "成功返航 %d 次 · 共出发 %d 次" % [successes, runs] if runs > 0 else "还没有出发记录"
+	if home_collection_button != null:
+		var found := 0
+		var collection: Dictionary = save_data.get("collection", {})
+		for item_id in PuffData.items().keys():
+			if int(collection.get(item_id, 0)) > 0:
+				found += 1
+		home_collection_button.text = "图鉴 %d/%d" % [found, PuffData.items().size()]
 
 
 func show_prep(loadout_data: Dictionary, save_data: Dictionary) -> void:
@@ -825,7 +843,9 @@ func show_bag_prompt(run_sim: PuffRunSim) -> void:
 	var template: Dictionary = run_sim.pending_pickup["template"]
 	bag_icon.set_item(template)
 	bag_name_label.text = str(template.get("name", "物资"))
-	bag_value_label.text = "%d 星星币 · 占 %d 格" % [int(template.get("value", 0)), int(template.get("slots", 1))]
+	var rarity_color := str(template.get("rarity_color", "#5BC0BE"))
+	bag_value_label.text = "%s · %d 星星币 · 占 %d 格" % [str(template.get("rarity_name", "普通")), int(template.get("value", 0)), int(template.get("slots", 1))]
+	bag_value_label.add_theme_color_override("font_color", PuffTheme.color(rarity_color))
 	var lowest: Dictionary = run_sim.inventory.lowest_by_value()
 	if lowest.is_empty():
 		bag_swap_button.text = "换下最低价值"
@@ -855,16 +875,16 @@ func _build_info_panel() -> void:
 	box.add_theme_constant_override("separation", 8)
 	margin.add_child(box)
 	box.add_child(_label("怎么玩", 32, PuffTheme.INK, true))
-	var intro := _label("这是一局“搜、选、带回”的横版回收行动。没有受伤演出，也没有失败惩罚视频。", 14, PuffTheme.INK_SOFT, false)
+	var intro := _label("这是一局“搜、选、带回”的 2.5D 斜俯视回收行动。上下左右都能走，没有受伤演出，也没有失败惩罚视频。", 14, PuffTheme.INK_SOFT, false)
 	intro.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	box.add_child(intro)
 	box.add_child(_spacer(6))
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", 12)
 	box.add_child(row)
-	row.add_child(_info_step("1", "探索搜集", "靠近物资自动拾取。背包只有 6 格，豆豆还能带 2 格。", "#FFF0D2"))
+	row.add_child(_info_step("1", "探索搜集", "上下左右探索房间，靠近物资自动拾取。背包只有 6 格，豆豆还能带 2 格。", "#FFF0D2"))
 	row.add_child(_info_step("2", "开枪开路", "8 把原创枪械任选 2 把。自动瞄准帮你跟住机器人，护盾机器人要绕侧或用工具。", "#E9F8EF"))
-	row.add_child(_info_step("3", "返航", "带回至少 1 枚能量核心，在码头返航门里站 2.5 秒。失败也会保住豆豆的物资。", "#FFE9E2"))
+	row.add_child(_info_step("3", "返航", "核心在右下回收塔最里间。带回至少 1 枚，在左上码头返航门里站 2.5 秒；失败也会保住豆豆的物资。", "#FFE9E2"))
 	box.add_child(_spacer(6))
 	var controls := _label("触屏：左手拖动移动，右手开火 / 跳跃 / 换枪 / 工具。\n键盘：A D 移动，空格跳跃，J 开火，Q 换枪，E 工具，R 换弹，Esc 暂停。", 12, PuffTheme.INK_SOFT, false)
 	controls.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
@@ -980,9 +1000,15 @@ func show_result(result: Dictionary, best_before: int = 0) -> void:
 	run_hud.visible = false
 	run_hud.set_enabled(false)
 	var success := bool(result.get("success", false))
-	result_title.text = "返航成功" if success else "这次没赶上"
+	var reason := str(result.get("reason", "time"))
+	result_title.text = "返航成功" if success else ("巨像追上了" if reason == "pursuit" else "这次没赶上")
 	result_title.add_theme_color_override("font_color", PuffTheme.color(PuffTheme.TEAL if success else "#B56B56"))
-	result_message.text = "小泡和豆豆平安回到港口，带回的物资都记上了。" if success else "风暴先到了。豆豆把能带的物资都带回来了，下次再试。"
+	if success:
+		result_message.text = "小泡和豆豆平安回到港口，带回的物资都记上了。"
+	elif reason == "pursuit":
+		result_message.text = "回收巨像把你们轻轻请回了港口。豆豆护住了能带的物资。"
+	else:
+		result_message.text = "风暴先到了。豆豆把能带的物资都带回来了，下次再试。"
 	result_score.text = "%d 分" % int(result.get("score", 0))
 	var is_record := success and int(result.get("score", 0)) > best_before
 	if result_badge_panel != null:
@@ -991,12 +1017,19 @@ func show_result(result: Dictionary, best_before: int = 0) -> void:
 	var shots := int(result.get("shots", 0))
 	var hits := int(result.get("hits", 0))
 	var accuracy := 0 if shots <= 0 else int(round(float(hits) / float(shots) * 100.0))
-	result_stats.text = "击败 %d 台机器人 · 命中率 %d%% · 剩余 %s · 带回 %d 件" % [
+	var carried_count := (result.get("items", []) as Array).size() if success else (result.get("kept", []) as Array).size()
+	var collection: Dictionary = result.get("collection", {})
+	var collection_suffix := ""
+	if not collection.is_empty():
+		collection_suffix = " · 图鉴 %d/%d（+%d）" % [int(collection.get("found", 0)), int(collection.get("total", 0)), int(collection.get("new", 0))]
+	result_stats.text = "击败 %d 台机器人 · 命中率 %d%% · 剩余 %s · 带回 %d 件%s" % [
 		int(result.get("kills", 0)), accuracy, PuffTheme.format_time(float(result.get("time_left", 0.0))),
-		(result.get("items", []) as Array).size() if success else (result.get("kept", []) as Array).size()
+		carried_count, collection_suffix
 	]
 	if bool(result.get("has_core", false)):
 		result_note.text = "能量核心已登记。%s" % ("提前返航还有 %d 分奖励。" % int(result.get("bonus", 0)) if success and int(result.get("bonus", 0)) > 0 else "所有带回的物资都换成星星币。")
+	elif reason == "pursuit":
+		result_note.text = "核心被回收巨像收走了。豆豆护住了这 %d 件物资；先记住返航路线。" % (result.get("kept", []) as Array).size()
 	else:
 		result_note.text = "这次没有带回能量核心。豆豆说：下次先找到它，再逛也不迟。"
 	result_items_title.text = "带回清单" if success else "豆豆保住的物资"
@@ -1012,7 +1045,8 @@ func show_result(result: Dictionary, best_before: int = 0) -> void:
 func _result_item(item: Dictionary) -> PanelContainer:
 	var panel := PanelContainer.new()
 	panel.custom_minimum_size = Vector2(226, 54)
-	panel.add_theme_stylebox_override("panel", PuffTheme.stylebox("#F2E9D6", "#E4D3B8", 1, 14, false, 0))
+	var rarity_color := str(item.get("rarity_color", "#E4D3B8"))
+	panel.add_theme_stylebox_override("panel", PuffTheme.stylebox("#F2E9D6", rarity_color, 2, 14, false, 0))
 	var margin := MarginContainer.new()
 	puff_margins(margin, 10, 7, 10, 7)
 	panel.add_child(margin)
@@ -1029,8 +1063,100 @@ func _result_item(item: Dictionary) -> PanelContainer:
 	text_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	row.add_child(text_box)
 	text_box.add_child(_label(str(item.get("name", "")), 13, PuffTheme.INK, true))
-	text_box.add_child(_label("%d 分" % int(item.get("value", 0)), 11, PuffTheme.TEAL, false))
+	text_box.add_child(_label("%s · %d 分" % [str(item.get("rarity_name", "普通")), int(item.get("value", 0))], 11, rarity_color, false))
 	return panel
+
+
+func _build_collection_panel() -> void:
+	collection_panel = _make_overlay_panel(Vector2(860, 560), "#FFF8E8")
+	var margin := MarginContainer.new()
+	puff_margins(margin, 28, 20, 28, 18)
+	collection_panel.add_child(margin)
+	var box := VBoxContainer.new()
+	box.add_theme_constant_override("separation", 6)
+	margin.add_child(box)
+	var header := HBoxContainer.new()
+	header.add_theme_constant_override("separation", 12)
+	box.add_child(header)
+	header.add_child(_label("回收图鉴", 32, PuffTheme.INK, true))
+	header.add_child(_expander())
+	collection_progress_label = _label("", 14, PuffTheme.TEAL, true)
+	header.add_child(collection_progress_label)
+	var subtitle := _label("真正带回港口才会登记；失败时豆豆护住的物资也算。", 12, PuffTheme.INK_SOFT, false)
+	box.add_child(subtitle)
+	box.add_child(_spacer(2))
+	collection_grid = GridContainer.new()
+	collection_grid.columns = 2
+	collection_grid.add_theme_constant_override("h_separation", 8)
+	collection_grid.add_theme_constant_override("v_separation", 7)
+	collection_grid.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	box.add_child(collection_grid)
+	var footer := HBoxContainer.new()
+	footer.add_theme_constant_override("separation", 12)
+	box.add_child(footer)
+	footer.add_child(_label("拿到核心会惊动回收巨像，先记好返航路线。", 11, PuffTheme.INK_SOFT, false))
+	footer.add_child(_expander())
+	var close := PuffTheme.make_button("回港口", PuffTheme.TEAL, false, 18, 46)
+	close.custom_minimum_size.x = 150
+	close.pressed.connect(_hide_overlay)
+	footer.add_child(close)
+
+
+func show_collection() -> void:
+	_refresh_collection()
+	_show_overlay(collection_panel, "collection", 0.56)
+
+
+func _refresh_collection() -> void:
+	if collection_grid == null:
+		return
+	for child in collection_grid.get_children():
+		child.queue_free()
+	var collection: Dictionary = home_save_data.get("collection", {})
+	var found_total := 0
+	var found_count := 0
+	var items: Array = PuffData.items_doc().get("items", [])
+	for item in items:
+		var count := int(collection.get(str(item.get("id", "")), 0))
+		if count > 0:
+			found_total += 1
+			found_count += count
+		collection_grid.add_child(_collection_card(item, count))
+	collection_progress_label.text = "已收集 %d/%d · 共带回 %d 件" % [found_total, items.size(), found_count]
+
+
+func _collection_card(item: Dictionary, count: int) -> PanelContainer:
+	var found := count > 0
+	var rarity_color := str(item.get("rarity_color", "#A8C7B5"))
+	var card := PanelContainer.new()
+	card.custom_minimum_size = Vector2(395, 68)
+	card.add_theme_stylebox_override("panel", PuffTheme.stylebox("#F4EAD6", rarity_color if found else "#D9CCB2", 2 if found else 1, 16, false, 0))
+	var margin := MarginContainer.new()
+	puff_margins(margin, 10, 6, 10, 6)
+	card.add_child(margin)
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 10)
+	margin.add_child(row)
+	var icon := PuffItemIcon.new()
+	icon.custom_minimum_size = Vector2(48, 48)
+	icon.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	icon.set_item(item)
+	icon.modulate = Color(1, 1, 1, 1) if found else Color(0.45, 0.5, 0.47, 0.52)
+	row.add_child(icon)
+	var info := VBoxContainer.new()
+	info.add_theme_constant_override("separation", 0)
+	info.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	row.add_child(info)
+	info.add_child(_label(str(item.get("name", "")) if found else "未发现", 16, PuffTheme.INK if found else PuffTheme.INK_SOFT, true))
+	if found:
+		info.add_child(_label("%s · 已带回 %d 次" % [str(item.get("rarity_name", "普通")), count], 11, rarity_color, false))
+	else:
+		info.add_child(_label("继续探索回收港", 11, PuffTheme.INK_SOFT, false))
+	var value := _label(("%d 分" % int(item.get("value", 0))) if found else "?", 12, PuffTheme.TEAL if found else PuffTheme.INK_SOFT, true)
+	value.custom_minimum_size.x = 58
+	value.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	row.add_child(value)
+	return card
 
 
 func _make_overlay_panel(panel_size: Vector2, bg: String) -> PanelContainer:

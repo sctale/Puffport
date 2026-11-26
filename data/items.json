@@ -1,14 +1,124 @@
 {
   "items": [
-    {"id": "core", "name": "能量核心", "value": 60, "slots": 1, "color": "#8FF5CF", "shape": "core", "desc": "返航必须带回去。"},
-    {"id": "star_seed", "name": "星星种子", "value": 25, "slots": 1, "color": "#FFD166", "shape": "star", "desc": "会发光的种子。"},
-    {"id": "gear_flower", "name": "齿轮花", "value": 15, "slots": 1, "color": "#F28C7A", "shape": "flower", "desc": "会转的小花。"},
-    {"id": "glass_shard", "name": "玻璃彩片", "value": 12, "slots": 1, "color": "#82C4F4", "shape": "shard", "desc": "亮晶晶的旧舷窗。"},
-    {"id": "spring_ball", "name": "弹簧球", "value": 8, "slots": 1, "color": "#9EE7D6", "shape": "ball", "desc": "弹来弹去的小球。"},
-    {"id": "bubble_gum", "name": "泡泡糖罐", "value": 10, "slots": 1, "color": "#F7B2D9", "shape": "jar", "desc": "还能吹出泡泡。"},
-    {"id": "magnet_fish", "name": "磁铁鱼", "value": 18, "slots": 1, "color": "#B7A6E8", "shape": "fish", "desc": "会吸住口袋的小玩具。"},
-    {"id": "fan", "name": "小风扇", "value": 28, "slots": 2, "color": "#5BC0BE", "shape": "fan", "desc": "占两格，但值不少。"},
-    {"id": "solar_plate", "name": "太阳能板", "value": 30, "slots": 2, "color": "#82C4F4", "shape": "panel", "desc": "取下来会很占地方。"},
-    {"id": "radio", "name": "旧收音机", "value": 35, "slots": 2, "color": "#FFB870", "shape": "radio", "desc": "还在播放港口的歌。"}
+    {
+      "id": "core",
+      "name": "能量核心",
+      "value": 60,
+      "slots": 1,
+      "color": "#8FF5CF",
+      "shape": "core",
+      "desc": "返航必须带回去。",
+      "rarity": "legend",
+      "rarity_name": "传说",
+      "rarity_color": "#FFC24A"
+    },
+    {
+      "id": "star_seed",
+      "name": "星星种子",
+      "value": 25,
+      "slots": 1,
+      "color": "#FFD166",
+      "shape": "star",
+      "desc": "会发光的种子。",
+      "rarity": "common",
+      "rarity_name": "普通",
+      "rarity_color": "#A8C7B5"
+    },
+    {
+      "id": "gear_flower",
+      "name": "齿轮花",
+      "value": 15,
+      "slots": 1,
+      "color": "#F28C7A",
+      "shape": "flower",
+      "desc": "会转的小花。",
+      "rarity": "common",
+      "rarity_name": "普通",
+      "rarity_color": "#A8C7B5"
+    },
+    {
+      "id": "glass_shard",
+      "name": "玻璃彩片",
+      "value": 12,
+      "slots": 1,
+      "color": "#82C4F4",
+      "shape": "shard",
+      "desc": "亮晶晶的旧舷窗。",
+      "rarity": "common",
+      "rarity_name": "普通",
+      "rarity_color": "#A8C7B5"
+    },
+    {
+      "id": "spring_ball",
+      "name": "弹簧球",
+      "value": 8,
+      "slots": 1,
+      "color": "#9EE7D6",
+      "shape": "ball",
+      "desc": "弹来弹去的小球。",
+      "rarity": "common",
+      "rarity_name": "普通",
+      "rarity_color": "#A8C7B5"
+    },
+    {
+      "id": "bubble_gum",
+      "name": "泡泡糖罐",
+      "value": 10,
+      "slots": 1,
+      "color": "#F7B2D9",
+      "shape": "jar",
+      "desc": "还能吹出泡泡。",
+      "rarity": "common",
+      "rarity_name": "普通",
+      "rarity_color": "#A8C7B5"
+    },
+    {
+      "id": "magnet_fish",
+      "name": "磁铁鱼",
+      "value": 18,
+      "slots": 1,
+      "color": "#B7A6E8",
+      "shape": "fish",
+      "desc": "会吸住口袋的小玩具。",
+      "rarity": "rare",
+      "rarity_name": "稀有",
+      "rarity_color": "#5BC0BE"
+    },
+    {
+      "id": "fan",
+      "name": "小风扇",
+      "value": 28,
+      "slots": 2,
+      "color": "#5BC0BE",
+      "shape": "fan",
+      "desc": "占两格，但值不少。",
+      "rarity": "rare",
+      "rarity_name": "稀有",
+      "rarity_color": "#5BC0BE"
+    },
+    {
+      "id": "solar_plate",
+      "name": "太阳能板",
+      "value": 30,
+      "slots": 2,
+      "color": "#82C4F4",
+      "shape": "panel",
+      "desc": "取下来会很占地方。",
+      "rarity": "rare",
+      "rarity_name": "稀有",
+      "rarity_color": "#5BC0BE"
+    },
+    {
+      "id": "radio",
+      "name": "旧收音机",
+      "value": 35,
+      "slots": 2,
+      "color": "#FFB870",
+      "shape": "radio",
+      "desc": "还在播放港口的歌。",
+      "rarity": "epic",
+      "rarity_name": "史诗",
+      "rarity_color": "#B7A6E8"
+    }
   ]
 }

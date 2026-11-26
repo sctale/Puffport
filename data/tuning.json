@@ -1,7 +1,7 @@
 {
   "run_time": 240.0,
   "level_length": 240.0,
-  "move_speed": 6.0,
+  "move_speed": 5.6,
   "jump_velocity": 9.0,
   "gravity": 30.0,
   "coyote_time": 0.12,
@@ -15,7 +15,7 @@
   "partner_slots": 2,
   "extract_hold": 2.5,
   "aim_cone_deg": 68.0,
-  "autoaim_range": 18.0,
+  "autoaim_range": 14.0,
   "partner_interval": 15.0,
   "partner_net_range": 2.5,
   "partner_net_stun": 4.0,
@@ -29,5 +29,11 @@
   "score_bonus_fast": 10,
   "score_fast_before": 30.0,
   "weapon_switch_time": 0.22,
-  "tutorial_edges": true
+  "tutorial_edges": true,
+  "pursuit_seconds": 40.0,
+  "pursuit_stomp_interval": 4.5,
+  "player_depth": 0.52,
+  "dash_speed": 12.0,
+  "dash_time": 0.16,
+  "dash_cooldown": 1.1
 }

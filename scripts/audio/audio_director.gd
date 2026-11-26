@@ -129,8 +129,16 @@ func play_event(ev: Dictionary) -> void:
 			_play("pop", 0.0, 0.95)
 		"explosion":
 			_play("explosion", 0.0, 0.9)
-		"pickup":
+		"pickup", "partner_item":
+			var rarity := str(ev.get("rarity", "common"))
 			_play("pickup", 0.0, 0.9)
+			if rarity == "legend":
+				_play("gate", -5.0, 1.2)
+				_play("success", -10.0, 1.0)
+			elif rarity == "epic":
+				_play("repair", -6.0, 1.2)
+			elif rarity == "rare":
+				_play("pop", -5.0, 1.1)
 		"repair":
 			_play("repair", 0.0, 0.85)
 		"jump":
@@ -149,6 +157,13 @@ func play_event(ev: Dictionary) -> void:
 			_play("ammo", -3.0, 0.7)
 		"reload_start":
 			_play("reload", -5.0, 0.6)
+		"pursuit_start":
+			_play("gate", -3.0, 0.72)
+			_play("explosion", -10.0, 0.85)
+		"pursuit_low":
+			_play("gate", -7.0, 1.25)
+		"giant_stomp":
+			_play("explosion", -12.0, 0.78)
 
 
 func play_ui_click() -> void:

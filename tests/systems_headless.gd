@@ -13,6 +13,7 @@ func _init() -> void:
 	_test_partner_net()
 	_test_tools()
 	_test_pending_pickup()
+	_test_pursuit()
 	if errors.is_empty():
 		print("SYSTEMS_OK checks=%d" % checks)
 		quit(0)
@@ -37,8 +38,9 @@ func _disable_enemies(sim: PuffRunSim) -> void:
 
 func _put_player_at_gate(sim: PuffRunSim) -> void:
 	var gate: Dictionary = sim.level_data.get("return_gate", {})
-	sim.player["x"] = float(gate.get("x", 232.0))
-	sim.player["y"] = 0.71
+	sim.player["x"] = float(gate.get("x", 6.0))
+	sim.player["y"] = float(gate.get("y", 10.0))
+	sim.player["vx"] = 0.0
 	sim.player["vy"] = 0.0
 	sim.player["last_safe"] = Vector2(float(sim.player["x"]), float(sim.player["y"]))
 	sim.player["on_ground"] = true
@@ -74,7 +76,9 @@ func _test_partner_net() -> void:
 			enemy["alive"] = true
 			enemy["health"] = enemy["max_health"]
 			enemy["x"] = float(sim.player["x"]) + 1.4
+			enemy["y"] = float(sim.player["y"])
 			enemy["patrol_center"] = enemy["x"]
+			enemy["patrol_center_y"] = enemy["y"]
 			enemy["patrol_range"] = 0.0
 	sim.partner_net_timer = 0.0
 	sim.tick()
@@ -95,7 +99,7 @@ func _test_tools() -> void:
 		if str(enemy["type"]) == "shield":
 			shield = enemy
 	sonic.player["x"] = float(shield["x"]) - 2.4
-	sonic.player["y"] = 2.7
+	sonic.player["y"] = float(shield["y"])
 	sonic.player["on_ground"] = true
 	sonic.request_tool()
 	sonic.tick()
@@ -106,7 +110,7 @@ func _test_tools() -> void:
 	var bubble := PuffRunSim.new(9405, bubble_loadout, "range", true)
 	var can: Dictionary = bubble.enemies[0]
 	bubble.player["x"] = float(can["x"]) - 1.0
-	bubble.player["y"] = 2.7
+	bubble.player["y"] = float(can["y"])
 	bubble.player["on_ground"] = true
 	bubble.request_tool()
 	bubble.tick()
@@ -120,11 +124,36 @@ func _test_tools() -> void:
 		if str(entry["item"]) == "core":
 			core_entry = entry
 	core_entry["x"] = float(magnet.player["x"]) + 3.0
-	core_entry["y"] = 0.7
+	core_entry["y"] = float(magnet.player["y"])
 	magnet.request_tool()
 	magnet.tick()
 	_check(absf(float(core_entry["x"]) - float(magnet.player["x"])) < 1.2, "磁力钩没有吸动物资")
 	_check(magnet.inventory.used_slots() >= 1 and magnet.inventory.has_core(), "吸到身边的物资没有自动拾取")
+
+
+func _test_pursuit() -> void:
+	var sim := PuffRunSim.new(9408, PuffData.default_loadout())
+	_disable_enemies(sim)
+	var core_pos := Vector2(58.0, 41.0)
+	for entry in sim.loot:
+		if str(entry.get("item", "")) == "core":
+			core_pos = Vector2(float(entry["x"]), float(entry["y"]))
+			break
+	sim.player["x"] = core_pos.x
+	sim.player["y"] = core_pos.y
+	sim.player["on_ground"] = true
+	sim.player["last_safe"] = core_pos
+	for i in 3:
+		sim.tick()
+	_check(sim.inventory.has_core() or sim.partner_inventory.has_core(), "拿到核心未进入背包")
+	_check(sim.pursuit_active, "拿到核心未唤醒回收巨像")
+	_check(float(sim.pursuit_time) > 0.0, "巨像追逐计时无效")
+	sim.pursuit_time = 0.01
+	for i in 3:
+		sim.tick()
+	_check(sim.state == "failed", "巨像追逐超时未失败")
+	_check(sim.finish_reason == "pursuit", "巨像失败原因不是 pursuit")
+	_check(str(sim.result.get("reason", "")) == "pursuit", "巨像失败 result.reason 错误")
 
 
 func _test_pending_pickup() -> void:

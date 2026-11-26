@@ -93,85 +93,138 @@ func _verify_items_and_level() -> void:
 	_check(items.size() == 10, "物资种类应为 10")
 	var saw_core := 0
 	var saw_two_slot := false
+	var rarities := {"common": true, "rare": true, "epic": true, "legend": true}
+	var saw_rare := false
+	var saw_legend := false
 	for item in items:
 		_check(float(item.get("value", 0)) > 0, "物资价值无效: " + str(item.get("id", "")))
 		_check(int(item.get("slots", 0)) in [1, 2], "物资格数无效: " + str(item.get("id", "")))
+		var rarity := str(item.get("rarity", ""))
+		_check(rarities.has(rarity), "物资稀有度无效: " + str(item.get("id", "")))
+		_check(not str(item.get("rarity_name", "")).is_empty(), "物资缺少稀有度名称: " + str(item.get("id", "")))
+		_check(str(item.get("rarity_color", "")).begins_with("#"), "物资缺少稀有度颜色: " + str(item.get("id", "")))
+		if rarity in ["rare", "epic"]:
+			saw_rare = true
+		if rarity == "legend":
+			saw_legend = true
 		if int(item.get("slots", 0)) == 2:
 			saw_two_slot = true
 		if str(item.get("id", "")) == "core":
 			saw_core += 1
 	_check(saw_core == 1, "物资表应恰有 1 个能量核心")
 	_check(saw_two_slot, "物资表应至少有一个 2 格物品")
+	_check(saw_rare and saw_legend, "物资表缺少稀有/传说层级")
+
 	var level := PuffData.level("level_01")
-	var length := float(level.get("length", 0.0))
-	_check(is_equal_approx(length, 240.0), "关卡长度应为 240m")
-	var gate: Dictionary = level.get("return_gate", {})
-	_check(float(gate.get("x", 0.0)) > length - 15.0 and float(gate.get("x", 0.0)) < length, "返航门位置异常")
-	var platforms: Array = level.get("platforms", [])
-	_check(platforms.size() >= 6, "基础平台数量过少")
+	var map_w := float(level.get("width", 0.0))
+	var map_h := float(level.get("height", 0.0))
+	_check(is_equal_approx(map_w, 72.0) and is_equal_approx(map_h, 52.0), "地图应为 72×52m")
 	var geometry := PuffLevelGeometry.new(level)
-	_check(geometry.platforms.size() >= 30, "含楼梯后的碰撞平台数量过少")
-	var ground_covers := false
-	for platform in platforms:
-		var width := float(platform.get("x1", 0.0)) - float(platform.get("x0", 0.0))
-		_check(width > 0.0, "平台宽度无效: " + str(platform.get("id", "")))
-		_check(float(platform.get("thickness", 0.0)) > 0.0, "平台厚度无效: " + str(platform.get("id", "")))
-		if is_equal_approx(float(platform.get("y", 0.0)), 0.0) and float(platform.get("x0", 0.0)) <= 0.01 and float(platform.get("x1", 0.0)) >= length - 0.01:
-			ground_covers = true
-	_check(ground_covers, "主路线必须是一块连续地面，不允许跳沟")
-	var stairs: Array = geometry.stairs
-	_check(stairs.size() >= 6, "立体温室至少需要 6 段楼梯")
-	var max_step_up := float(PuffData.tuning().get("max_step_up", 0.0))
-	var stair_rises_ok := true
-	for stair in stairs:
-		var count := int(stair.get("count", 0))
-		if count < 2:
-			stair_rises_ok = false
-			continue
-		var rise := absf(float(stair.get("h1", 0.0)) - float(stair.get("h0", 0.0))) / float(count)
-		if rise > max_step_up + 0.001:
-			stair_rises_ok = false
-	_check(stair_rises_ok, "楼梯单级高度超过可自动迈步上限")
+	_check(geometry.platforms.is_empty() and geometry.stairs.is_empty(), "2.5D 地图不应再生成侧视平台/楼梯")
+	_check(geometry.walls.size() >= 20, "地图墙体/门洞数量过少")
+	_check(geometry.zones.size() == 5, "地图应有 5 个区域")
+	var has_outer := {"west": false, "east": false, "south": false, "north": false}
+	for wall in geometry.walls:
+		_check(float(wall.get("height", 0.0)) > 0.0, "墙体高度无效")
+		_check(not str(wall.get("kind", "")).is_empty(), "墙体缺少类型")
+		var wr: Rect2 = wall["rect"]
+		if wr.position.x <= 0.01 and wr.size.y > map_h * 0.8:
+			has_outer["west"] = true
+		if wr.end.x >= map_w - 0.01 and wr.size.y > map_h * 0.8:
+			has_outer["east"] = true
+		if wr.position.y <= 0.01 and wr.size.x > map_w * 0.8:
+			has_outer["south"] = true
+		if wr.end.y >= map_h - 0.01 and wr.size.x > map_w * 0.8:
+			has_outer["north"] = true
+	for side in has_outer.keys():
+		_check(has_outer[side], "地图缺少外墙: " + str(side))
+	var gate: Dictionary = level.get("return_gate", {})
+	var gate_pos := Vector2(float(gate.get("x", 0.0)), float(gate.get("y", 0.0)))
+	_check(gate_pos.x > 0.0 and gate_pos.x < map_w and gate_pos.y > 0.0 and gate_pos.y < map_h, "返航门越界")
+	_check(geometry.spawn.x > 0.0 and geometry.spawn.x < map_w and geometry.spawn.y > 0.0 and geometry.spawn.y < map_h, "出生点越界")
+	_check(_walkable(geometry, geometry.spawn), "出生点被墙体占据")
+	_check(_walkable(geometry, gate_pos), "返航门被墙体占据")
+
 	var loot: Array = level.get("loot", [])
 	_check(loot.size() == 14, "关卡物资点应为 14")
 	var level_core := 0
+	var core_pos := Vector2.ZERO
 	for entry in loot:
 		var item_id := str(entry.get("item", ""))
+		var pos := Vector2(float(entry.get("x", 0.0)), float(entry.get("y", 0.0)))
 		_check(PuffData.items().has(item_id), "关卡物资引用不存在: " + item_id)
-		_check(_has_support(geometry.platforms, float(entry.get("x", 0.0)), float(entry.get("y", 0.0))), "物资悬空: " + str(entry.get("id", "")))
+		_check(_walkable(geometry, pos), "物资落在墙体里: " + str(entry.get("id", "")))
 		if item_id == "core":
 			level_core += 1
+			core_pos = pos
 	_check(level_core == 1, "关卡应只有 1 个能量核心")
+	_check(_walkable(geometry, core_pos), "核心被墙体占据")
+
 	var enemies: Array = level.get("enemies", [])
-	_check(enemies.size() >= 16 and enemies.size() <= 20, "敌人数量应在 16–20")
+	_check(enemies.size() == 20, "敌人数量应为 20")
 	for enemy in enemies:
 		var robot: Dictionary = PuffData.robots().get(str(enemy.get("type", "")), {})
 		_check(not robot.is_empty(), "敌人类型不存在: " + str(enemy.get("type", "")))
-		_check(float(enemy.get("x", 0.0)) > 0.0 and float(enemy.get("x", 0.0)) < length, "敌人越界")
-		if str(enemy.get("type", "")) != "flyer":
-			_check(_has_support(geometry.platforms, float(enemy.get("x", 0.0)), float(enemy.get("y", 0.0)) - float(robot.get("height", 1.0)) * 0.5), "地面敌人悬空: " + str(enemy.get("id", "")))
+		var pos := Vector2(float(enemy.get("x", 0.0)), float(enemy.get("y", 0.0)))
+		_check(pos.x > 0.0 and pos.x < map_w and pos.y > 0.0 and pos.y < map_h, "敌人越界")
+		_check(not geometry.point_blocked(pos, 0.0), "敌人出生在墙体里: " + str(enemy.get("id", "")))
+	var route_core: Array[Vector2] = geometry.bot_route_core
+	var route_gate: Array[Vector2] = geometry.bot_route_gate
+	_check(route_core.size() >= 5 and route_gate.size() >= 5, "机器人的核心/返航路线缺失")
+	for pnt in route_core:
+		_check(not geometry.point_blocked(pnt, 0.0), "核心路线点落在墙体里: " + str(pnt))
+	for pnt in route_gate:
+		_check(not geometry.point_blocked(pnt, 0.0), "返航路线点落在墙体里: " + str(pnt))
+	_check(_reachable(geometry, geometry.spawn, gate_pos, 0.5), "出生点到返航门不连通（检查门洞）")
+	_check(_reachable(geometry, geometry.spawn, core_pos, 0.5), "出生点到能量核心不连通（检查门洞）")
 	_check(PuffData.robots().size() == 4, "机器人种类应为 4")
+	var hints: Array = level.get("hints", [])
+	_check(hints.size() >= 5, "地图缺少提示点")
+	for hint in hints:
+		_check(float(hint.get("radius", 0.0)) > 0.0, "提示点缺少触发半径: " + str(hint.get("id", "")))
 
 
-func _has_support(platforms: Array, x: float, y_center: float) -> bool:
-	var feet := y_center - 0.5
-	for platform in platforms:
-		if x >= float(platform["x0"]) - 0.6 and x <= float(platform["x1"]) + 0.6:
-			if absf(feet - float(platform["y"])) <= 0.85:
-				return true
+func _walkable(geometry: PuffLevelGeometry, pos: Vector2, margin: float = 0.31) -> bool:
+	var rect := Rect2(pos.x - margin, pos.y - 0.26, margin * 2.0, 0.52)
+	return geometry.rect_blocked(rect, 0.0).is_empty() and pos.x > 0.5 and pos.y > 0.5 \
+		and pos.x < geometry.map_width - 0.5 and pos.y < geometry.map_height - 0.5
+
+
+func _reachable(geometry: PuffLevelGeometry, from: Vector2, to: Vector2, step: float = 0.5) -> bool:
+	var cols := int(geometry.map_width / step)
+	var rows := int(geometry.map_height / step)
+	var start := Vector2i(clampi(int(from.x / step), 0, cols - 1), clampi(int(from.y / step), 0, rows - 1))
+	var goal := Vector2i(clampi(int(to.x / step), 0, cols - 1), clampi(int(to.y / step), 0, rows - 1))
+	var seen := {}
+	var queue: Array[Vector2i] = [start]
+	seen[start] = true
+	var head := 0
+	var dirs := [Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1)]
+	while head < queue.size():
+		var cur: Vector2i = queue[head]
+		head += 1
+		if cur == goal:
+			return true
+		for dir in dirs:
+			var nxt: Vector2i = cur + dir
+			if nxt.x < 0 or nxt.y < 0 or nxt.x >= cols or nxt.y >= rows or seen.has(nxt):
+				continue
+			var center := Vector2((float(nxt.x) + 0.5) * step, (float(nxt.y) + 0.5) * step)
+			if not _walkable(geometry, center, 0.3):
+				continue
+			seen[nxt] = true
+			queue.append(nxt)
 	return false
 
 
 func _verify_tuning_and_simulation() -> void:
 	var tuning := PuffData.tuning()
-	var jump_v := float(tuning.get("jump_velocity", 0.0))
-	var gravity := float(tuning.get("gravity", 1.0))
-	var speed := float(tuning.get("move_speed", 0.0))
-	var jump_height := jump_v * jump_v / (2.0 * gravity)
-	var air_time := 2.0 * jump_v / gravity
-	var jump_distance := speed * air_time
-	_check(jump_height >= 1.25, "跳跃高度不足 %.2fm" % jump_height)
-	_check(jump_distance >= 3.3, "跳跃距离不足 %.2fm" % jump_distance)
+	_check(float(tuning.get("move_speed", 0.0)) >= 4.5, "移动速度过低")
+	_check(float(tuning.get("player_depth", 0.0)) >= 0.4, "玩家地面占用深度过小")
+	_check(float(tuning.get("dash_speed", 0.0)) > float(tuning.get("move_speed", 0.0)), "冲刺速度应高于移动速度")
+	_check(float(tuning.get("dash_cooldown", 0.0)) > 0.0, "冲刺冷却无效")
+	_check(float(tuning.get("autoaim_range", 0.0)) >= 10.0, "俯视自动瞄准范围过小")
+	_check(float(tuning.get("pursuit_seconds", 0.0)) >= 20.0, "巨像追逐时间过短")
 	_check(int(tuning.get("bag_slots", 0)) == 6, "玩家背包应 6 格")
 	_check(int(tuning.get("partner_slots", 0)) == 2, "豆豆应 2 格")
 	_check(int(tuning.get("bag_slots", 0)) + int(tuning.get("partner_slots", 0)) < 14, "容量与物资数量无法形成取舍")
@@ -180,13 +233,20 @@ func _verify_tuning_and_simulation() -> void:
 
 	var sim_a := PuffRunSim.new(9001, PuffData.default_loadout())
 	var sim_b := PuffRunSim.new(9001, PuffData.default_loadout())
+	for enemy in sim_a.enemies:
+		enemy["alive"] = false
+	for enemy in sim_b.enemies:
+		enemy["alive"] = false
+	var spawn := Vector2(float(sim_a.player["x"]), float(sim_a.player["y"]))
 	for i in 180:
 		sim_a.tick()
 		sim_b.tick()
 	_check(sim_a.snapshot_hash() == sim_b.snapshot_hash(), "相同 seed 的无输入模拟不一致")
-	_check(bool(sim_a.player["on_ground"]), "出生点不在平台")
+	_check(bool(sim_a.player["on_ground"]), "俯视地图出生后应贴地")
+	_check(Vector2(float(sim_a.player["x"]), float(sim_a.player["y"])).distance_to(spawn) < 0.2, "无输入时玩家不应漂移")
 	_check(not is_nan(float(sim_a.player["x"])) and not is_nan(float(sim_a.player["y"])), "玩家坐标出现 NaN")
 	_check(sim_a.enemies.size() == PuffData.level("level_01").get("enemies", []).size(), "模拟生成敌人数不一致")
+	_check(str(sim_a.geometry.zone_at(spawn).get("name", "")) != "", "出生点不在任何区域")
 
 	# 背包容量
 	var inv := PuffInventory.new(6)
@@ -216,3 +276,10 @@ func _verify_tuning_and_simulation() -> void:
 	fail2._finish_failure("shields")
 	_check((fail2.result.get("kept", []) as Array).size() == 1, "豆豆为空时仍应保留 1 件")
 	_check(str(fail2.result["kept"][0]["id"]) == "spring_ball", "未保留最低价值物资")
+
+	# 失败时不能靠“最低一件”把核心白拿走
+	var fail_core := PuffRunSim.new(9004, PuffData.default_loadout())
+	fail_core.inventory.add_item(PuffData.items()["core"], "fail_core")
+	fail_core._finish_failure("pursuit")
+	_check((fail_core.result.get("kept", []) as Array).is_empty(), "失败不能保留核心")
+	_check(not bool(fail_core.result.get("has_core", true)), "失败结果不应标记已带回核心")

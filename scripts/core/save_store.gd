@@ -2,7 +2,7 @@ class_name PuffSaveStore
 extends RefCounted
 
 const SAVE_PATH := "user://puffport_save.json"
-const SCHEMA_VERSION := 1
+const SCHEMA_VERSION := 2
 
 var data: Dictionary = {}
 
@@ -23,7 +23,8 @@ func _defaults() -> Dictionary:
 		"sfx": 0.78,
 		"last_loadout": PuffData.default_loadout(),
 		"tutorial_seen": false,
-		"sound_enabled": true
+		"sound_enabled": true,
+		"collection": {}
 	}
 
 
@@ -38,7 +39,8 @@ func load_from_disk() -> void:
 		_backup_corrupt()
 		return
 	var incoming: Dictionary = parsed
-	if int(incoming.get("schema_version", 0)) != SCHEMA_VERSION:
+	var schema := int(incoming.get("schema_version", 0))
+	if schema < 1 or schema > SCHEMA_VERSION:
 		return
 	for key in data.keys():
 		if incoming.has(key):
@@ -55,6 +57,15 @@ func _validate() -> void:
 	data["sfx"] = clampf(float(data.get("sfx", 0.78)), 0.0, 1.0)
 	data["tutorial_seen"] = bool(data.get("tutorial_seen", false))
 	data["sound_enabled"] = bool(data.get("sound_enabled", true))
+	data["schema_version"] = SCHEMA_VERSION
+	var raw_collection: Variant = data.get("collection", {})
+	var clean_collection := {}
+	if typeof(raw_collection) == TYPE_DICTIONARY:
+		for key in (raw_collection as Dictionary).keys():
+			var item_id := str(key)
+			if PuffData.items().has(item_id):
+				clean_collection[item_id] = maxi(0, int((raw_collection as Dictionary)[key]))
+	data["collection"] = clean_collection
 	var loadout: Variant = data.get("last_loadout", {})
 	if typeof(loadout) != TYPE_DICTIONARY:
 		data["last_loadout"] = PuffData.default_loadout()
@@ -83,7 +94,7 @@ func _backup_corrupt() -> void:
 		DirAccess.copy_absolute(ProjectSettings.globalize_path(SAVE_PATH), ProjectSettings.globalize_path(bad_path))
 
 
-func record_result(result: Dictionary, loadout: Dictionary) -> void:
+func record_result(result: Dictionary, loadout: Dictionary) -> Dictionary:
 	data["runs"] = int(data.get("runs", 0)) + 1
 	data["last_loadout"] = loadout
 	if bool(result.get("success", false)):
@@ -92,7 +103,25 @@ func record_result(result: Dictionary, loadout: Dictionary) -> void:
 			data["best_score"] = int(result.get("score", 0))
 			data["best_time"] = float(result.get("time_left", 0.0))
 	data["tutorial_seen"] = true
+	var collection: Dictionary = data.get("collection", {})
+	var new_finds := 0
+	var returned: Array = result.get("kept", [])
+	if returned.is_empty() and bool(result.get("success", false)):
+		returned = result.get("items", [])
+	for entry in returned:
+		var item_id := str(entry.get("id", ""))
+		if not PuffData.items().has(item_id):
+			continue
+		if int(collection.get(item_id, 0)) <= 0:
+			new_finds += 1
+		collection[item_id] = int(collection.get(item_id, 0)) + 1
+	data["collection"] = collection
 	save_to_disk()
+	var found := 0
+	for item_id in collection.keys():
+		if int(collection[item_id]) > 0:
+			found += 1
+	return {"new": new_finds, "found": found, "total": PuffData.items().size()}
 
 
 func set_audio(music: float, sfx: float) -> void:

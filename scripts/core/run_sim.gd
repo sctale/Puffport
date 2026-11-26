@@ -35,8 +35,15 @@ var elapsed := 0.0
 var gate_hold := 0.0
 var gate_blocked_shown := false
 var gate_inside := false
+var pursuit_active := false
+var pursuit_duration := 40.0
+var pursuit_time := 0.0
+var pursuit_stomp_timer := 0.0
+var pursuit_low_announced := false
 
 var input_move := 0.0
+var input_move_y := 0.0
+var input_vector := Vector2.ZERO
 var fire_held := false
 var fire_pressed := false
 var fire_released := false
@@ -85,7 +92,13 @@ func _setup() -> void:
 		"vx": 0.0,
 		"vy": 0.0,
 		"facing": 1,
-		"on_ground": false,
+		"dir": Vector2(1.0, 0.0),
+		"aim_angle": 0.0,
+		"face_angle": 0.0,
+		"dash_time": 0.0,
+		"dash_cd": 0.0,
+		"dash_dir": Vector2(1.0, 0.0),
+		"on_ground": true,
 		"shields": int(tuning.get("shields", 5)),
 		"invuln": 0.0,
 		"hit_flash": 0.0,
@@ -94,6 +107,7 @@ func _setup() -> void:
 		"last_safe": geometry.spawn,
 		"knockback_timer": 0.0,
 		"knockback_vx": 0.0,
+		"knockback_vy": 0.0,
 		"rescues": 0,
 		"aim_target": "",
 		"aim_x": geometry.spawn.x + 2.0,
@@ -101,8 +115,8 @@ func _setup() -> void:
 		"move_ratio": 0.0
 	}
 	partner = {
-		"x": player["x"] - 1.5,
-		"y": player["y"] + 1.6,
+		"x": float(player["x"]) - 1.5,
+		"y": float(player["y"]),
 		"vx": 0.0,
 		"vy": 0.0,
 		"bob": 0.0,
@@ -142,7 +156,9 @@ func _setup() -> void:
 			"color": str(template.get("color", "#F28C7A")),
 			"accent": str(template.get("accent", "#FFD166")),
 			"patrol_center": float(raw.get("x", 0.0)),
+			"patrol_center_y": float(raw.get("y", 0.0)),
 			"patrol_range": float(raw.get("patrol", 2.0)),
+			"face_angle": 0.0,
 			"alive": true,
 			"dying": 0.0,
 			"stun": 0.0,
@@ -172,6 +188,7 @@ func _setup() -> void:
 		})
 	partner_net_timer = float(tuning.get("partner_interval", 15.0))
 	tool_cooldown = 0.0
+	player["on_ground"] = true
 
 
 func tick() -> void:
@@ -198,6 +215,8 @@ func tick() -> void:
 	tool_cooldown = maxf(0.0, tool_cooldown - dt)
 	switch_timer = maxf(0.0, switch_timer - dt)
 	partner_net_timer = maxf(0.0, partner_net_timer - dt)
+	player["dash_time"] = maxf(0.0, float(player["dash_time"]) - dt)
+	player["dash_cd"] = maxf(0.0, float(player["dash_cd"]) - dt)
 
 	_update_player(dt)
 	_update_partner(dt)
@@ -213,6 +232,7 @@ func tick() -> void:
 		_update_loot()
 		_update_gate(dt)
 		_update_hints()
+		_update_pursuit(dt)
 		_check_failure()
 	_leave_phase_inputs()
 
@@ -224,8 +244,14 @@ func _leave_phase_inputs() -> void:
 	tool_requested = false
 
 
-func set_move(value: float) -> void:
-	input_move = clampf(value, -1.0, 1.0)
+func set_move(value: float, vertical: float = 0.0) -> void:
+	set_move_vec(Vector2(value, vertical))
+
+
+func set_move_vec(value: Vector2) -> void:
+	input_vector = value.limit_length(1.0)
+	input_move = input_vector.x
+	input_move_y = input_vector.y
 
 
 func set_fire(held: bool) -> void:
@@ -237,8 +263,23 @@ func set_fire(held: bool) -> void:
 
 
 func request_jump() -> void:
-	if state == "playing" and not paused and not awaiting_choice:
-		player["jump_buffer"] = float(tuning.get("jump_buffer", 0.15))
+	request_dash()
+
+
+func request_dash() -> void:
+	if state != "playing" or paused or awaiting_choice:
+		return
+	if float(player["dash_cd"]) > 0.0:
+		return
+	var dir := input_vector
+	if dir.length_squared() < 0.04:
+		dir = Vector2(float(player["dir"].x), float(player["dir"].y))
+	if dir.length_squared() < 0.001:
+		dir = Vector2(float(player["facing"]), 0.0)
+	player["dash_dir"] = dir.normalized()
+	player["dash_time"] = float(tuning.get("dash_time", 0.16))
+	player["dash_cd"] = float(tuning.get("dash_cooldown", 1.1))
+	events.append({"type": "dash", "x": float(player["x"]), "y": float(player["y"]), "dir": player["dash_dir"]})
 
 
 func request_switch() -> void:
@@ -257,7 +298,7 @@ func request_reload() -> void:
 func _player_rect(pos: Vector2 = Vector2(NAN, NAN)) -> Rect2:
 	var p := Vector2(float(player["x"]), float(player["y"])) if is_nan(pos.x) else pos
 	var w := float(tuning.get("player_width", 0.62))
-	var h := float(tuning.get("player_height", 1.4))
+	var h := float(tuning.get("player_depth", 0.52))
 	return Rect2(p.x - w * 0.5, p.y - h * 0.5, w, h)
 
 
@@ -268,120 +309,48 @@ func _enemy_rect(enemy: Dictionary, expand: float = 0.0) -> Rect2:
 
 
 func _update_player(dt: float) -> void:
-	var speed := float(tuning.get("move_speed", 6.0))
-	var old_feet := float(player["y"]) - float(tuning.get("player_height", 1.4)) * 0.5
-	var move_ratio := absf(input_move)
-	if absf(input_move) > 0.12:
-		player["facing"] = 1 if input_move > 0.0 else -1
+	var speed := float(tuning.get("move_speed", 5.6))
+	var move := input_vector.limit_length(1.0)
+	var move_ratio := move.length()
 	player["move_ratio"] = move_ratio
-	player["vx"] = input_move * speed
+	if move_ratio > 0.12:
+		player["dir"] = move
+		player["facing"] = 1 if move.x >= 0.0 else -1
+	player["vx"] = move.x * speed
+	player["vy"] = move.y * speed
+	var dash_time := float(player["dash_time"])
+	if dash_time > 0.0:
+		var dash_dir: Vector2 = player["dash_dir"]
+		player["vx"] = dash_dir.x * float(tuning.get("dash_speed", 12.0))
+		player["vy"] = dash_dir.y * float(tuning.get("dash_speed", 12.0))
+		player["dir"] = dash_dir
 	if float(player["knockback_timer"]) > 0.0:
 		player["knockback_timer"] = maxf(0.0, float(player["knockback_timer"]) - dt)
 		player["vx"] = float(player["knockback_vx"])
+		player["vy"] = float(player["knockback_vy"])
 		player["knockback_vx"] = move_toward(float(player["knockback_vx"]), 0.0, 18.0 * dt)
-	var was_ground := bool(player["on_ground"])
-	player["x"] = float(player["x"]) + float(player["vx"]) * dt
-	_resolve_player_x()
-	if not was_ground:
-		player["coyote"] = maxf(0.0, float(player["coyote"]) - dt)
-	else:
-		player["coyote"] = float(tuning.get("coyote_time", 0.12))
-	if float(player["jump_buffer"]) > 0.0 and (bool(player["on_ground"]) or float(player["coyote"]) > 0.0):
-		player["vy"] = float(tuning.get("jump_velocity", 9.0))
-		player["on_ground"] = false
-		player["jump_buffer"] = 0.0
-		player["coyote"] = 0.0
-		events.append({"type": "jump", "x": float(player["x"]), "y": float(player["y"])})
-	player["vy"] = float(player["vy"]) - float(tuning.get("gravity", 30.0)) * dt
-	player["y"] = float(player["y"]) + float(player["vy"]) * dt
-	_resolve_player_y(old_feet)
-	if bool(player["on_ground"]):
-		player["last_safe"] = Vector2(float(player["x"]), float(player["y"]))
-	player["x"] = clampf(float(player["x"]), 0.35, geometry.length - 0.35)
-	if float(player["y"]) < float(tuning.get("fall_limit", -5.0)):
-		_rescue_player()
+		player["knockback_vy"] = move_toward(float(player["knockback_vy"]), 0.0, 18.0 * dt)
+	var delta := Vector2(float(player["vx"]), float(player["vy"])) * dt
+	var actual := geometry.resolve_rect_move(_player_rect(), delta, 0.0)
+	player["x"] = float(player["x"]) + actual.x
+	player["y"] = float(player["y"]) + actual.y
+	player["on_ground"] = true
+	player["last_safe"] = Vector2(float(player["x"]), float(player["y"]))
 	_update_aim()
 
 
-func _resolve_player_x() -> void:
-	var rect := _player_rect()
-	var max_step := float(tuning.get("max_step_up", 0.3))
-	for platform in geometry.platforms:
-		var top := float(platform["y"])
-		var bottom := top - float(platform.get("thickness", 2.0))
-		var feet := rect.position.y
-		var head := rect.end.y
-		if feet >= top - 0.02 or head <= bottom + 0.02:
-			continue
-		var prect: Rect2 = platform["rect"]
-		if not rect.intersects(prect):
-			continue
-		# 小台阶自动迈步，不需要孩子按跳跃键。
-		var rise := top - feet
-		if bool(player["on_ground"]) and rise > 0.0 and rise <= max_step + 0.001:
-			player["y"] = top + rect.size.y * 0.5 + 0.001
-			player["vy"] = 0.0
-			player["on_ground"] = true
-			rect = _player_rect()
-			continue
-		if float(player["vx"]) > 0.0:
-			player["x"] = prect.position.x - rect.size.x * 0.5 - 0.001
-		elif float(player["vx"]) < 0.0:
-			player["x"] = prect.position.x + prect.size.x + rect.size.x * 0.5 + 0.001
-		player["vx"] = 0.0
-		rect = _player_rect()
-
-
-func _resolve_player_y(old_feet: float) -> void:
-	var rect := _player_rect()
-	var feet := rect.position.y
-	var head := rect.position.y + rect.size.y
-	var landing := NAN
-	var landing_platform := {}
-	for platform in geometry.platforms:
-		var top := float(platform["y"])
-		var bottom := top - float(platform.get("thickness", 2.0))
-		if rect.position.x + rect.size.x <= float(platform["x0"]) + 0.001:
-			continue
-		if rect.position.x >= float(platform["x1"]) - 0.001:
-			continue
-		if float(player["vy"]) <= 0.0 and old_feet >= top - 0.03 and feet <= top:
-			if is_nan(landing) or top > landing:
-				landing = top
-				landing_platform = platform
-		elif float(player["vy"]) > 0.0 and head > top and head - float(player["vy"]) * float(tuning.get("fixed_dt", 0.0166666667)) <= top:
-			player["y"] = top - rect.size.y * 0.5 + 0.001
-			player["vy"] = 0.0
-			return
-	if not is_nan(landing):
-		player["y"] = landing + rect.size.y * 0.5
-		player["vy"] = 0.0
-		player["on_ground"] = true
-	else:
-		player["on_ground"] = false
-
-
 func _rescue_player() -> void:
-	damage_taken += 1
-	player["rescues"] = int(player["rescues"]) + 1
-	var safe: Vector2 = player["last_safe"]
-	player["x"] = safe.x
-	player["y"] = safe.y
-	player["vx"] = 0.0
-	player["vy"] = 0.0
-	player["on_ground"] = true
-	player["invuln"] = float(tuning.get("rescue_invuln", 2.0))
-	player["shields"] = maxi(0, int(player["shields"]) - 1)
-	gate_hold = 0.0
-	events.append({"type": "rescue", "x": safe.x, "y": safe.y, "shields": int(player["shields"])})
-	if int(player["shields"]) <= 0:
-		_finish_failure("shields")
+	# 旧关卡的重生入口保留为空壳；俯视地图没有坠落。
+	pass
 
 
 func _update_partner(dt: float) -> void:
-	var facing := int(player["facing"])
-	var target_x := float(player["x"]) - facing * 1.5
-	var target_y := float(player["y"]) + 1.55
+	var dir := Vector2(float(player["dir"].x), float(player["dir"].y))
+	if dir.length_squared() < 0.01:
+		dir = Vector2(float(player["facing"]), 0.0)
+	dir = dir.normalized()
+	var target_x := float(player["x"]) - dir.x * 1.15 + dir.y * 0.55
+	var target_y := float(player["y"]) - dir.y * 1.15 - dir.x * 0.55
 	var spring := 1.0 - exp(-7.5 * dt)
 	partner["x"] = lerpf(float(partner["x"]), target_x, spring)
 	partner["y"] = lerpf(float(partner["y"]), target_y, spring)
@@ -403,60 +372,45 @@ func _update_partner(dt: float) -> void:
 
 
 func _update_aim() -> void:
-	var origin := Vector2(float(player["x"]), float(player["y"]) + 0.18)
-	var facing := int(player["facing"])
-	var moving := absf(input_move) > 0.12
-	var aim_limit := float(tuning.get("autoaim_range", 18.0))
-	var cos_limit := cos(deg_to_rad(float(tuning.get("aim_cone_deg", 68.0)) * 0.5))
+	var origin := Vector2(float(player["x"]), float(player["y"]))
+	var aim_limit := float(tuning.get("autoaim_range", 14.0))
 	var best: Dictionary = {}
 	var best_distance := INF
-	if not moving:
-		for enemy in enemies:
-			if not bool(enemy["alive"]) or float(enemy["dying"]) > 0.0:
-				continue
-			var ep := Vector2(float(enemy["x"]), float(enemy["y"]))
-			var delta := ep - origin
-			var dist := delta.length()
-			if dist <= 0.001 or dist > aim_limit:
-				continue
-			if dist > 2.0 and absf(delta.normalized().y) > 0.8:
-				continue
-			if not geometry.has_line_of_sight(origin, ep):
-				continue
-			if dist < best_distance:
-				best = enemy
-				best_distance = dist
-	if best.is_empty():
-		for enemy in enemies:
-			if not bool(enemy["alive"]) or float(enemy["dying"]) > 0.0:
-				continue
-			var ep := Vector2(float(enemy["x"]), float(enemy["y"]))
-			var delta := ep - origin
-			var dist := delta.length()
-			if dist <= 0.001 or dist > aim_limit:
-				continue
-			var dir := delta / dist
-			if dir.x * float(facing) < cos_limit:
-				continue
-			if not geometry.has_line_of_sight(origin, ep):
-				continue
-			if dist < best_distance:
-				best = enemy
-				best_distance = dist
+	for enemy in enemies:
+		if not bool(enemy["alive"]) or float(enemy["dying"]) > 0.0:
+			continue
+		var ep := Vector2(float(enemy["x"]), float(enemy["y"]))
+		var dist := origin.distance_to(ep)
+		if dist <= 0.001 or dist > aim_limit:
+			continue
+		if not geometry.has_line_of_sight(origin, ep, 0.5):
+			continue
+		if dist < best_distance:
+			best = enemy
+			best_distance = dist
 	if not best.is_empty():
 		player["aim_target"] = str(best["id"])
 		player["aim_x"] = float(best["x"])
 		player["aim_y"] = float(best["y"])
-		if not moving:
-			player["facing"] = 1 if float(best["x"]) >= float(player["x"]) else -1
+		player["aim_angle"] = atan2(float(best["y"]) - origin.y, float(best["x"]) - origin.x)
+		player["face_angle"] = float(player["aim_angle"])
+		player["facing"] = 1 if float(best["x"]) >= origin.x else -1
 	else:
+		var dir := input_vector
+		if dir.length_squared() < 0.01:
+			dir = Vector2(float(player["facing"]), 0.0)
+		if dir.length_squared() < 0.001:
+			dir = Vector2.RIGHT
+		dir = dir.normalized()
 		player["aim_target"] = ""
-		player["aim_x"] = origin.x + float(facing) * 4.0
-		player["aim_y"] = origin.y
+		player["aim_x"] = origin.x + dir.x * 4.0
+		player["aim_y"] = origin.y + dir.y * 4.0
+		player["aim_angle"] = atan2(dir.y, dir.x)
+		player["face_angle"] = float(player["aim_angle"])
 
 
 func _aim_origin() -> Vector2:
-	return Vector2(float(player["x"]), float(player["y"]) + 0.22)
+	return Vector2(float(player["x"]), float(player["y"]))
 
 
 func _aim_direction() -> Vector2:
@@ -551,7 +505,7 @@ func _fire_weapon(weapon_state: Dictionary, slot: int, charge_ratio: float) -> v
 	weapon_state["mag"] = maxi(0, int(weapon_state["mag"]) - 1)
 	weapon_state["cooldown"] = float(stats.get("fire_interval", 0.2))
 	shots_fired += 1
-	var moving := absf(input_move) > 0.12
+	var moving := input_vector.length() > 0.12
 	var spread := float(stats.get("spread_deg", 0.0))
 	if moving:
 		spread *= float(stats.get("move_spread_mult", 1.0)) * 1.25
@@ -559,18 +513,17 @@ func _fire_weapon(weapon_state: Dictionary, slot: int, charge_ratio: float) -> v
 	var range_value := float(stats.get("range", 10.0))
 	var pierce := int(stats.get("pierce", 0))
 	var projectile := str(stats.get("projectile", "hitscan"))
-	var origin := _aim_origin() + Vector2(float(player["facing"]) * 0.28, 0.0)
 	var aim := _aim_direction()
+	var origin := _aim_origin() + aim * 0.32
 	var traces: Array = []
 	if projectile == "arc":
-		var vel := aim * 11.0
-		vel.y += 2.0
+		var vel := aim * 10.0
 		projectiles.append({
 			"uid": _next_projectile_uid,
 			"owner": "player",
 			"pos": origin,
 			"vel": vel,
-			"gravity": 9.5,
+			"gravity": 0.0,
 			"radius": 0.25,
 			"aoe": float(stats.get("aoe", 2.0)),
 			"damage": damage,
@@ -586,7 +539,7 @@ func _fire_weapon(weapon_state: Dictionary, slot: int, charge_ratio: float) -> v
 			var angle_jitter := deg_to_rad(rng.randf_range(-spread * 0.5, spread * 0.5))
 			var dir := aim.rotated(angle_jitter)
 			var end := origin + dir * range_value
-			var wall_t := geometry.segment_block_t(origin, end)
+			var wall_t := geometry.segment_block_t(origin, end, 0.5)
 			if wall_t > 1.0:
 				wall_t = 1.0
 			var hits: Array[Dictionary] = []
@@ -605,7 +558,8 @@ func _fire_weapon(weapon_state: Dictionary, slot: int, charge_ratio: float) -> v
 				var enemy: Dictionary = hit["enemy"]
 				var dist_ratio := clampf((float(hit["t"]) * range_value) / maxf(0.1, range_value), 0.0, 1.0)
 				var falloff := lerpf(1.0, 0.62, dist_ratio)
-				var shielded := bool(enemy["behavior"] == "shield" and float(enemy["shield_broken"]) <= 0.0 and dir.x * float(enemy["facing"]) < -0.1)
+				var shield_forward := Vector2(cos(float(enemy.get("face_angle", 0.0))), sin(float(enemy.get("face_angle", 0.0))))
+				var shielded := bool(enemy["behavior"] == "shield" and float(enemy["shield_broken"]) <= 0.0 and dir.dot(shield_forward) < -0.15)
 				var final_damage := damage * falloff
 				if shielded:
 					final_damage *= 1.0 - float(enemy["shield_reduction"])
@@ -687,7 +641,7 @@ func _kill_enemy(enemy: Dictionary) -> void:
 		var amount := maxi(2, int(round(float(stats.get("mag", 10)) * 0.12)))
 		ammo_drops.append({"id": "ammo_%s_%d" % [str(enemy["id"]), kills], "x": float(enemy["x"]), "y": float(enemy["y"]), "amount": amount, "alive": true, "bob": float(rng.randf_range(0.0, TAU)), "repair": false})
 		if kills % 3 == 0:
-			ammo_drops.append({"id": "repair_%s_%d" % [str(enemy["id"]), kills], "x": float(enemy["x"]), "y": float(enemy["y"]) + 0.35, "amount": 0, "alive": true, "bob": float(rng.randf_range(0.0, TAU)), "repair": true})
+			ammo_drops.append({"id": "repair_%s_%d" % [str(enemy["id"]), kills], "x": float(enemy["x"]), "y": float(enemy["y"]) + 0.2, "amount": 0, "alive": true, "bob": float(rng.randf_range(0.0, TAU)), "repair": true})
 
 
 func _update_projectiles(dt: float) -> void:
@@ -700,10 +654,8 @@ func _update_projectiles(dt: float) -> void:
 		var point := Vector2(projectile["pos"])
 		if float(projectile["life"]) <= 0.0:
 			hit = true
-		for platform in geometry.platforms:
-			if (platform["rect"] as Rect2).has_point(point):
-				hit = true
-				break
+		if geometry.point_blocked(point, 0.5):
+			hit = true
 		if not hit:
 			if str(projectile["owner"]) == "player":
 				for enemy in enemies:
@@ -756,73 +708,82 @@ func _update_enemies(dt: float) -> void:
 					enemy["dying"] = 0.0
 					enemy["health"] = float(enemy["max_health"])
 					enemy["x"] = float(enemy["patrol_center"])
+					enemy["y"] = float(enemy["patrol_center_y"])
 					enemy["shield_broken"] = 0.0
 					events.append({"type": "training_reset", "enemy": str(enemy["id"])})
 			continue
 		if is_range:
 			enemy["facing"] = -1
+			enemy["face_angle"] = PI * 0.5
 			continue
-		var dx := float(player["x"]) - float(enemy["x"])
-		var dy := float(player["y"]) - float(enemy["y"])
-		var distance := sqrt(dx * dx + dy * dy)
-		if distance <= float(enemy["detect_range"]) and float(enemy["stun"]) <= 0.0:
-			enemy["facing"] = 1 if dx >= 0.0 else -1
+		var ep := Vector2(float(enemy["x"]), float(enemy["y"]))
+		var pp := Vector2(float(player["x"]), float(player["y"]))
+		var to_player := pp - ep
+		var distance := to_player.length()
+		var can_see := distance <= float(enemy["detect_range"]) and float(enemy["stun"]) <= 0.0 \
+			and geometry.has_line_of_sight(ep, pp, 0.5)
+		if can_see:
+			enemy["facing"] = 1 if to_player.x >= 0.0 else -1
+			enemy["face_angle"] = atan2(to_player.y, to_player.x)
 			match str(enemy["behavior"]):
 				"charger":
-					_enemy_charger(enemy, dt, dx, dy)
+					_enemy_charger(enemy, dt, to_player, distance)
 				"shooter":
-					_enemy_shooter(enemy, dt, dx, dy)
+					_enemy_shooter(enemy, dt, to_player, distance)
 				"shield":
-					_enemy_shield(enemy, dt, dx, dy)
+					_enemy_shield(enemy, dt, to_player, distance)
 				"flyer":
-					_enemy_flyer(enemy, dt, dx, dy)
+					_enemy_flyer(enemy, dt, to_player, distance)
 		else:
 			_enemy_patrol(enemy, dt)
 
 
-func _enemy_charger(enemy: Dictionary, dt: float, dx: float, dy: float) -> void:
-	if absf(dy) > 2.2:
+func _move_enemy_plane(enemy: Dictionary, delta: Vector2) -> Vector2:
+	var actual := geometry.resolve_rect_move(_enemy_rect(enemy), delta, 0.0)
+	enemy["x"] = float(enemy["x"]) + actual.x
+	enemy["y"] = float(enemy["y"]) + actual.y
+	if actual.length_squared() > 0.000001:
+		enemy["face_angle"] = atan2(actual.y, actual.x)
+		enemy["facing"] = 1 if actual.x >= 0.0 else -1
+	return actual
+
+
+func _enemy_charger(enemy: Dictionary, dt: float, to_player: Vector2, distance: float) -> void:
+	if distance <= float(enemy["attack_range"]):
+		if float(enemy["attack_cd"]) <= 0.0:
+			_damage_player(int(enemy["damage"]), Vector2(float(enemy["x"]), float(enemy["y"])))
+			enemy["attack_cd"] = float(enemy["attack_interval"])
 		return
-	if absf(dx) <= float(enemy["attack_range"]) and float(enemy["attack_cd"]) <= 0.0:
-		_damage_player(int(enemy["damage"]), Vector2(float(enemy["x"]), float(enemy["y"])))
-		enemy["attack_cd"] = float(enemy["attack_interval"])
-	else:
-		var dir := 1.0 if dx > 0.0 else -1.0
-		enemy["x"] = float(enemy["x"]) + dir * float(enemy["speed"]) * dt
-		_clamp_patrol(enemy)
+	var dir := to_player.normalized()
+	_move_enemy_plane(enemy, dir * float(enemy["speed"]) * dt)
 
 
-func _enemy_shield(enemy: Dictionary, dt: float, dx: float, dy: float) -> void:
-	if absf(dy) > 2.2:
+func _enemy_shield(enemy: Dictionary, dt: float, to_player: Vector2, distance: float) -> void:
+	if distance <= float(enemy["attack_range"]):
+		if float(enemy["attack_cd"]) <= 0.0:
+			_damage_player(int(enemy["damage"]), Vector2(float(enemy["x"]), float(enemy["y"])))
+			enemy["attack_cd"] = float(enemy["attack_interval"])
 		return
-	if absf(dx) <= float(enemy["attack_range"]) and float(enemy["attack_cd"]) <= 0.0:
-		_damage_player(int(enemy["damage"]), Vector2(float(enemy["x"]), float(enemy["y"])))
-		enemy["attack_cd"] = float(enemy["attack_interval"])
-	else:
-		var dir := 1.0 if dx > 0.0 else -1.0
-		enemy["x"] = float(enemy["x"]) + dir * float(enemy["speed"]) * dt
-		_clamp_patrol(enemy)
+	var dir := to_player.normalized()
+	_move_enemy_plane(enemy, dir * float(enemy["speed"]) * dt)
 
 
-func _enemy_shooter(enemy: Dictionary, dt: float, dx: float, dy: float) -> void:
-	var abs_dx := absf(dx)
-	if absf(dy) > 3.4:
-		return
-	if abs_dx > 6.0:
-		enemy["x"] = float(enemy["x"]) + (1.0 if dx > 0.0 else -1.0) * float(enemy["speed"]) * dt
-	elif abs_dx < 3.2:
-		enemy["x"] = float(enemy["x"]) - (1.0 if dx > 0.0 else -1.0) * float(enemy["speed"]) * 0.75 * dt
-	_clamp_patrol(enemy)
-	if abs_dx <= float(enemy["attack_range"]) and float(enemy["attack_cd"]) <= 0.0:
-		var start := Vector2(float(enemy["x"]), float(enemy["y"]) + float(enemy["height"]) * 0.25)
-		var target := Vector2(float(player["x"]), float(player["y"]))
-		var dir := (target - start).normalized()
+func _enemy_shooter(enemy: Dictionary, dt: float, to_player: Vector2, distance: float) -> void:
+	var dir := to_player.normalized()
+	if distance > 6.0:
+		_move_enemy_plane(enemy, dir * float(enemy["speed"]) * dt)
+	elif distance < 3.2:
+		_move_enemy_plane(enemy, -dir * float(enemy["speed"]) * 0.75 * dt)
+	if distance <= float(enemy["attack_range"]) and float(enemy["attack_cd"]) <= 0.0 \
+		and geometry.has_line_of_sight(Vector2(float(enemy["x"]), float(enemy["y"])), Vector2(float(player["x"]), float(player["y"])), 0.5):
+		var start := Vector2(float(enemy["x"]), float(enemy["y"]))
+		var shot_dir := (Vector2(float(player["x"]), float(player["y"])) - start).normalized()
 		projectiles.append({
 			"uid": _next_projectile_uid,
 			"owner": "enemy",
 			"pos": start,
-			"vel": dir * 8.2,
-			"gravity": 1.4,
+			"vel": shot_dir * 8.2,
+			"gravity": 0.0,
 			"radius": 0.22,
 			"aoe": 0.0,
 			"damage": int(enemy["damage"]),
@@ -835,22 +796,23 @@ func _enemy_shooter(enemy: Dictionary, dt: float, dx: float, dy: float) -> void:
 		events.append({"type": "enemy_shoot", "position": start, "color": str(enemy["color"]), "enemy": str(enemy["id"])})
 
 
-func _enemy_flyer(enemy: Dictionary, dt: float, dx: float, dy: float) -> void:
-	var abs_dx := absf(dx)
-	if abs_dx < 3.8:
-		enemy["x"] = float(enemy["x"]) - (1.0 if dx > 0.0 else -1.0) * float(enemy["speed"]) * 0.7 * dt
-	elif abs_dx > 8.5:
-		enemy["x"] = float(enemy["x"]) + (1.0 if dx > 0.0 else -1.0) * float(enemy["speed"]) * dt
-	_clamp_patrol(enemy)
-	if abs_dx <= float(enemy["attack_range"]) and float(enemy["attack_cd"]) <= 0.0:
+func _enemy_flyer(enemy: Dictionary, dt: float, to_player: Vector2, distance: float) -> void:
+	var dir := to_player.normalized()
+	if distance < 3.8:
+		_move_enemy_plane(enemy, -dir * float(enemy["speed"]) * 0.7 * dt)
+	elif distance > 8.5:
+		_move_enemy_plane(enemy, dir * float(enemy["speed"]) * dt)
+	else:
+		_move_enemy_plane(enemy, Vector2(-dir.y, dir.x) * float(enemy["speed"]) * 0.25 * dt)
+	if distance <= float(enemy["attack_range"]) and float(enemy["attack_cd"]) <= 0.0 \
+		and geometry.has_line_of_sight(Vector2(float(enemy["x"]), float(enemy["y"])), Vector2(float(player["x"]), float(player["y"])), 0.5):
 		var start := Vector2(float(enemy["x"]), float(enemy["y"]))
-		var target := Vector2(float(player["x"]), float(player["y"]) + 0.2)
-		var dir := (target - start).normalized()
+		var shot_dir := (Vector2(float(player["x"]), float(player["y"])) - start).normalized()
 		projectiles.append({
 			"uid": _next_projectile_uid,
 			"owner": "enemy",
 			"pos": start,
-			"vel": dir * 7.5,
+			"vel": shot_dir * 7.5,
 			"gravity": 0.0,
 			"radius": 0.2,
 			"aoe": 0.0,
@@ -865,15 +827,25 @@ func _enemy_flyer(enemy: Dictionary, dt: float, dx: float, dy: float) -> void:
 
 
 func _enemy_patrol(enemy: Dictionary, dt: float) -> void:
-	var target := float(enemy["patrol_center"]) + sin(float(enemy["anim_phase"]) * 0.45) * float(enemy["patrol_range"])
-	enemy["x"] = move_toward(float(enemy["x"]), target, float(enemy["speed"]) * 0.35 * dt)
-	enemy["facing"] = 1 if target >= float(enemy["x"]) else -1
+	var hp := Vector2(float(enemy.get("patrol_center", enemy["x"])), float(enemy.get("patrol_center_y", enemy["y"])))
+	var radius := float(enemy.get("patrol_range", 2.0))
+	var target := hp + Vector2(
+		sin(float(enemy["anim_phase"]) * 0.45) * radius,
+		cos(float(enemy["anim_phase"]) * 0.33) * radius * 0.55
+	)
+	var dir := target - Vector2(float(enemy["x"]), float(enemy["y"]))
+	if dir.length() > 0.08:
+		_move_enemy_plane(enemy, dir.normalized() * float(enemy["speed"]) * 0.35 * dt)
 
 
 func _clamp_patrol(enemy: Dictionary) -> void:
-	var center := float(enemy["patrol_center"])
-	var range_value := float(enemy["patrol_range"])
-	enemy["x"] = clampf(float(enemy["x"]), center - range_value, center + range_value)
+	var center := Vector2(float(enemy.get("patrol_center", enemy["x"])), float(enemy.get("patrol_center_y", enemy["y"])))
+	var range_value := float(enemy.get("patrol_range", 2.0))
+	var p := Vector2(float(enemy["x"]), float(enemy["y"]))
+	if p.distance_to(center) > range_value:
+		p = center + (p - center).normalized() * range_value
+		enemy["x"] = p.x
+		enemy["y"] = p.y
 
 
 func _damage_player(amount: int, source: Vector2) -> void:
@@ -883,7 +855,12 @@ func _damage_player(amount: int, source: Vector2) -> void:
 	player["invuln"] = float(tuning.get("invuln", 1.2))
 	player["hit_flash"] = 0.18
 	player["knockback_timer"] = 0.18
-	player["knockback_vx"] = (1.0 if float(player["x"]) >= source.x else -1.0) * 5.5
+	var kb := (Vector2(float(player["x"]), float(player["y"])) - source)
+	if kb.length_squared() < 0.001:
+		kb = Vector2(float(player["facing"]), 0.0)
+	kb = kb.normalized() * 4.6
+	player["knockback_vx"] = kb.x
+	player["knockback_vy"] = kb.y
 	gate_hold = 0.0
 	damage_taken += amount
 	events.append({"type": "player_hit", "shields": int(player["shields"]), "position": Vector2(float(player["x"]), float(player["y"]))})
@@ -932,13 +909,14 @@ func _update_loot() -> void:
 		if inventory.can_add(template):
 			inventory.add_item(template, str(entry["id"]))
 			entry["alive"] = false
-			events.append({"type": "pickup", "position": pos, "item": str(template.get("id", "")), "name": str(template.get("name", "")), "color": str(template.get("color", "#FFD166"))})
+			events.append(_loot_event("pickup", pos, template))
 			if str(template.get("id", "")) == "core":
 				events.append({"type": "core_found"})
+				_start_pursuit()
 		else:
 			awaiting_choice = true
 			pending_pickup = {"entry": entry, "template": template, "source": str(entry["id"])}
-			events.append({"type": "bag_prompt", "item": str(template.get("id", "")), "name": str(template.get("name", "")), "value": int(template.get("value", 0)), "color": str(template.get("color", "#FFD166"))})
+			events.append({"type": "bag_prompt", "item": str(template.get("id", "")), "name": str(template.get("name", "")), "value": int(template.get("value", 0)), "color": str(template.get("color", "#FFD166")), "rarity": str(template.get("rarity", "common")), "rarity_name": str(template.get("rarity_name", "普通")), "rarity_color": str(template.get("rarity_color", "#A8C7B5"))})
 			return
 
 
@@ -951,17 +929,19 @@ func resolve_pending(mode: String) -> Dictionary:
 	if mode == "swap":
 		dropped = inventory.replace_lowest(template, str(entry["id"]))
 		entry["alive"] = false
-		events.append({"type": "pickup", "position": Vector2(float(entry["x"]), float(entry["y"])), "item": str(template.get("id", "")), "name": str(template.get("name", "")), "color": str(template.get("color", "#FFD166"))})
+		events.append(_loot_event("pickup", Vector2(float(entry["x"]), float(entry["y"])), template))
 		if str(template.get("id", "")) == "core":
 			events.append({"type": "core_found"})
+			_start_pursuit()
 		if not dropped.is_empty():
 			events.append({"type": "dropped", "item": str(dropped.get("id", "")), "name": str(dropped.get("name", ""))})
 	elif mode == "partner" and partner_inventory.can_add(template):
 		partner_inventory.add_item(template, str(entry["id"]))
 		entry["alive"] = false
-		events.append({"type": "partner_item", "item": str(template.get("id", "")), "name": str(template.get("name", "")), "color": str(template.get("color", "#FFD166"))})
+		events.append(_loot_event("partner_item", Vector2(float(entry["x"]), float(entry["y"])), template))
 		if str(template.get("id", "")) == "core":
 			events.append({"type": "core_found"})
+			_start_pursuit()
 	else:
 		entry["ignored"] = true
 		events.append({"type": "loot_ignored", "item": str(template.get("id", ""))})
@@ -1030,17 +1010,60 @@ func _use_tool() -> void:
 		if best.is_empty():
 			events.append({"type": "tool_empty", "tool": tool_id})
 			return
-		best["x"] = origin.x + float(player["facing"]) * 0.5
-		best["y"] = origin.y + 0.2
+		var pull := _aim_direction()
+		best["x"] = origin.x + pull.x * 0.55
+		best["y"] = origin.y + pull.y * 0.55
 		tool_cooldown = cooldown
 		events.append({"type": "magnet_pull", "position": origin, "target": str(best["id"])})
 
 
+func _loot_event(kind: String, pos: Vector2, template: Dictionary) -> Dictionary:
+	return {
+		"type": kind,
+		"position": pos,
+		"item": str(template.get("id", "")),
+		"name": str(template.get("name", "")),
+		"color": str(template.get("color", "#FFD166")),
+		"value": int(template.get("value", 0)),
+		"rarity": str(template.get("rarity", "common")),
+		"rarity_name": str(template.get("rarity_name", "普通")),
+		"rarity_color": str(template.get("rarity_color", "#A8C7B5"))
+	}
+
+
+func _update_pursuit(dt: float) -> void:
+	if not pursuit_active or is_range or state != "playing":
+		return
+	pursuit_time = maxf(0.0, pursuit_time - dt)
+	pursuit_stomp_timer -= dt
+	if pursuit_stomp_timer <= 0.0:
+		pursuit_stomp_timer += float(tuning.get("pursuit_stomp_interval", 4.5))
+		events.append({
+			"type": "giant_stomp",
+			"x": float(player["x"]) - 4.6,
+			"y": maxf(0.3, float(player["y"]) - 1.2)
+		})
+	if not pursuit_low_announced and pursuit_time <= 8.0:
+		pursuit_low_announced = true
+		events.append({"type": "pursuit_low", "time": pursuit_time})
+
+
+func _start_pursuit() -> void:
+	if is_range or pursuit_active:
+		return
+	pursuit_active = true
+	pursuit_duration = maxf(10.0, float(tuning.get("pursuit_seconds", 40.0)))
+	pursuit_time = pursuit_duration
+	pursuit_stomp_timer = minf(1.2, float(tuning.get("pursuit_stomp_interval", 4.5)))
+	pursuit_low_announced = false
+	events.append({"type": "pursuit_start", "duration": pursuit_duration, "x": float(player["x"]), "y": float(player["y"])})
+
+
 func _update_gate(dt: float) -> void:
 	var gate: Dictionary = level_data.get("return_gate", {})
-	var gate_x := float(gate.get("x", geometry.length - 8.0))
-	var gate_width := float(gate.get("width", 2.8))
-	var inside := absf(float(player["x"]) - gate_x) <= gate_width * 0.5 and bool(player["on_ground"])
+	var gate_pos := Vector2(float(gate.get("x", geometry.map_width - 8.0)), float(gate.get("y", 5.0)))
+	var gate_radius := float(gate.get("radius", float(gate.get("width", 2.8)) * 0.5))
+	var inside := Vector2(float(player["x"]), float(player["y"])).distance_to(gate_pos) <= gate_radius
 	var has_core := inventory.has_core() or partner_inventory.has_core()
 	if inside and has_core:
 		gate_inside = true
@@ -1062,11 +1085,13 @@ func _update_gate(dt: float) -> void:
 
 
 func _update_hints() -> void:
+	var pp := Vector2(float(player["x"]), float(player["y"]))
 	for hint in level_data.get("hints", []):
 		var id := str(hint.get("id", ""))
 		if hints_shown.has(id):
 			continue
-		if float(player["x"]) >= float(hint.get("x", 0.0)):
+		var hp := Vector2(float(hint.get("x", 0.0)), float(hint.get("y", 0.0)))
+		if pp.distance_to(hp) <= float(hint.get("radius", 3.0)):
 			hints_shown[id] = true
 			events.append({"type": "hint", "id": id, "text": str(hint.get("text", ""))})
 
@@ -1076,6 +1101,9 @@ func _check_failure() -> void:
 		return
 	if time_left <= 0.0:
 		_finish_failure("time")
+		return
+	if pursuit_active and pursuit_time <= 0.0:
+		_finish_failure("pursuit")
 
 
 func _finish_success() -> void:
@@ -1100,7 +1128,9 @@ func _finish_success() -> void:
 		"shots": shots_fired,
 		"hits": shots_hit,
 		"damage_taken": damage_taken,
-		"has_core": inventory.has_core() or partner_inventory.has_core()
+		"has_core": inventory.has_core() or partner_inventory.has_core(),
+		"pursuit": pursuit_active,
+		"pursuit_left": pursuit_time
 	}
 	events.append({"type": "success", "score": result["score"]})
 
@@ -1114,9 +1144,19 @@ func _finish_failure(reason: String) -> void:
 	if not partner_inventory.items.is_empty():
 		kept = partner_inventory.copy_entries()
 	else:
-		var lowest := inventory.lowest_by_value()
+		# 安慰奖只保留普通物资；玩家背包里的核心必须真正撤离才算带回。
+		var lowest: Dictionary = {}
+		for item in inventory.items:
+			if str(item.get("id", "")) == "core":
+				continue
+			if lowest.is_empty() or int(item.get("value", 0)) < int(lowest.get("value", 0)):
+				lowest = item
 		if not lowest.is_empty():
 			kept.append(lowest.duplicate(true))
+	var kept_has_core := false
+	for entry in kept:
+		if str(entry.get("id", "")) == "core":
+			kept_has_core = true
 	var score := 0
 	for entry in kept:
 		score += int(entry.get("value", 0))
@@ -1134,7 +1174,9 @@ func _finish_failure(reason: String) -> void:
 		"shots": shots_fired,
 		"hits": shots_hit,
 		"damage_taken": damage_taken,
-		"has_core": inventory.has_core() or partner_inventory.has_core()
+		"pursuit": pursuit_active,
+		"pursuit_left": pursuit_time,
+		"has_core": kept_has_core
 	}
 	events.append({"type": "failed", "reason": reason, "score": score})
 

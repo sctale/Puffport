@@ -276,61 +276,46 @@ func update_from_sim(sim: PuffRunSim, delta: float) -> void:
 	home_mode = false
 	breath_time += delta
 	var p := sim.player
-	var prev_feet_y := global_position.y
-	global_position = Vector3(float(p["x"]), float(p["y"]) - 0.7, 0.0)
+	global_position = Vector3(float(p["x"]), 0.0, float(p["y"]))
 	facing = int(p["facing"])
-	visual_root.rotation.y = 0.0 if facing > 0 else PI
+	var face_angle := float(p.get("face_angle", 0.0))
+	var dash_active := float(p.get("dash_time", 0.0)) > 0.0
 	var move_ratio := float(p["move_ratio"])
-	var moving := absf(move_ratio) > 0.08 and bool(p["on_ground"])
+	var moving := move_ratio > 0.08 or dash_active
 	if moving:
-		gait += delta * (8.8 + absf(move_ratio) * 1.4)
+		gait += delta * (8.8 + move_ratio * 1.4 + (6.0 if dash_active else 0.0))
 	else:
 		gait = lerpf(gait, 0.0, 1.0 - exp(-8.0 * delta))
-	var ground := bool(p["on_ground"])
-	if not last_on_ground and ground and prev_feet_y - global_position.y > 0.35:
-		land_press = 0.34
-	last_on_ground = ground
-	land_press = maxf(0.0, land_press - delta * 4.8)
-	var squash := sin(land_press * PI) * 0.12
-	bounce.scale = Vector3(1.0 + squash * 0.6, 1.0 - squash, 1.0 + squash * 0.6)
-	var swing := sin(gait) * 0.6 if ground else 0.0
+	var swing := sin(gait) * 0.6
 	leg_left.rotation.z = swing + 0.04
 	leg_right.rotation.z = -swing + 0.04
-	if not ground:
-		leg_left.rotation.z = 0.6
-		leg_right.rotation.z = -0.32
-	# 身子轻微前倾，头延迟摆动
-	torso.rotation.z = lerpf(torso.rotation.z, -0.055 * move_ratio if ground else -0.04, 1.0 - exp(-8.0 * delta))
-	var bob := sin(gait * 2.0) * 0.024 if ground else 0.02
-	bounce.position.y = bob - squash * 0.05
-	head_group.rotation.z = lerpf(head_group.rotation.z, sin(gait * 2.0 + 0.5) * 0.022 - torso.rotation.z * 0.4, 1.0 - exp(-10.0 * delta))
-	head_group.rotation.y = lerpf(head_group.rotation.y, -0.34 * float(facing), 1.0 - exp(-8.0 * delta))
-	antenna.rotation.z = sin(breath_time * 5.2) * 0.08 - clampf(move_ratio, -1.0, 1.0) * 0.1
-	# 围巾逐节延迟
+	var bob := sin(gait * 2.0) * 0.024
+	bounce.position.y = bob
+	bounce.scale = Vector3.ONE
+	visual_root.rotation.y = -face_angle
+	torso.rotation.x = lerpf(torso.rotation.x, -0.12 if dash_active else (-0.04 if moving else 0.0), 1.0 - exp(-8.0 * delta))
+	torso.rotation.z = lerpf(torso.rotation.z, sin(gait) * 0.015, 1.0 - exp(-8.0 * delta))
+	head_group.rotation.z = lerpf(head_group.rotation.z, sin(gait * 2.0 + 0.5) * 0.022, 1.0 - exp(-10.0 * delta))
+	head_group.rotation.y = lerpf(head_group.rotation.y, 0.0, 1.0 - exp(-8.0 * delta))
+	antenna.rotation.z = sin(breath_time * 5.2) * 0.08 - clampf(move_ratio, 0.0, 1.0) * 0.1
 	for i in scarf.size():
 		var target := -0.1 - float(i) * 0.08 + sin(breath_time * 4.0 - float(i) * 0.7) * 0.05
 		if moving:
-			target += -0.26 - clampf(absf(move_ratio), 0.0, 1.0) * 0.12
+			target += -0.26 - move_ratio * 0.12
 		scarf[i].rotation.z = lerpf(scarf[i].rotation.z, target, 1.0 - exp(-(5.5 - float(i) * 0.8) * delta))
-	# 泡泡罐内部小气泡
 	for bubble in inner_bubbles:
 		var node: MeshInstance3D = bubble["node"]
 		var base: Vector3 = bubble["base"]
 		node.position.y = base.y + sin(breath_time * float(bubble["speed"]) + float(bubble["phase"])) * 0.035
 		node.position.x = base.x + cos(breath_time * float(bubble["speed"]) * 0.7 + float(bubble["phase"])) * 0.018
-	# 手臂与瞄准
-	var target := Vector2(float(p["aim_x"]), float(p["aim_y"]))
-	var origin := Vector2(float(p["x"]), float(p["y"]) + 0.2)
-	var local_dy := target.y - origin.y
-	var local_dx := absf(target.x - origin.x)
-	aim_angle = atan2(local_dy, maxf(0.12, local_dx))
-	arm_left.rotation.z = lerpf(arm_left.rotation.z, 1.03 + aim_angle * 0.26, 1.0 - exp(-12.0 * delta))
-	arm_right.rotation.z = lerpf(arm_right.rotation.z, 1.14 + aim_angle * 0.26, 1.0 - exp(-12.0 * delta))
-	weapon_pivot.rotation.z = lerpf(weapon_pivot.rotation.z, aim_angle, 1.0 - exp(-16.0 * delta))
+	aim_angle = 0.0
+	arm_left.rotation.z = lerpf(arm_left.rotation.z, 1.03, 1.0 - exp(-12.0 * delta))
+	arm_right.rotation.z = lerpf(arm_right.rotation.z, 1.14, 1.0 - exp(-12.0 * delta))
+	weapon_pivot.rotation.z = lerpf(weapon_pivot.rotation.z, 0.0, 1.0 - exp(-16.0 * delta))
 	recoil = maxf(0.0, recoil - delta * 6.5)
 	var recoil_offset := sin(recoil * PI) * 0.055
-	weapon_pivot.position = Vector3(0.3 - recoil_offset * 0.7, 0.94 + recoil_offset * 0.35, 0.3)
-	backpack.rotation.z = sin(gait * 2.0 + 0.6) * 0.025 - torso.rotation.z * 0.35
+	weapon_pivot.position = Vector3(0.3 - recoil_offset * 0.7, 0.94, 0.3)
+	backpack.rotation.z = sin(gait * 2.0 + 0.6) * 0.025
 	if current_weapon != sim.current_weapon:
 		current_weapon = sim.current_weapon
 		_refresh_weapon_visibility()

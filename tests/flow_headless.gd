@@ -72,11 +72,20 @@ func _run() -> void:
 		failures += 1
 		push_error("FLOW joystick did not reach sim")
 	hud._handle_touch_up(102)
+	# 二维摇杆：向上拖应变成地图 y+
+	hud._handle_touch_down(Vector2(220, 520), 104)
+	hud._handle_drag(Vector2(220, 460), 104)
+	await process_frame
+	checks += 1
+	if scene.sim.input_move_y < 0.2:
+		failures += 1
+		push_error("FLOW vertical joystick did not reach sim")
+	hud._handle_touch_up(104)
 	hud._handle_touch_down(Vector2(layout["jump"]), 103)
 	checks += 1
-	if float(scene.sim.player["jump_buffer"]) <= 0.0:
+	if float(scene.sim.player["dash_time"]) <= 0.0:
 		failures += 1
-		push_error("FLOW jump touch did not reach sim")
+		push_error("FLOW dash touch did not reach sim")
 	hud._handle_touch_up(103)
 	scene.sim.paused = true
 	scene.ui.run_hud.set_enabled(false)
@@ -172,6 +181,19 @@ func _run() -> void:
 	if scene.ui.design_root.size != Vector2(1280, 720):
 		failures += 1
 		push_error("FLOW design root size changed")
+
+	# 图鉴入口与面板
+	checks += 1
+	if scene.ui.home_collection_button == null or not scene.ui.home_collection_button.text.begins_with("图鉴"):
+		failures += 1
+		push_error("FLOW collection button missing")
+	scene.ui.show_collection()
+	await process_frame
+	checks += 1
+	if not scene.ui.collection_panel.visible or scene.ui.collection_grid.get_child_count() != PuffData.items().size():
+		failures += 1
+		push_error("FLOW collection panel/grid missing")
+	scene.ui.hide_overlay_only()
 
 	scene.queue_free()
 	await process_frame
