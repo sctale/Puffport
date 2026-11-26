@@ -1,6 +1,6 @@
 # SPEC-0004 — 移动方向与手感对齐
 
-状态：实现完成；等待 0.3.1 发布与 arm64 真机复验
+状态：v0.3.1 已发布；arm64 真机触屏待补
 版本目标：0.3.1（Bug 修复 + 操作手感）
 日期：2026-11-26
 
@@ -46,4 +46,7 @@ Puffport 当前把这三处都做反了：触屏/键盘 y 反了、摇杆中心�
 - 2026-11-26：`VERIFY_OK 425`、`SIM_OK 20/20`、`FLOW_OK 25`（固定底座、向上=y-、冲刺）、`SYSTEMS_OK 19`、`WEAPONS_OK 8`、`CONTENT_OK 34`、`SHOT_OK 10`、`ART_OK 5`。
 - 设备触屏实测：x86_64 模拟器，固定摇杆从旧码头向下拖入西侧阁楼，核心距离 55→54 m；向上拖返回码头方向，55 m。相机直接跟随，无角色先走镜头后追。
 - APK：0.3.1 / versionCode 4 / 41.24 MB / SHA-256 `c5a593c4bf08b73bc43bacb8273eb6deffe467591105329cec53d181ab91b200`。
+- 线上：GitHub `https://github.com/sctale/Puffport/releases/tag/v0.3.1`（资产 43,245,704 bytes）；SCTale 工坊已发布 0.3.1，
+  封面与 3 张截图均 200，GitHub 直链可下载。
+- 国内镜像 ghproxy.net 本次探测返回 200 但慢：40 秒仅下 9.2/43.2 MB，`verify-site.mjs` 因此超时；站点仍按既有节点发布，下载页保留 GitHub 原链。
 - arm64 真机触屏手感待下载者首轮反馈。
