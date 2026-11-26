@@ -227,14 +227,17 @@ func _handle_touch_down(pos: Vector2, finger: int) -> void:
 		tool_pressed.emit()
 		get_viewport().set_input_as_handled()
 		return
-	if joy_finger == -1 and pos.x < size.x * 0.48 and pos.y > size.y * 0.34:
+	if joy_finger == -1 and pos.x < size.x * 0.42 and pos.y > size.y * 0.38:
 		joy_finger = finger
 		joy_active = true
-		joy_center = pos
-		joy_radius = 88.0
-		joy_knob = pos
-		move_value = 0.0
-		move_vector = Vector2.ZERO
+		# 固定轮盘：触摸只决定方向，不把底座搬到手指下面。
+		joy_center = _joystick_base()
+		joy_radius = _joystick_radius_value()
+		var delta := pos - joy_center
+		if delta.length() > joy_radius:
+			delta = delta.normalized() * joy_radius
+		joy_knob = joy_center + delta
+		_apply_joystick_delta(delta)
 		get_viewport().set_input_as_handled()
 
 
@@ -252,11 +255,32 @@ func _handle_touch_up(finger: int) -> void:
 func _handle_drag(pos: Vector2, finger: int) -> void:
 	if finger != joy_finger:
 		return
+	joy_center = _joystick_base()
+	joy_radius = _joystick_radius_value()
 	var delta := pos - joy_center
 	if delta.length() > joy_radius:
 		delta = delta.normalized() * joy_radius
 	joy_knob = joy_center + delta
-	move_vector = Vector2(delta.x, -delta.y) / joy_radius
+	_apply_joystick_delta(delta)
+
+
+func _joystick_radius_value() -> float:
+	return clampf(size.y * 0.12, 80.0, 118.0)
+
+
+func _joystick_base() -> Vector2:
+	var r := _joystick_radius_value()
+	return Vector2(float(_safe.get("left", 0.0)) + r + 30.0, size.y - float(_safe.get("bottom", 0.0)) - r - 34.0)
+
+
+func _apply_joystick_delta(delta: Vector2) -> void:
+	var raw := delta / maxf(1.0, joy_radius)
+	var length := raw.length()
+	# 和萌兽峡谷一致：超过死区后归一化为全速方向，斜向不会更快。
+	if length < 0.12:
+		move_vector = Vector2.ZERO
+	else:
+		move_vector = raw / length
 	move_value = move_vector.x
 
 
@@ -584,13 +608,12 @@ func _draw_aim_reticle() -> void:
 
 
 func _draw_joystick() -> void:
-	var layout := _button_layout()
-	var base := joy_center if joy_active else Vector2(_safe.left + 118.0, size.y - _safe.bottom - 122.0)
-	var radius := joy_radius if joy_active else 88.0
-	draw_circle(base, radius + 8.0, Color(0.06, 0.16, 0.15, 0.22))
-	draw_circle(base, radius, Color(0.10, 0.26, 0.24, 0.55))
-	draw_arc(base, radius - 2.0, 0, TAU, 48, Color(0.61, 0.9, 0.83, 0.36), 3.0)
-	var knob := joy_knob if joy_active else base + Vector2(move_vector.x, -move_vector.y) * 48.0
+	var base := _joystick_base()
+	var radius := _joystick_radius_value()
+	draw_circle(base, radius + 8.0, Color(0.06, 0.16, 0.15, 0.22 if not joy_active else 0.32))
+	draw_circle(base, radius, Color(0.10, 0.26, 0.24, 0.55 if not joy_active else 0.7))
+	draw_arc(base, radius - 2.0, 0, TAU, 48, Color(0.61, 0.9, 0.83, 0.36 if not joy_active else 0.72), 3.0)
+	var knob := joy_knob if joy_active else base + move_vector * 48.0
 	draw_circle(knob, 35.0, Color(0.95, 1.0, 0.91, 0.78))
 	draw_circle(knob, 27.0, PuffTheme.color("#9EE7D6"))
 	draw_circle(knob + Vector2(-7, -7), 8.0, Color(1, 1, 1, 0.38))
@@ -601,7 +624,7 @@ func _draw_joystick() -> void:
 		var perp := Vector2(-dir.y, dir.x)
 		draw_colored_polygon(PackedVector2Array([center + dir * 6.0, center - dir * 3.0 + perp * 5.0, center - dir * 3.0 - perp * 5.0]), Color(0.85, 0.98, 0.9, 0.45))
 	if not joy_active:
-		draw_string(font, base + Vector2(-56, radius + 30.0), "上下左右移动", HORIZONTAL_ALIGNMENT_LEFT, -1, 13, Color(0.16, 0.3, 0.28, 0.72))
+		draw_string(font, base + Vector2(-radius * 0.62, -radius - 14.0), "上下左右移动", HORIZONTAL_ALIGNMENT_LEFT, -1, 13, Color(0.16, 0.3, 0.28, 0.72))
 
 
 func _draw_buttons() -> void:

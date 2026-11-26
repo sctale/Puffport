@@ -178,8 +178,15 @@ func _verify_items_and_level() -> void:
 	_check(_reachable(geometry, geometry.spawn, gate_pos, 0.5), "出生点到返航门不连通（检查门洞）")
 	_check(_reachable(geometry, geometry.spawn, core_pos, 0.5), "出生点到能量核心不连通（检查门洞）")
 	_check(PuffData.robots().size() == 4, "机器人种类应为 4")
+	var early_threats := 0
+	for enemy in enemies:
+		var robot: Dictionary = PuffData.robots().get(str(enemy.get("type", "")), {})
+		var pos := Vector2(float(enemy.get("x", 0.0)), float(enemy.get("y", 0.0)))
+		if pos.distance_to(geometry.spawn) <= float(robot.get("detect_range", 0.0)):
+			early_threats += 1
+	_check(early_threats <= 1, "出生点附近同时有超过 1 个敌人，儿童开局会被围殴")
 	var hints: Array = level.get("hints", [])
-	_check(hints.size() >= 5, "地图缺少提示点")
+	_check(hints.size() >= 6, "地图缺少提示点")
 	for hint in hints:
 		_check(float(hint.get("radius", 0.0)) > 0.0, "提示点缺少触发半径: " + str(hint.get("id", "")))
 
@@ -247,6 +254,23 @@ func _verify_tuning_and_simulation() -> void:
 	_check(not is_nan(float(sim_a.player["x"])) and not is_nan(float(sim_a.player["y"])), "玩家坐标出现 NaN")
 	_check(sim_a.enemies.size() == PuffData.level("level_01").get("enemies", []).size(), "模拟生成敌人数不一致")
 	_check(str(sim_a.geometry.zone_at(spawn).get("name", "")) != "", "出生点不在任何区域")
+
+	# 输入方向契约：屏幕向上 = 地图 y-，屏幕向右 = x+；斜向不加速。
+	var dir_sim := PuffRunSim.new(9010, PuffData.default_loadout())
+	for enemy in dir_sim.enemies:
+		enemy["alive"] = false
+	var start_pos := Vector2(float(dir_sim.player["x"]), float(dir_sim.player["y"]))
+	dir_sim.set_move_vec(Vector2(0.0, -1.0))
+	for i in 10:
+		dir_sim.tick()
+	var up_pos := Vector2(float(dir_sim.player["x"]), float(dir_sim.player["y"]))
+	_check(up_pos.y < start_pos.y - 0.2, "向上输入没有让玩家向地图 y- 移动")
+	_check(absf(up_pos.x - start_pos.x) < 0.05, "向上输入混入横向漂移")
+	dir_sim.set_move_vec(Vector2(1.0, 0.0))
+	for i in 10:
+		dir_sim.tick()
+	var right_pos := Vector2(float(dir_sim.player["x"]), float(dir_sim.player["y"]))
+	_check(right_pos.x > up_pos.x + 0.2, "向右输入没有让玩家向地图 x+ 移动")
 
 	# 背包容量
 	var inv := PuffInventory.new(6)

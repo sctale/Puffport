@@ -72,14 +72,20 @@ func _run() -> void:
 		failures += 1
 		push_error("FLOW joystick did not reach sim")
 	hud._handle_touch_up(102)
-	# 二维摇杆：向上拖应变成地图 y+
+	# 二维摇杆：固定底座；向上拖 = 地图 y 减小（屏幕上方）
+	var expected_base: Vector2 = hud._joystick_base()
 	hud._handle_touch_down(Vector2(220, 520), 104)
+	await process_frame
+	checks += 1
+	if hud.joy_center.distance_to(expected_base) > 1.0:
+		failures += 1
+		push_error("FLOW joystick base is not fixed")
 	hud._handle_drag(Vector2(220, 460), 104)
 	await process_frame
 	checks += 1
-	if scene.sim.input_move_y < 0.2:
+	if scene.sim.input_move_y >= -0.2:
 		failures += 1
-		push_error("FLOW vertical joystick did not reach sim")
+		push_error("FLOW vertical joystick direction inverted")
 	hud._handle_touch_up(104)
 	hud._handle_touch_down(Vector2(layout["jump"]), 103)
 	checks += 1

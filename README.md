@@ -10,10 +10,18 @@
 
 ## 下载
 
-- GitHub Releases：https://github.com/sctale/Puffport/releases/tag/v0.3.0
+- GitHub Releases：https://github.com/sctale/Puffport/releases/tag/v0.3.1
 - SCTale 工坊下载页：https://pocket-workshop-oepevwxacy6.qoder.zone/#puffport
-- v0.3.0 APK：`Puffport-v0.3.0.apk`（Android arm64，40.94 MB，SHA-256 `ee5f8a1930e56be0a1e36505696401c28b645ad7ae58da3f6a8fffe256f68953`）
+- v0.3.1 APK：`Puffport-v0.3.1.apk`（Android arm64，41.24 MB，SHA-256 `c5a593c4bf08b73bc43bacb8273eb6deffe467591105329cec53d181ab91b200`）
 - 当前 Android 真机验收状态：待连接 arm64 手机补验；x86_64 模拟器已用最终包完成自动通关。
+
+## v0.3.1 操作修复
+
+- 修正垂直方向：摇杆向下/`S`/`↓` 向屏幕下方走，摇杆向上/`W`/`↑` 向屏幕上方走；斜向不加速。
+- 摇杆改为固定底座，方向始终从固定中心计算；死区 12%，过了死区就全速响应。
+- 相机直接跟随角色，去掉二次平滑造成的“角色先走、镜头后追”。
+- 移动时角色面向移动方向，开火时才转向自动瞄准目标；豆豆继续跟在移动方向后方。
+- 开局不再让三台机器人同时围住出生点；护盾耗尽/超时/巨像追逐的失败文案分别显示。
 
 ## v0.3.0 重点更新
 
@@ -69,7 +77,7 @@ python tools\audio_gen.py
 powershell -ExecutionPolicy Bypass -File .\tools\build.ps1 -VersionCode 3
 ```
 
-构建脚本只使用本地流程，**没有 GitHub Actions**。APK 固定命名为 `Puffport-v<version>.apk`，签名证书 `CN=Puffport`，包名 `com.sctale.puffport`。v0.3.0 使用 `-VersionCode 3`。
+构建脚本只使用本地流程，**没有 GitHub Actions**。APK 固定命名为 `Puffport-v<version>.apk`，签名证书 `CN=Puffport`，包名 `com.sctale.puffport`。v0.3.1 使用 `-VersionCode 4`。
 
 ## 测试与门禁
 

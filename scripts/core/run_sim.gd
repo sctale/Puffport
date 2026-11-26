@@ -374,6 +374,10 @@ func _update_partner(dt: float) -> void:
 func _update_aim() -> void:
 	var origin := Vector2(float(player["x"]), float(player["y"]))
 	var aim_limit := float(tuning.get("autoaim_range", 14.0))
+	var moving := input_vector.length() > 0.1
+	var move_dir := input_vector.normalized() if moving else Vector2(float(player["dir"].x), float(player["dir"].y))
+	if move_dir.length_squared() < 0.001:
+		move_dir = Vector2(float(player["facing"]), 0.0)
 	var best: Dictionary = {}
 	var best_distance := INF
 	for enemy in enemies:
@@ -393,20 +397,18 @@ func _update_aim() -> void:
 		player["aim_x"] = float(best["x"])
 		player["aim_y"] = float(best["y"])
 		player["aim_angle"] = atan2(float(best["y"]) - origin.y, float(best["x"]) - origin.x)
-		player["face_angle"] = float(player["aim_angle"])
-		player["facing"] = 1 if float(best["x"]) >= origin.x else -1
+		# 移动时面向移动方向；开火或停住时面向自动瞄准目标（去掉反跑时一直倒着看的情况）。
+		var face := float(player["aim_angle"]) if (fire_held or not moving) else atan2(move_dir.y, move_dir.x)
+		player["face_angle"] = face
+		player["facing"] = 1 if cos(face) >= 0.0 else -1
 	else:
-		var dir := input_vector
-		if dir.length_squared() < 0.01:
-			dir = Vector2(float(player["facing"]), 0.0)
-		if dir.length_squared() < 0.001:
-			dir = Vector2.RIGHT
-		dir = dir.normalized()
+		var dir := move_dir if move_dir.length_squared() > 0.001 else Vector2.RIGHT
 		player["aim_target"] = ""
 		player["aim_x"] = origin.x + dir.x * 4.0
 		player["aim_y"] = origin.y + dir.y * 4.0
 		player["aim_angle"] = atan2(dir.y, dir.x)
 		player["face_angle"] = float(player["aim_angle"])
+		player["facing"] = 1 if dir.x >= 0.0 else -1
 
 
 func _aim_origin() -> Vector2:
@@ -969,7 +971,7 @@ func _use_tool() -> void:
 			if not bool(enemy["alive"]) or float(enemy["dying"]) > 0.0:
 				continue
 			var delta := Vector2(float(enemy["x"]), float(enemy["y"])) - origin
-			if delta.length() <= 4.0 and delta.x * float(player["facing"]) > -1.0:
+			if delta.length() <= 4.2:
 				enemy["stun"] = maxf(float(enemy["stun"]), 4.0)
 				found += 1
 				events.append({"type": "stun_burst", "position": Vector2(float(enemy["x"]), float(enemy["y"])), "color": "#9EE7D6"})

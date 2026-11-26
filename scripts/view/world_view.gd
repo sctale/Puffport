@@ -1144,6 +1144,9 @@ func _apply_camera(delta: float, snap: bool) -> void:
 		shake_y = cos(world_time * 63.7) * shake_amount * 0.65
 		shake_amount = lerpf(shake_amount, 0.0, 1.0 - exp(-9.0 * delta))
 	if _is_topdown():
+		# 与萌兽峡谷一致：相机直接跟随，不做二次平滑，避免角色在屏幕里前后滑动。
+		cam_x = cam_target_x
+		cam_y = cam_target_y
 		camera.fov = 34.0
 		camera.position = Vector3(cam_x + shake_x, 16.5, cam_y + 14.0 + shake_y)
 		camera.look_at(Vector3(cam_x + shake_x * 0.35, 0.25, cam_y + shake_y * 0.4), Vector3.UP)

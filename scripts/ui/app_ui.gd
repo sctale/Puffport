@@ -1001,12 +1001,14 @@ func show_result(result: Dictionary, best_before: int = 0) -> void:
 	run_hud.set_enabled(false)
 	var success := bool(result.get("success", false))
 	var reason := str(result.get("reason", "time"))
-	result_title.text = "返航成功" if success else ("巨像追上了" if reason == "pursuit" else "这次没赶上")
+	result_title.text = "返航成功" if success else ("巨像追上了" if reason == "pursuit" else ("护盾用完了" if reason == "shields" else "这次没赶上"))
 	result_title.add_theme_color_override("font_color", PuffTheme.color(PuffTheme.TEAL if success else "#B56B56"))
 	if success:
 		result_message.text = "小泡和豆豆平安回到港口，带回的物资都记上了。"
 	elif reason == "pursuit":
 		result_message.text = "回收巨像把你们轻轻请回了港口。豆豆护住了能带的物资。"
+	elif reason == "shields":
+		result_message.text = "护盾被冲散了，豆豆把你们拉回港口。带回的物资都记上了。"
 	else:
 		result_message.text = "风暴先到了。豆豆把能带的物资都带回来了，下次再试。"
 	result_score.text = "%d 分" % int(result.get("score", 0))

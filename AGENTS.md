@@ -36,8 +36,8 @@ godot --headless --path . --script res://tools/verify_numbers.gd
 godot --headless --path . --script res://tests/sim_headless.gd
 godot --headless --path . --script res://tests/flow_headless.gd
 python tools\content_check.py
-powershell -ExecutionPolicy Bypass -File .\tools\build.ps1 -VersionCode 3
-powershell -ExecutionPolicy Bypass -File .\tools\verify_apk.ps1 -Apk .\Puffport-v0.3.0.apk
+powershell -ExecutionPolicy Bypass -File .\tools\build.ps1 -VersionCode 4
+powershell -ExecutionPolicy Bypass -File .\tools\verify_apk.ps1 -Apk .\Puffport-v0.3.1.apk
 ```
 
 - 版本号单一来源：`project.godot` 的 `application/config/version`。
