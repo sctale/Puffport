@@ -395,7 +395,7 @@ func _run_shot() -> void:
 		"chase":
 			_shot_chase()
 		"atrium":
-			_shot_at(Vector2(30.0, 14.0), 8401)
+			_shot_at(Vector2(30.0, 18.5), 8401)
 		"tower":
 			_shot_at(Vector2(54.0, 28.0), 8402)
 		"combat":

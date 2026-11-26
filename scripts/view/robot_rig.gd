@@ -16,6 +16,7 @@ var health_width := 1.0
 var bar_fill_mat: StandardMaterial3D
 var bob_time := 0.0
 var shadow: MeshInstance3D
+var alert_ring: MeshInstance3D
 var behavior := "charger"
 var local_height := 1.0
 
@@ -53,6 +54,10 @@ func _build(hex: String, accent: String) -> void:
 		_:
 			_build_can(hex, accent)
 	shadow = PuffMeshKit.shadow_blob(self, Vector3(0, 0.018, 0), 0.42)
+	alert_ring = PuffMeshKit.cylinder(self, Vector3(0, 0.025, 0), 0.52, 0.02, "#FF8E6B", 18, Vector3.ZERO, 0.0, "AlertRing")
+	alert_ring.material_override = PuffMeshKit.material("#FF8E6B", 0.6, true)
+	alert_ring.visible = false
+	alert_ring.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	_build_health_bar(hex)
 	stun_bubble = PuffMeshKit.sphere(self, Vector3(0, local_height * 0.55, 0), local_height * 0.68, "#9EE7D6", 9, 5, 0.0, "StunBubble")
 	stun_bubble.material_override = PuffMeshKit.material("#9EE7D6", 0.25, true)
@@ -186,6 +191,12 @@ func update_from_sim(enemy: Dictionary, delta: float) -> void:
 	if shadow != null:
 		shadow.position.y = -hover_height + 0.018
 	var stun := float(enemy["stun"]) > 0.0
+	var threat := bool(enemy.get("threat", false)) and float(enemy["attack_cd"]) < 0.38
+	if alert_ring != null:
+		alert_ring.visible = threat and not stun
+		if threat:
+			var pulse := 1.0 + sin(bob_time * 14.0) * 0.12
+			alert_ring.scale = Vector3(pulse, 1.0, pulse)
 	var hover_bob := sin(bob_time * 3.1 + float(enemy["anim_phase"])) * 0.05
 	if str(enemy["behavior"]) == "flyer":
 		body_group.position.y = 0.08 + hover_bob

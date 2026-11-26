@@ -141,7 +141,7 @@ func play_event(ev: Dictionary) -> void:
 				_play("pop", -5.0, 1.1)
 		"repair":
 			_play("repair", 0.0, 0.85)
-		"jump":
+		"jump", "dash":
 			_play("jump", -5.0, 0.65)
 		"player_hit":
 			_play("hurt", 0.0, 0.9)

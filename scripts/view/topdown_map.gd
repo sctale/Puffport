@@ -68,17 +68,19 @@ static func _build_floor(root: Node3D, zone: Dictionary) -> void:
 	var accent := str(zone.get("accent", GOLD))
 	var floor_col := PuffMeshKit.color_of(ground)
 	PuffMeshKit.box(root, Vector3(cx, -0.08, cz), Vector3(w - 0.08, 0.16, d - 0.08), "#" + floor_col.lightened(0.06).to_html(false), Vector3.ZERO, 0.0, "ZoneFloor")
-	# 大块地板拼缝
+	# 大块地板拼缝：同色合并为一个 MultiMesh，减少静态绘制调用。
 	var step := 4.0
 	var seam := "#" + floor_col.darkened(0.13).to_html(false)
+	var seam_transforms: Array[Transform3D] = []
 	var nx := maxi(1, int(w / step))
 	for i in range(1, nx):
 		var px := x0 + float(i) * w / float(nx)
-		PuffMeshKit.box(root, Vector3(px, 0.006, cz), Vector3(0.035, 0.012, d - 0.4), seam, Vector3.ZERO, 0.0, "FloorSeamX")
+		seam_transforms.append(Transform3D(Basis.from_scale(Vector3(0.035, 0.012, d - 0.4)), Vector3(px, 0.006, cz)))
 	var nz := maxi(1, int(d / step))
 	for i in range(1, nz):
 		var pz := y0 + float(i) * d / float(nz)
-		PuffMeshKit.box(root, Vector3(cx, 0.006, pz), Vector3(w - 0.4, 0.012, 0.035), seam, Vector3.ZERO, 0.0, "FloorSeamY")
+		seam_transforms.append(Transform3D(Basis.from_scale(Vector3(w - 0.4, 0.012, 0.035)), Vector3(cx, 0.006, pz)))
+	PuffMeshKit.multimesh_boxes(root, seam_transforms, seam, 0.0, "FloorSeams")
 
 
 static func _build_floor_language(root: Node3D, zone: Dictionary) -> void:
@@ -251,6 +253,7 @@ static func _step_planter(root: Node3D, wall: Dictionary) -> void:
 	var sz := maxf(0.2, y1 - y0)
 	PuffMeshKit.box(root, Vector3(cx, 0.22, cz), Vector3(sx, 0.44, sz), "#8A6048", Vector3.ZERO, 0.0, "PlanterBed")
 	PuffMeshKit.box(root, Vector3(cx, 0.44, cz), Vector3(sx - 0.2, 0.06, sz - 0.2), "#5D4335", Vector3.ZERO, 0.0, "PlanterSoil")
+	PuffMeshKit.shadow_blob(root, Vector3(cx, 0.012, cz + sz * 0.55 + 0.2), maxf(0.6, sx * 0.7))
 	var along_x := sx > sz
 	var count := maxi(2, int((sx if along_x else sz) / 1.8))
 	for i in count:

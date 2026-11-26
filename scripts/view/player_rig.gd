@@ -48,7 +48,9 @@ var last_hit_flash := 0.0
 var home_mode := false
 var last_on_ground := true
 var land_press := 0.0
+var dash_prev := false
 var breath_time := 0.0
+var blink_time := 0.0
 
 
 func _ready() -> void:
@@ -288,12 +290,21 @@ func update_from_sim(sim: PuffRunSim, delta: float) -> void:
 	leg_right.rotation.z = -swing + 0.04
 	var bob := sin(gait * 2.0) * 0.024
 	bounce.position.y = bob
-	bounce.scale = Vector3.ONE
+	if dash_active and not dash_prev:
+		land_press = 1.0
+	dash_prev = dash_active
+	land_press = maxf(0.0, land_press - delta * 5.5)
+	var stretch := 0.09 if dash_active else 0.0
+	var squash := land_press * 0.07
+	bounce.scale = Vector3(1.0 + stretch + squash, 1.0 - stretch - squash, 1.0 + stretch + squash)
 	visual_root.rotation.y = -face_angle
 	torso.rotation.x = lerpf(torso.rotation.x, -0.12 if dash_active else (-0.04 if moving else 0.0), 1.0 - exp(-8.0 * delta))
 	torso.rotation.z = lerpf(torso.rotation.z, sin(gait) * 0.015, 1.0 - exp(-8.0 * delta))
 	head_group.rotation.z = lerpf(head_group.rotation.z, sin(gait * 2.0 + 0.5) * 0.022, 1.0 - exp(-10.0 * delta))
 	head_group.rotation.y = lerpf(head_group.rotation.y, 0.0, 1.0 - exp(-8.0 * delta))
+	blink_time += delta
+	if near_eye != null:
+		near_eye.scale.y = 0.2 if fmod(blink_time, 4.6) < 0.10 else 1.0
 	antenna.rotation.z = sin(breath_time * 5.2) * 0.08 - clampf(move_ratio, 0.0, 1.0) * 0.1
 	for i in scarf.size():
 		var target := -0.1 - float(i) * 0.08 + sin(breath_time * 4.0 - float(i) * 0.7) * 0.05
@@ -344,6 +355,9 @@ func update_home(delta: float, sim_time: float) -> void:
 	torso.rotation.z = 0.0
 	head_group.rotation.z = breathe * 0.025
 	head_group.rotation.y = lerpf(head_group.rotation.y, -0.36, 1.0 - exp(-6.0 * delta))
+	blink_time += delta
+	if near_eye != null:
+		near_eye.scale.y = 0.2 if fmod(blink_time, 3.8) < 0.12 else 1.0
 	antenna.rotation.z = sin(sim_time * 2.4) * 0.1
 	for i in scarf.size():
 		scarf[i].rotation.z = lerpf(scarf[i].rotation.z, -0.08 - float(i) * 0.05 + sin(sim_time * 1.6 - float(i) * 0.6) * 0.04, 1.0 - exp(-5.0 * delta))

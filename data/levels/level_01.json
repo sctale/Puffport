@@ -130,7 +130,7 @@
       "y1": 52.0,
       "sky_top": "#B990C9",
       "sky_bottom": "#7FD4C4",
-      "ground": "#4F6F4D",
+      "ground": "#4E6268",
       "accent": "#FFC24A"
     }
   ],
@@ -454,6 +454,14 @@
       "y1": 36.3,
       "height": 1.7,
       "kind": "wall"
+    },
+    {
+      "x0": 28.9,
+      "y0": 22.3,
+      "x1": 31.1,
+      "y1": 24.5,
+      "height": 0.7,
+      "kind": "blocker"
     }
   ],
   "loot": [

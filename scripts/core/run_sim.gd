@@ -170,7 +170,9 @@ func _setup() -> void:
 			"hover": float(template.get("hover", 0.0)),
 			"anim_phase": float(rng.randf_range(0.0, TAU)),
 			"last_damage": 0,
-			"respawn": 0.0
+			"respawn": 0.0,
+			"alerted": false,
+			"threat": false
 		}
 		enemies.append(enemy)
 	for i in 2:
@@ -748,6 +750,8 @@ func _update_enemies(dt: float) -> void:
 		var distance := to_player.length()
 		var can_see := distance <= float(enemy["detect_range"]) and float(enemy["stun"]) <= 0.0 \
 			and geometry.has_line_of_sight(ep, pp, 0.5)
+		enemy["alerted"] = can_see
+		enemy["threat"] = can_see and distance <= float(enemy["attack_range"]) + 0.7
 		if can_see:
 			enemy["facing"] = 1 if to_player.x >= 0.0 else -1
 			enemy["face_angle"] = atan2(to_player.y, to_player.x)
@@ -937,7 +941,7 @@ func _update_loot() -> void:
 			entry["alive"] = false
 			events.append(_loot_event("pickup", pos, template))
 			if str(template.get("id", "")) == "core":
-				events.append({"type": "core_found"})
+				events.append({"type": "core_found", "x": float(player["x"]), "y": float(player["y"])})
 				_start_pursuit()
 		else:
 			awaiting_choice = true
@@ -973,16 +977,16 @@ func resolve_pending(mode: String) -> Array[Dictionary]:
 			entry["alive"] = false
 			events.append(_loot_event("pickup", Vector2(float(entry["x"]), float(entry["y"])), template))
 			if str(template.get("id", "")) == "core":
-				events.append({"type": "core_found"})
+				events.append({"type": "core_found", "x": float(player["x"]), "y": float(player["y"])})
 				_start_pursuit()
 			for removed in dropped:
-				events.append({"type": "dropped", "item": str(removed.get("id", "")), "name": str(removed.get("name", ""))})
+				events.append({"type": "dropped", "item": str(removed.get("id", "")), "name": str(removed.get("name", "")), "x": float(player["x"]), "y": float(player["y"])})
 	elif mode == "partner" and partner_inventory.can_add(template):
 		partner_inventory.add_item(template, str(entry["id"]))
 		entry["alive"] = false
 		events.append(_loot_event("partner_item", Vector2(float(entry["x"]), float(entry["y"])), template))
 		if str(template.get("id", "")) == "core":
-			events.append({"type": "core_found"})
+			events.append({"type": "core_found", "x": float(player["x"]), "y": float(player["y"])})
 			_start_pursuit()
 	else:
 		entry["ignored"] = true

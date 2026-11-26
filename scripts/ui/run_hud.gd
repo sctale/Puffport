@@ -342,6 +342,7 @@ func _draw() -> void:
 	if sim == null:
 		return
 	_update_layout()
+	_draw_hit_flash()
 	_draw_weapon_panel()
 	if not range_mode:
 		_draw_timer()
@@ -726,6 +727,16 @@ func _draw_round_button(center: Vector2, radius: float, fill: Color, text: Strin
 	draw_circle(center, rr, fill)
 	draw_arc(center, rr - 2.0, 0, TAU, 42, fill.lightened(0.22), 2.0)
 	draw_string(font_bold, center + Vector2(-font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size).x * 0.5, 8.0), text, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size, ink)
+
+
+func _draw_hit_flash() -> void:
+	if sim == null:
+		return
+	var hit := float(sim.player.get("hit_flash", 0.0))
+	if hit <= 0.0:
+		return
+	var alpha := clampf(hit / 0.18, 0.0, 1.0) * 0.10
+	draw_rect(Rect2(Vector2.ZERO, size), Color(1.0, 0.34, 0.26, alpha))
 
 
 func _draw_pursuit_pressure() -> void:

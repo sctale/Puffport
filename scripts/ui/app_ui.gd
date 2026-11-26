@@ -76,6 +76,8 @@ var result_stars: Label
 var result_grade: Label
 var result_stat_values: Array[Label] = []
 var result_stats: Label
+var result_new_label: Label
+var _result_fx_layer: Control
 var result_note: Label
 var result_badge: Label
 var result_badge_panel: PanelContainer
@@ -1120,6 +1122,9 @@ func _build_result_panel() -> void:
 		result_stat_values.append(stat_value)
 	result_stats = _label("", 14, PuffTheme.INK_SOFT, false)
 	left.add_child(result_stats)
+	result_new_label = _label("", 14, _rarity_ink(PuffTheme.YELLOW), true)
+	result_new_label.visible = false
+	left.add_child(result_new_label)
 	left.add_child(_spacer(2))
 	var best_note := PanelContainer.new()
 	best_note.add_theme_stylebox_override("panel", PuffTheme.stylebox("#E7F7EF", "", 0, 16, false, 0))
@@ -1179,7 +1184,9 @@ func show_result(result: Dictionary, best_before: int = 0) -> void:
 		result_message.text = "护盾被冲散了，豆豆把你们拉回港口，这次只带回 %d 件物资。" % carried_count
 	else:
 		result_message.text = "风暴先到了。这次只带回 %d 件物资，下次再试。" % carried_count
-	result_score.text = "%d 分" % score
+	result_score.text = "0 分"
+	var score_tween := create_tween()
+	score_tween.tween_method(_set_result_score, 0.0, float(score), 0.8)
 	var stars := 0
 	var grade := "勇气可嘉"
 	if success:
@@ -1194,6 +1201,11 @@ func show_result(result: Dictionary, best_before: int = 0) -> void:
 			grade = "安全返航"
 	result_stars.text = "★".repeat(stars) + "☆".repeat(3 - stars)
 	result_stars.visible = success
+	result_stars.modulate = Color(1, 1, 1, 0)
+	result_stars.scale = Vector2(0.55, 0.55)
+	var star_tween := create_tween().set_parallel(true)
+	star_tween.tween_property(result_stars, "modulate:a", 1.0, 0.2).set_delay(0.3)
+	star_tween.tween_property(result_stars, "scale", Vector2.ONE, 0.36).set_delay(0.3).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 	result_grade.text = grade
 	result_grade.add_theme_color_override("font_color", PuffTheme.color(PuffTheme.TEAL if success else "#B56B56"))
 	if result_stat_values.size() == 4:
@@ -1208,8 +1220,12 @@ func show_result(result: Dictionary, best_before: int = 0) -> void:
 	var collection: Dictionary = result.get("collection", {})
 	var collection_suffix := ""
 	if not collection.is_empty():
-		collection_suffix = "图鉴 %d/%d · 新发现 %d 种" % [int(collection.get("found", 0)), int(collection.get("total", 0)), int(collection.get("new", 0))]
+		collection_suffix = "图鉴 %d/%d" % [int(collection.get("found", 0)), int(collection.get("total", 0))]
 	result_stats.text = collection_suffix if collection_suffix != "" else "本局分数计入港口记录。"
+	result_new_label.visible = success and int(collection.get("new", 0)) > 0
+	result_new_label.text = "NEW · 新发现 %d 种" % int(collection.get("new", 0))
+	if success:
+		_spawn_result_confetti()
 	if bool(result.get("has_core", false)):
 		if success:
 			result_note.text = "能量核心已登记。%s" % ("提前返航还有 %d 分奖励。" % int(result.get("bonus", 0)) if int(result.get("bonus", 0)) > 0 else "带回的物资计入本局分数。")
@@ -1227,6 +1243,36 @@ func show_result(result: Dictionary, best_before: int = 0) -> void:
 		result_items.add_child(_result_item(item))
 	result_empty.visible = entries.is_empty()
 	_show_overlay(result_panel, "result", 0.74)
+
+
+func _set_result_score(value: float) -> void:
+	if result_score != null:
+		result_score.text = "%d 分" % int(round(value))
+
+
+func _spawn_result_confetti() -> void:
+	if _result_fx_layer != null and is_instance_valid(_result_fx_layer):
+		_result_fx_layer.queue_free()
+	_result_fx_layer = Control.new()
+	_result_fx_layer.name = "ResultFX"
+	_result_fx_layer.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_result_fx_layer.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	overlay_design.add_child(_result_fx_layer)
+	var colors := [PuffTheme.CORAL, PuffTheme.MINT, PuffTheme.YELLOW, PuffTheme.SKY, PuffTheme.PINK, PuffTheme.PURPLE]
+	for i in 30:
+		var piece := ColorRect.new()
+		piece.color = PuffTheme.color(colors[i % colors.size()])
+		piece.size = Vector2(7, 11) if i % 2 == 0 else Vector2(11, 7)
+		piece.position = Vector2(320.0 + randf_range(0.0, 620.0), 80.0 + randf_range(-40.0, 40.0))
+		piece.rotation = randf_range(-0.8, 0.8)
+		piece.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		_result_fx_layer.add_child(piece)
+		var tween := create_tween().set_parallel(true)
+		tween.tween_property(piece, "position:y", piece.position.y + 480.0 + randf_range(0.0, 80.0), 1.2 + randf_range(0.0, 0.5)).set_delay(randf_range(0.0, 0.25))
+		tween.tween_property(piece, "position:x", piece.position.x + randf_range(-80.0, 80.0), 1.2)
+		tween.tween_property(piece, "rotation", piece.rotation + randf_range(-2.0, 2.0), 1.2)
+		tween.tween_property(piece, "modulate:a", 0.0, 1.4)
+		tween.chain().tween_callback(piece.queue_free)
 
 
 func _result_item(item: Dictionary) -> PanelContainer:
@@ -1315,7 +1361,14 @@ func _refresh_collection() -> void:
 		if count > 0:
 			found_total += 1
 			found_count += count
-		collection_grid.add_child(_collection_card(item, count))
+		var card := _collection_card(item, count)
+		collection_grid.add_child(card)
+		card.modulate = Color(1, 1, 1, 0)
+		card.scale = Vector2(0.94, 0.94)
+		card.pivot_offset = Vector2(210, 38)
+		var card_tween := create_tween().set_parallel(true)
+		card_tween.tween_property(card, "modulate:a", 1.0, 0.22).set_delay(float(collection_grid.get_child_count() - 1) * 0.035)
+		card_tween.tween_property(card, "scale", Vector2.ONE, 0.24).set_delay(float(collection_grid.get_child_count() - 1) * 0.035).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
 	collection_progress_label.text = "已收集 %d/%d · 共带回 %d 件" % [found_total, items.size(), found_count]
 	if collection_progress_bar != null:
 		collection_progress_bar.max_value = items.size()
@@ -1402,6 +1455,9 @@ func _hide_overlay() -> void:
 	overlay_host.visible = false
 	for panel in overlay_panels:
 		panel.visible = false
+	if _result_fx_layer != null and is_instance_valid(_result_fx_layer):
+		_result_fx_layer.queue_free()
+		_result_fx_layer = null
 
 
 func hide_overlay_only() -> void:

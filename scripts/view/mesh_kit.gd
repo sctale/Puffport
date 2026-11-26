@@ -156,6 +156,24 @@ static func quad_mesh(size: Vector2) -> QuadMesh:
 	return mesh
 
 
+static func multimesh_boxes(parent: Node3D, transforms: Array[Transform3D], hex: String, emission: float = 0.0, name: String = "BoxBatch") -> MultiMeshInstance3D:
+	if transforms.is_empty():
+		return null
+	var multi := MultiMesh.new()
+	multi.transform_format = MultiMesh.TRANSFORM_3D
+	multi.mesh = box_mesh(Vector3.ONE)
+	multi.instance_count = transforms.size()
+	for i in transforms.size():
+		multi.set_instance_transform(i, transforms[i])
+	var node := MultiMeshInstance3D.new()
+	node.name = name
+	node.multimesh = multi
+	node.material_override = material(hex, emission)
+	node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	parent.add_child(node)
+	return node
+
+
 static func make_mesh_instance(mesh: Mesh, mat: StandardMaterial3D, name: String = "Mesh") -> MeshInstance3D:
 	var node := MeshInstance3D.new()
 	node.name = name

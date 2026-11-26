@@ -28,6 +28,9 @@ static func build(root: Node3D, level: Dictionary) -> void:
 	_atrium_canopy(root)
 	_pipe_manifold(root)
 	_loft_dressing(root)
+	_atrium_benches(root)
+	_central_planter(root)
+	_tower_sorting_line(root)
 	_dock_lamp_string(root)
 	for pos in [Vector3(9.5, 0.02, 18.0), Vector3(30.0, 0.02, 36.0), Vector3(54.0, 0.02, 12.0), Vector3(11.0, 0.02, 28.0), Vector3(60.0, 0.02, 23.0)]:
 		_puddle(root, pos)
@@ -234,6 +237,52 @@ static func _loft_dressing(root: Node3D) -> void:
 	# 旧沙发角落
 	PuffMeshKit.box(root, Vector3(13.5, 0.38, 45.0), Vector3(2.4, 0.55, 1.0), "#7FAE9A", Vector3.ZERO, 0.0, "LoftSofa")
 	PuffMeshKit.box(root, Vector3(13.5, 0.72, 45.35), Vector3(2.4, 0.5, 0.25), "#A8C7B5", Vector3.ZERO, 0.0, "SofaBack")
+
+
+static func _central_planter(root: Node3D) -> void:
+	var holder := Node3D.new()
+	holder.position = Vector3(30.0, 0.0, 23.4)
+	root.add_child(holder)
+	PuffMeshKit.cylinder(holder, Vector3(0, 0.18, 0), 1.22, 0.36, "#8A6048", 20, Vector3.ZERO, 0.0, "RoundPlanterBase")
+	PuffMeshKit.cylinder(holder, Vector3(0, 0.37, 0), 1.34, 0.12, "#B87D5C", 20, Vector3.ZERO, 0.0, "RoundPlanterRim")
+	PuffMeshKit.cylinder(holder, Vector3(0, 0.43, 0), 1.12, 0.06, "#5D4335", 20, Vector3.ZERO, 0.0, "RoundPlanterSoil")
+	for i in 3:
+		var a := TAU * float(i) / 3.0 + 0.4
+		var leaf := PuffMeshKit.ico(holder, Vector3(cos(a) * 0.55, 0.72, sin(a) * 0.55), 0.32, "#5E9F7F" if i % 2 == 0 else "#88C09A", 0.0, "RoundLeaf")
+		leaf.scale = Vector3(0.9, 1.5, 0.9)
+		leaf.rotation_degrees = Vector3(0, rad_to_deg(a), -8)
+		PuffMeshKit.ico(holder, Vector3(cos(a) * 0.52, 0.92, sin(a) * 0.52), 0.09, ["#F7B2D9", "#FFD166", "#F06B52"][i], 0.3, "RoundFlower")
+	PuffMeshKit.cylinder(holder, Vector3(0, 0.48, 0), 0.28, 0.04, "#7FC9B8", 16, Vector3.ZERO, 0.5, "PlanterWater")
+	PuffMeshKit.shadow_blob(holder, Vector3(0, 0.012, 0.2), 1.5)
+
+
+static func _atrium_benches(root: Node3D) -> void:
+	for data in [{"x": 22.8, "z": 16.0, "yaw": 0.0}, {"x": 37.2, "z": 16.0, "yaw": 180.0}]:
+		var holder := Node3D.new()
+		holder.position = Vector3(float(data["x"]), 0.0, float(data["z"]))
+		holder.rotation.y = deg_to_rad(float(data["yaw"]))
+		root.add_child(holder)
+		PuffMeshKit.box(holder, Vector3(0, 0.46, 0), Vector3(2.0, 0.13, 0.58), "#D9B56A", Vector3.ZERO, 0.0, "BenchSeat")
+		PuffMeshKit.box(holder, Vector3(0, 0.72, 0.29), Vector3(2.0, 0.42, 0.1), "#B98A5E", Vector3.ZERO, 0.0, "BenchBack")
+		for x in [-0.78, 0.78]:
+			for z in [-0.2, 0.2]:
+				PuffMeshKit.box(holder, Vector3(x, 0.23, z), Vector3(0.1, 0.46, 0.1), "#4C6B62", Vector3.ZERO, 0.0, "BenchLeg")
+		PuffMeshKit.shadow_blob(holder, Vector3(0, 0.012, 0.12), 1.1)
+
+
+static func _tower_sorting_line(root: Node3D) -> void:
+	var holder := Node3D.new()
+	holder.position = Vector3(57.0, 0.0, 29.0)
+	root.add_child(holder)
+	PuffMeshKit.box(holder, Vector3(0, 0.22, 0), Vector3(11.0, 0.22, 1.45), "#3B565C", Vector3.ZERO, 0.0, "SortingBelt")
+	for i in 9:
+		PuffMeshKit.cylinder(holder, Vector3(-4.6 + i * 1.15, 0.34, 0), 0.17, 1.3, "#7A9AA6", 8, Vector3(90, 0, 0), 0.0, "BeltRoller")
+	for i in 4:
+		PuffMeshKit.box(holder, Vector3(-3.6 + i * 2.4, 0.55, 0.1), Vector3(0.55, 0.4, 0.55), ["#C69A70", "#5E9F8A", "#B88B65", "#7A9AA6"][i], Vector3(0, 12 * i, 0), 0.0, "SortingCrate")
+	for x in [-5.2, 5.2]:
+		PuffMeshKit.box(holder, Vector3(x, 0.45, 0), Vector3(0.16, 0.9, 1.6), "#27423F", Vector3.ZERO, 0.0, "BeltPost")
+	PuffMeshKit.box(holder, Vector3(0, 0.05, 0.82), Vector3(10.2, 0.02, 0.08), GOLD, Vector3.ZERO, 0.35, "BeltStripe")
+	PuffMeshKit.shadow_blob(holder, Vector3(0, 0.012, 0.1), 2.8)
 
 
 static func _dock_lamp_string(root: Node3D) -> void:

@@ -1256,12 +1256,12 @@ func handle_event(ev: Dictionary) -> void:
 			shake_camera(0.015 + vib * 0.008)
 			for trace in ev.get("traces", []):
 				spawn_tracer(Vector2(trace["from"]), Vector2(trace["to"]), str(ev.get("color", GOLD)), 0.028)
-			spawn_muzzle_flash(Vector2(ev["traces"][0]["from"]) if not ev.get("traces", []).is_empty() else Vector2(float(sim.player["x"]), float(sim.player["y"])), str(ev.get("color", GOLD)))
+			_spawn_player_muzzle(str(ev.get("color", GOLD)))
 			if player_rig != null:
 				player_rig.fire_feedback(vib)
 		"launch":
 			shake_camera(0.025)
-			spawn_muzzle_flash(Vector2(ev.get("position", Vector2.ZERO)), str(ev.get("color", SKY_BLUE)))
+			_spawn_player_muzzle(str(ev.get("color", SKY_BLUE)))
 			if player_rig != null:
 				player_rig.fire_feedback(2.0)
 		"hit":
@@ -1278,6 +1278,11 @@ func handle_event(ev: Dictionary) -> void:
 		"pickup", "partner_item":
 			_spawn_pickup_sparkle(Vector2(ev["position"]), str(ev.get("color", GOLD)))
 			_spawn_loot_reveal(Vector2(ev["position"]), ev)
+		"dropped":
+			_spawn_drop_poof(Vector2(float(ev.get("x", sim.player["x"])), float(ev.get("y", sim.player["y"]))))
+		"core_found":
+			shake_camera(0.075)
+			_spawn_core_ceremony(Vector2(float(ev.get("x", 0.0)), float(ev.get("y", 10.0))))
 		"pursuit_start":
 			shake_camera(0.09)
 			_spawn_pursuit_alert(Vector2(float(ev.get("x", 0.0)), float(ev.get("y", 10.0))))
@@ -1286,6 +1291,9 @@ func handle_event(ev: Dictionary) -> void:
 		"giant_stomp":
 			shake_camera(0.055)
 			_spawn_giant_stomp(Vector2(float(ev.get("x", 0.0)), float(ev.get("y", 0.2))))
+		"dash":
+			shake_camera(0.018)
+			_spawn_dash_trail(Vector2(float(ev.get("x", 0.0)), float(ev.get("y", 0.0))), Vector2(ev.get("dir", Vector2.RIGHT)))
 		"player_hit":
 			shake_camera(0.11)
 			_spawn_player_hit(Vector2(ev["position"]))
@@ -1298,7 +1306,7 @@ func handle_event(ev: Dictionary) -> void:
 		"sonic_burst":
 			_spawn_sonic(Vector2(ev["position"]))
 		"magnet_pull":
-			_spawn_sonic(Vector2(ev["position"]))
+			_spawn_magnet_pull(Vector2(ev["position"]), str(ev.get("target", "")))
 		"ammo_pickup":
 			_spawn_ammo_pickup(Vector2(ev["position"]))
 		"emergency_ammo":
@@ -1356,6 +1364,48 @@ func _spawn_loot_reveal(pos: Vector2, ev: Dictionary) -> void:
 			st.tween_property(star, "scale", Vector3(0.01, 0.01, 0.01), 0.7)
 
 
+func _spawn_core_ceremony(pos: Vector2) -> void:
+	if fx_root == null:
+		return
+	var root := Node3D.new()
+	root.name = "CoreCeremony"
+	root.position = Vector3(pos.x, 0.06, pos.y)
+	fx_root.add_child(root)
+	for i in 3:
+		var ring := PuffMeshKit.cylinder(root, Vector3(0, float(i) * 0.03, 0), 0.45 + i * 0.2, 0.035, GOLD if i % 2 == 0 else MINT, 22, Vector3.ZERO, 0.0, "CoreRing")
+		ring.material_override = PuffMeshKit.material(GOLD if i % 2 == 0 else MINT, 1.8, true)
+		var tw := create_tween()
+		tw.tween_property(ring, "scale", Vector3(3.0 + i * 0.7, 3.0 + i * 0.7, 1.0), 0.5 + i * 0.12)
+		tw.parallel().tween_property(ring, "transparency", 1.0, 0.55 + i * 0.1)
+	var beam := PuffMeshKit.cylinder(root, Vector3(0, 1.5, 0), 0.18, 3.0, GOLD, 12, Vector3.ZERO, 0.0, "CoreSky")
+	beam.material_override = PuffMeshKit.material(GOLD, 1.4, true)
+	var bt := create_tween()
+	bt.tween_property(beam, "scale", Vector3(2.2, 1.2, 2.2), 0.32)
+	bt.parallel().tween_property(beam, "transparency", 1.0, 0.5)
+	var cleanup := create_tween()
+	cleanup.tween_interval(0.95)
+	cleanup.tween_callback(root.queue_free)
+
+
+func _spawn_dash_trail(pos: Vector2, dir: Vector2) -> void:
+	if fx_root == null:
+		return
+	var root := Node3D.new()
+	root.name = "DashTrail"
+	root.position = Vector3(pos.x, 0.16, pos.y)
+	fx_root.add_child(root)
+	var back := -dir.normalized()
+	var side := Vector2(-back.y, back.x)
+	for i in 4:
+		var puff := PuffMeshKit.ico(root, Vector3(0, 0.12 + float(i % 2) * 0.12, 0), 0.12 + 0.03 * i, MINT if i % 2 == 0 else CREAM, 0.0, "DashPuff")
+		puff.material_override = PuffMeshKit.material(MINT if i % 2 == 0 else CREAM, 0.35, true)
+		var target := Vector3(back.x * (0.45 + 0.18 * i) + side.x * (i - 1.5) * 0.15, 0.18, back.y * (0.45 + 0.18 * i) + side.y * (i - 1.5) * 0.15)
+		var tw := create_tween().set_parallel(true)
+		tw.tween_property(puff, "position", target, 0.26)
+		tw.tween_property(puff, "scale", Vector3(0.01, 0.01, 0.01), 0.3)
+		tw.chain().tween_callback(root.queue_free)
+
+
 func _spawn_pursuit_alert(pos: Vector2) -> void:
 	if fx_root == null:
 		return
@@ -1410,14 +1460,15 @@ func spawn_tracer(from: Vector2, to: Vector2, hex: String, thickness: float = 0.
 	return node
 
 
-func spawn_muzzle_flash(pos: Vector2, hex: String) -> void:
-	if fx_root == null:
+func _spawn_player_muzzle(hex: String) -> void:
+	if player_rig == null or fx_root == null:
 		return
-	var node := PuffMeshKit.ico(fx_root, Vector3(pos.x, 0.62, pos.y), 0.085, hex, 0.0, "MuzzleFlash")
+	var pos := player_rig.get_muzzle_global()
+	var node := PuffMeshKit.ico(fx_root, pos, 0.1, hex, 0.0, "MuzzleFlash")
 	node.material_override = PuffMeshKit.material(hex, 3.5, true)
-	node.scale = Vector3.ONE * 0.3
+	node.scale = Vector3.ONE * 0.32
 	var tween := create_tween()
-	tween.tween_property(node, "scale", Vector3(2.2, 2.2, 2.2), 0.06)
+	tween.tween_property(node, "scale", Vector3(2.4, 2.4, 2.4), 0.06)
 	tween.tween_property(node, "scale", Vector3(0.01, 0.01, 0.01), 0.09)
 	tween.tween_callback(node.queue_free)
 
@@ -1557,6 +1608,45 @@ func _spawn_bubble(pos: Vector2) -> void:
 	tween.tween_property(bubble, "position:y", 0.25, 0.7)
 	tween.tween_property(bubble, "scale", Vector3(0.01, 0.01, 0.01), 0.45).set_delay(0.3)
 	tween.chain().tween_callback(root.queue_free)
+
+
+func _spawn_drop_poof(pos: Vector2) -> void:
+	if fx_root == null:
+		return
+	var root := Node3D.new()
+	root.position = Vector3(pos.x, 0.5, pos.y)
+	fx_root.add_child(root)
+	for i in 5:
+		var angle := TAU * float(i) / 5.0
+		var puff := PuffMeshKit.ico(root, Vector3.ZERO, 0.09, "#E7C9A5" if i % 2 == 0 else "#F7B2D9", 0.0, "DropPuff")
+		puff.material_override = PuffMeshKit.material("#E7C9A5" if i % 2 == 0 else "#F7B2D9", 0.0, true)
+		var tw := create_tween().set_parallel(true)
+		tw.tween_property(puff, "position", Vector3(cos(angle) * 0.6, 0.25 + randf_range(0.0, 0.25), sin(angle) * 0.6), 0.32)
+		tw.tween_property(puff, "scale", Vector3(0.01, 0.01, 0.01), 0.34)
+	var cleanup := create_tween()
+	cleanup.tween_interval(0.55)
+	cleanup.tween_callback(root.queue_free)
+
+
+func _spawn_magnet_pull(origin: Vector2, target_id: String) -> void:
+	if fx_root == null:
+		return
+	var target := origin + Vector2(0.0, 0.6)
+	for entry in sim.loot:
+		if str(entry.get("id", "")) == target_id:
+			target = Vector2(float(entry["x"]), float(entry["y"]))
+			break
+	var line := PuffMeshKit.box_between(fx_root, Vector3(target.x, 0.5, target.y), Vector3(origin.x, 0.5, origin.y), 0.055, MINT, 2.2, "MagnetLine")
+	if line == null:
+		return
+	var tw := create_tween().set_parallel(true)
+	tw.tween_property(line, "scale", Vector3(0.02, 0.02, 0.02), 0.26)
+	tw.chain().tween_callback(line.queue_free)
+	var spark := PuffMeshKit.ico(fx_root, Vector3(target.x, 0.55, target.y), 0.12, MINT, 1.8, "MagnetSpark")
+	var st := create_tween().set_parallel(true)
+	st.tween_property(spark, "position", Vector3(origin.x, 0.55, origin.y), 0.3)
+	st.tween_property(spark, "scale", Vector3(0.01, 0.01, 0.01), 0.3)
+	st.chain().tween_callback(spark.queue_free)
 
 
 func _spawn_sonic(pos: Vector2) -> void:
