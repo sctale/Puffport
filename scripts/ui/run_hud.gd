@@ -329,13 +329,21 @@ func _draw_shields() -> void:
 	# 目标胶囊，给出核心距离，降低儿童迷路成本。
 	var objective := "能量核心 已拿到"
 	if not (sim.inventory.has_core() or sim.partner_inventory.has_core()):
-		var core_x := 154.0
+		var core_x := 192.0
+		var core_y := 0.5
 		for entry in sim.loot:
 			if str(entry.get("item", "")) == "core":
 				core_x = float(entry.get("x", core_x))
+				core_y = float(entry.get("y", core_y))
 				break
 		var delta := core_x - float(sim.player["x"])
-		objective = "核心 %d 米 %s" % [int(absf(delta)), "→" if delta >= 0.0 else "←"]
+		var height_delta := core_y - float(sim.player["y"])
+		var arrow := "→" if delta >= 0.0 else "←"
+		if height_delta > 1.4:
+			arrow += "↑"
+		elif height_delta < -1.4:
+			arrow += "↓"
+		objective = "核心 %d 米 %s" % [int(absf(delta)), arrow]
 	var chip_rect := Rect2(size.x * 0.5 - 112.0, y + 25.0, 224.0, 30.0)
 	draw_style_box(PuffTheme.stylebox("173E3B", "315E57", 1, 14, false, 0), chip_rect)
 	draw_string(font_bold, Vector2(chip_rect.position.x + 16.0, chip_rect.position.y + 21.0), objective, HORIZONTAL_ALIGNMENT_LEFT, -1, 16, Color(0.87, 0.96, 0.9, 0.98))
@@ -425,7 +433,7 @@ func _draw_gate_status() -> void:
 		draw_rect(Rect2(bar.position, Vector2(bar.size.x * clampf(p, 0.0, 1.0), bar.size.y)), PuffTheme.color("#9EE7D6"))
 	else:
 		draw_string(font_bold, rect.position + Vector2(18, 23), "还差 1 枚能量核心", HORIZONTAL_ALIGNMENT_LEFT, -1, 16, Color("#FFD166"))
-		draw_string(font, rect.position + Vector2(18, 42), "在 154 米附近的管线区找找", HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Color(0.82, 0.9, 0.85))
+		draw_string(font, rect.position + Vector2(18, 42), "在 192 米回收塔顶，从楼梯上去", HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Color(0.82, 0.9, 0.85))
 
 
 func _draw_pause_or_back() -> void:

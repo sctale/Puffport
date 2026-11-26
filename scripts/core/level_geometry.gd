@@ -2,6 +2,7 @@ class_name PuffLevelGeometry
 extends RefCounted
 
 var platforms: Array[Dictionary] = []
+var stairs: Array[Dictionary] = []
 var length := 240.0
 var spawn := Vector2(2.2, 0.7)
 
@@ -18,6 +19,43 @@ func _init(level_data: Dictionary) -> void:
 		var thickness := float(p.get("thickness", 2.0))
 		p["rect"] = Rect2(x0, top - thickness, x1 - x0, thickness)
 		platforms.append(p)
+	_build_stairs(level_data.get("stairs", []))
+
+
+func _build_stairs(raw_stairs: Array) -> void:
+	for raw in raw_stairs:
+		var stair: Dictionary = raw.duplicate(true)
+		var x0 := float(stair.get("x0", 0.0))
+		var x1 := float(stair.get("x1", x0))
+		var h0 := float(stair.get("h0", 0.0))
+		var h1 := float(stair.get("h1", h0))
+		var step_height := float(stair.get("step_height", 0.22))
+		var count := maxi(1, int(ceil(absf(h1 - h0) / maxf(0.08, step_height))))
+		var tread := (x1 - x0) / float(count)
+		var rise := (h1 - h0) / float(count)
+		var base_y := minf(h0, h1) - 0.28
+		var step_list: Array[Dictionary] = []
+		for i in count:
+			var sx0 := x0 + i * tread
+			var sx1 := sx0 + tread
+			var top := h0 + (i + 1) * rise
+			var platform := {
+				"id": str(stair.get("id", "stair")) + "_%02d" % i,
+				"stair_id": str(stair.get("id", "stair")),
+				"x0": sx0,
+				"x1": sx1,
+				"y": top,
+				"thickness": top - base_y,
+				"kind": "stair",
+				"stair_kind": str(stair.get("kind", "stone")),
+				"rect": Rect2(sx0, base_y, sx1 - sx0, top - base_y)
+			}
+			platforms.append(platform)
+			step_list.append({"x0": sx0, "x1": sx1, "top": top, "base": base_y})
+		stair["count"] = count
+		stair["base_y"] = base_y
+		stair["steps"] = step_list
+		stairs.append(stair)
 
 
 func top_at(x: float, feet_y: float, tolerance: float = 0.18) -> float:

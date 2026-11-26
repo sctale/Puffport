@@ -15,296 +15,342 @@
     {
       "x": 1.0,
       "id": "move",
-      "text": "左手拖动移动，右边按钮跳跃"
+      "text": "左手拖动移动，右边按钮跳跃或开火"
     },
     {
-      "x": 12.0,
+      "x": 4.2,
+      "id": "stairs",
+      "text": "沿小台阶上高台，高处也藏物资"
+    },
+    {
+      "x": 19.0,
+      "id": "vertical",
+      "text": "从右侧台阶回地面，落地不会受伤"
+    },
+    {
+      "x": 40.0,
       "id": "fire",
       "text": "按住开火键，瞄准会自动跟住机器人"
     },
     {
-      "x": 24.0,
-      "id": "loot",
-      "text": "靠近物资会自动拾取，背包满了要做取舍"
+      "x": 68.0,
+      "id": "tower",
+      "text": "前面是立体温室塔，抬头看看上层"
     },
     {
-      "x": 70.0,
-      "id": "routes",
-      "text": "这里有上下两条路：上面有稀罕货，也有吊吊"
-    },
-    {
-      "x": 109.0,
-      "id": "tool",
-      "text": "工具键能救急：泡泡网、声波推、磁力钩"
-    },
-    {
-      "x": 151.0,
+      "x": 160.0,
       "id": "core",
-      "text": "拿到能量核心了，现在去码头返航"
+      "text": "能量核心在塔顶，沿楼梯一直往上"
     },
     {
-      "x": 216.0,
+      "x": 214.0,
       "id": "gate",
-      "text": "站进返航门，坚持 2.5 秒"
+      "text": "回到码头，进入返航门"
     }
   ],
   "zones": [
     {
       "id": "entry",
-      "name": "入口甲板",
+      "name": "入口平台",
       "x0": 0,
       "x1": 22,
-      "sky_top": "#FFD9B0",
-      "sky_bottom": "#9EE7D6",
-      "ground": "#C79062",
-      "accent": "#FFD166"
+      "sky_top": "#FFC08A",
+      "sky_bottom": "#7FD4C4",
+      "ground": "#C87F52",
+      "accent": "#FFC24A"
     },
     {
       "id": "green",
       "name": "温室",
       "x0": 22,
-      "x1": 73,
-      "sky_top": "#FFC9A8",
-      "sky_bottom": "#A8E6CF",
-      "ground": "#8CBF9E",
-      "accent": "#F28C7A"
+      "x1": 64,
+      "sky_top": "#FFAE88",
+      "sky_bottom": "#8ED8BA",
+      "ground": "#5E9164",
+      "accent": "#F06B52"
     },
     {
-      "id": "split",
-      "name": "分岔温室",
-      "x0": 73,
-      "x1": 109,
-      "sky_top": "#F7B2BD",
-      "sky_bottom": "#B7E3D2",
-      "ground": "#7FAE9A",
-      "accent": "#FFD166"
+      "id": "atrium",
+      "name": "立体温室",
+      "x0": 64,
+      "x1": 118,
+      "sky_top": "#F58F9E",
+      "sky_bottom": "#91D6C7",
+      "ground": "#5C8F7A",
+      "accent": "#FFC24A"
     },
     {
       "id": "pipe",
       "name": "管线区",
-      "x0": 109,
-      "x1": 163,
-      "sky_top": "#F4C7A1",
-      "sky_bottom": "#82C4F4",
-      "ground": "#8AA7B8",
-      "accent": "#F28C7A"
+      "x0": 118,
+      "x1": 158,
+      "sky_top": "#F2AE7A",
+      "sky_bottom": "#66B8EE",
+      "ground": "#648497",
+      "accent": "#F06B52"
+    },
+    {
+      "id": "tower",
+      "name": "回收塔",
+      "x0": 158,
+      "x1": 210,
+      "sky_top": "#B990C9",
+      "sky_bottom": "#7FD4C4",
+      "ground": "#6E8B62",
+      "accent": "#FFC24A"
     },
     {
       "id": "dock",
       "name": "旧码头",
-      "x0": 163,
+      "x0": 210,
       "x1": 240,
-      "sky_top": "#FFB894",
-      "sky_bottom": "#9B87C9",
-      "ground": "#B88C70",
-      "accent": "#9EE7D6"
+      "sky_top": "#FFA06C",
+      "sky_bottom": "#8A70B8",
+      "ground": "#B07655",
+      "accent": "#7FD4C4"
     }
   ],
   "platforms": [
     {
-      "id": "start",
+      "id": "ground",
       "x0": 0.0,
-      "x1": 20.0,
+      "x1": 242.0,
       "y": 0.0,
-      "thickness": 2.0,
+      "thickness": 2.4,
       "kind": "deck"
     },
     {
-      "id": "green_1",
-      "x0": 23.0,
-      "x1": 46.0,
-      "y": 0.0,
-      "thickness": 2.0,
-      "kind": "soil"
+      "id": "entry_upper",
+      "x0": 7.0,
+      "x1": 18.0,
+      "y": 2.0,
+      "thickness": 2.2,
+      "kind": "roof"
     },
     {
-      "id": "green_2",
-      "x0": 49.0,
-      "x1": 70.0,
-      "y": 0.0,
-      "thickness": 2.0,
-      "kind": "soil"
+      "id": "green_deck",
+      "x0": 28.0,
+      "x1": 54.0,
+      "y": 2.2,
+      "thickness": 2.4,
+      "kind": "roof"
     },
     {
-      "id": "split_lower",
-      "x0": 73.0,
-      "x1": 106.0,
-      "y": 0.0,
-      "thickness": 2.0,
-      "kind": "floor"
+      "id": "atrium_mid",
+      "x0": 72.0,
+      "x1": 116.0,
+      "y": 3.2,
+      "thickness": 3.4,
+      "kind": "roof"
     },
     {
-      "id": "split_step",
-      "x0": 74.5,
-      "x1": 77.0,
-      "y": 1.2,
-      "thickness": 1.2,
-      "kind": "crate"
+      "id": "atrium_high",
+      "x0": 102.0,
+      "x1": 112.0,
+      "y": 5.8,
+      "thickness": 2.6,
+      "kind": "roof"
     },
     {
-      "id": "split_upper_1",
-      "x0": 77.5,
-      "x1": 89.5,
+      "id": "pipe_deck",
+      "x0": 126.0,
+      "x1": 150.0,
       "y": 2.4,
-      "thickness": 0.7,
-      "kind": "raft"
-    },
-    {
-      "id": "split_upper_2",
-      "x0": 92.5,
-      "x1": 106.0,
-      "y": 2.4,
-      "thickness": 0.7,
-      "kind": "raft"
-    },
-    {
-      "id": "pipe_1",
-      "x0": 109.0,
-      "x1": 134.0,
-      "y": 0.0,
-      "thickness": 2.0,
+      "thickness": 2.6,
       "kind": "metal"
     },
     {
-      "id": "pipe_2",
-      "x0": 137.0,
-      "x1": 160.0,
-      "y": 0.0,
-      "thickness": 2.0,
-      "kind": "metal"
-    },
-    {
-      "id": "yard_lower",
-      "x0": 163.0,
-      "x1": 210.0,
-      "y": 0.0,
-      "thickness": 2.0,
-      "kind": "dock"
-    },
-    {
-      "id": "yard_step",
+      "id": "tower_mid",
       "x0": 166.0,
-      "x1": 168.5,
-      "y": 1.0,
-      "thickness": 1.0,
-      "kind": "crate"
-    },
-    {
-      "id": "yard_upper_1",
-      "x0": 168.5,
-      "x1": 181.0,
-      "y": 2.0,
-      "thickness": 0.7,
+      "x1": 196.0,
+      "y": 3.2,
+      "thickness": 3.4,
       "kind": "roof"
     },
     {
-      "id": "yard_upper_2",
-      "x0": 184.0,
-      "x1": 197.0,
-      "y": 2.0,
-      "thickness": 0.7,
+      "id": "tower_top",
+      "x0": 186.0,
+      "x1": 200.0,
+      "y": 6.0,
+      "thickness": 2.8,
       "kind": "roof"
+    }
+  ],
+  "stairs": [
+    {
+      "id": "entry_up",
+      "x0": 4.0,
+      "x1": 7.0,
+      "h0": 0.0,
+      "h1": 2.0,
+      "step_height": 0.2,
+      "kind": "wood"
     },
     {
-      "id": "yard_upper_3",
+      "id": "entry_down",
+      "x0": 18.0,
+      "x1": 21.0,
+      "h0": 2.0,
+      "h1": 0.0,
+      "step_height": 0.2,
+      "kind": "wood"
+    },
+    {
+      "id": "green_up",
+      "x0": 22.0,
+      "x1": 28.0,
+      "h0": 0.0,
+      "h1": 2.2,
+      "step_height": 0.22,
+      "kind": "soil"
+    },
+    {
+      "id": "green_down",
+      "x0": 54.0,
+      "x1": 60.0,
+      "h0": 2.2,
+      "h1": 0.0,
+      "step_height": 0.22,
+      "kind": "soil"
+    },
+    {
+      "id": "atrium_up",
+      "x0": 64.0,
+      "x1": 72.0,
+      "h0": 0.0,
+      "h1": 3.2,
+      "step_height": 0.21,
+      "kind": "wood"
+    },
+    {
+      "id": "atrium_high_up",
+      "x0": 94.0,
+      "x1": 102.0,
+      "h0": 3.2,
+      "h1": 5.8,
+      "step_height": 0.21,
+      "kind": "wood"
+    },
+    {
+      "id": "pipe_up",
+      "x0": 118.0,
+      "x1": 126.0,
+      "h0": 0.0,
+      "h1": 2.4,
+      "step_height": 0.2,
+      "kind": "metal"
+    },
+    {
+      "id": "tower_up",
+      "x0": 158.0,
+      "x1": 166.0,
+      "h0": 0.0,
+      "h1": 3.2,
+      "step_height": 0.21,
+      "kind": "wood"
+    },
+    {
+      "id": "tower_top_up",
+      "x0": 178.0,
+      "x1": 186.0,
+      "h0": 3.2,
+      "h1": 6.0,
+      "step_height": 0.21,
+      "kind": "wood"
+    },
+    {
+      "id": "tower_down",
       "x0": 200.0,
-      "x1": 210.0,
-      "y": 2.0,
-      "thickness": 0.7,
-      "kind": "roof"
-    },
-    {
-      "id": "dock",
-      "x0": 213.0,
-      "x1": 242.0,
-      "y": 0.0,
-      "thickness": 2.0,
-      "kind": "dock"
+      "x1": 208.0,
+      "h0": 6.0,
+      "h1": 0.0,
+      "step_height": 0.22,
+      "kind": "metal"
     }
   ],
   "loot": [
     {
       "id": "loot_01",
       "item": "glass_shard",
-      "x": 15.0,
-      "y": 0.55
+      "x": 11.0,
+      "y": 2.55
     },
     {
       "id": "loot_02",
       "item": "gear_flower",
       "x": 34.0,
-      "y": 0.55
+      "y": 2.75
     },
     {
       "id": "loot_03",
       "item": "star_seed",
-      "x": 63.0,
-      "y": 0.55
+      "x": 48.0,
+      "y": 2.75
     },
     {
       "id": "loot_04",
       "item": "spring_ball",
-      "x": 78.0,
+      "x": 63.0,
       "y": 0.55
     },
     {
       "id": "loot_05",
       "item": "bubble_gum",
-      "x": 81.0,
-      "y": 2.95
+      "x": 80.0,
+      "y": 3.75
     },
     {
       "id": "loot_06",
       "item": "magnet_fish",
-      "x": 96.0,
-      "y": 2.95
+      "x": 88.0,
+      "y": 3.75
     },
     {
       "id": "loot_07",
-      "item": "fan",
-      "x": 115.0,
-      "y": 0.55
+      "item": "glass_shard",
+      "x": 108.0,
+      "y": 6.35
     },
     {
       "id": "loot_08",
-      "item": "glass_shard",
-      "x": 125.0,
-      "y": 0.55
+      "item": "fan",
+      "x": 128.0,
+      "y": 2.95
     },
     {
       "id": "loot_09",
       "item": "solar_plate",
-      "x": 146.0,
-      "y": 0.55
+      "x": 143.0,
+      "y": 2.95
     },
     {
       "id": "loot_10",
-      "item": "core",
-      "x": 154.0,
-      "y": 0.55
+      "item": "star_seed",
+      "x": 148.0,
+      "y": 2.95
     },
     {
       "id": "loot_11",
-      "item": "bubble_gum",
-      "x": 171.0,
-      "y": 0.55
+      "item": "radio",
+      "x": 172.0,
+      "y": 3.75
     },
     {
       "id": "loot_12",
-      "item": "star_seed",
-      "x": 190.0,
-      "y": 0.55
+      "item": "core",
+      "x": 192.0,
+      "y": 6.55
     },
     {
       "id": "loot_13",
-      "item": "radio",
-      "x": 204.0,
-      "y": 2.55
+      "item": "bubble_gum",
+      "x": 218.0,
+      "y": 0.55
     },
     {
       "id": "loot_14",
       "item": "spring_ball",
-      "x": 220.0,
+      "x": 230.0,
       "y": 0.55
     }
   ],
@@ -312,149 +358,156 @@
     {
       "id": "e01",
       "type": "can",
-      "x": 31.0,
-      "y": 0.5,
-      "patrol": 4.0
+      "x": 16.2,
+      "y": 2.5,
+      "patrol": 1.2
     },
     {
       "id": "e02",
       "type": "sprinkler",
-      "x": 42.0,
+      "x": 63.0,
       "y": 0.625,
-      "patrol": 0.0
+      "patrol": 2.0
     },
     {
       "id": "e03",
       "type": "can",
-      "x": 58.0,
+      "x": 152.0,
       "y": 0.5,
-      "patrol": 4.0
+      "patrol": 2.0
     },
     {
       "id": "e04",
-      "type": "can",
-      "x": 78.0,
-      "y": 0.5,
+      "type": "shield",
+      "x": 220.0,
+      "y": 0.675,
       "patrol": 3.0
     },
     {
       "id": "e05",
-      "type": "shield",
-      "x": 85.0,
-      "y": 0.675,
-      "patrol": 3.0
+      "type": "can",
+      "x": 226.0,
+      "y": 0.5,
+      "patrol": 1.5
     },
     {
       "id": "e06",
-      "type": "flyer",
-      "x": 82.0,
-      "y": 4.0,
-      "patrol": 3.0
-    },
-    {
-      "id": "e07",
-      "type": "sprinkler",
-      "x": 98.0,
-      "y": 3.025,
+      "type": "can",
+      "x": 35.0,
+      "y": 2.7,
       "patrol": 2.0
     },
     {
+      "id": "e07",
+      "type": "shield",
+      "x": 46.0,
+      "y": 2.875,
+      "patrol": 1.5
+    },
+    {
       "id": "e08",
-      "type": "can",
-      "x": 112.0,
-      "y": 0.5,
-      "patrol": 3.0
+      "type": "flyer",
+      "x": 47.0,
+      "y": 4.6,
+      "patrol": 2.5
     },
     {
       "id": "e09",
-      "type": "sprinkler",
-      "x": 124.0,
-      "y": 0.625,
-      "patrol": 2.5
+      "type": "can",
+      "x": 82.0,
+      "y": 3.7,
+      "patrol": 3.0
     },
     {
       "id": "e10",
       "type": "shield",
-      "x": 130.0,
-      "y": 0.675,
-      "patrol": 2.5
+      "x": 88.0,
+      "y": 3.875,
+      "patrol": 2.0
     },
     {
       "id": "e11",
       "type": "flyer",
-      "x": 143.0,
-      "y": 4.1,
-      "patrol": 3.0
+      "x": 108.0,
+      "y": 7.8,
+      "patrol": 2.2
     },
     {
       "id": "e12",
       "type": "sprinkler",
-      "x": 151.0,
-      "y": 0.625,
-      "patrol": 2.0
+      "x": 110.0,
+      "y": 6.425,
+      "patrol": 1.0
     },
     {
       "id": "e13",
-      "type": "can",
-      "x": 158.0,
-      "y": 0.5,
-      "patrol": 2.0
-    },
-    {
-      "id": "e14",
-      "type": "can",
-      "x": 176.0,
-      "y": 0.5,
-      "patrol": 4.0
-    },
-    {
-      "id": "e15",
-      "type": "shield",
-      "x": 187.0,
-      "y": 0.675,
+      "type": "sprinkler",
+      "x": 132.0,
+      "y": 3.025,
       "patrol": 3.0
     },
     {
+      "id": "e14",
+      "type": "shield",
+      "x": 145.0,
+      "y": 3.075,
+      "patrol": 1.5
+    },
+    {
+      "id": "e15",
+      "type": "can",
+      "x": 155.0,
+      "y": 0.5,
+      "patrol": 1.0
+    },
+    {
       "id": "e16",
-      "type": "sprinkler",
-      "x": 195.0,
-      "y": 0.625,
+      "type": "can",
+      "x": 170.0,
+      "y": 3.7,
       "patrol": 2.5
     },
     {
       "id": "e17",
-      "type": "flyer",
-      "x": 201.0,
-      "y": 4.0,
-      "patrol": 2.5
+      "type": "shield",
+      "x": 175.0,
+      "y": 3.875,
+      "patrol": 0.8
     },
     {
       "id": "e18",
-      "type": "shield",
-      "x": 222.0,
-      "y": 0.675,
-      "patrol": 3.0
+      "type": "sprinkler",
+      "x": 190.0,
+      "y": 6.625,
+      "patrol": 2.0
     },
     {
       "id": "e19",
-      "type": "can",
-      "x": 227.0,
-      "y": 0.5,
+      "type": "flyer",
+      "x": 195.0,
+      "y": 8.0,
       "patrol": 2.0
+    },
+    {
+      "id": "e20",
+      "type": "sprinkler",
+      "x": 214.0,
+      "y": 0.625,
+      "patrol": 1.5
     }
   ],
   "props": [
     {
       "type": "sign",
-      "x": 4.0,
-      "y": 2.4,
+      "x": 12.5,
+      "y": 4.35,
       "z": 1.5,
       "text": "回收港"
     },
     {
       "type": "planter",
-      "x": 11.0,
-      "y": 0.0,
+      "x": 8.8,
+      "y": 2.0,
       "z": 1.0
     },
     {
@@ -464,100 +517,130 @@
       "z": 1.2
     },
     {
+      "type": "crate",
+      "x": 15.0,
+      "y": 2.0,
+      "z": 1.2
+    },
+    {
+      "type": "lantern",
+      "x": 17.0,
+      "y": 2.0,
+      "z": -1.0
+    },
+    {
       "type": "planter",
-      "x": 27.0,
-      "y": 0.0,
+      "x": 30.0,
+      "y": 2.2,
       "z": 1.4
     },
     {
       "type": "lantern",
       "x": 38.0,
       "y": 2.2,
-      "z": 1.8
-    },
-    {
-      "type": "fan",
-      "x": 52.0,
-      "y": 1.1,
-      "z": 1.5
-    },
-    {
-      "type": "planter",
-      "x": 64.0,
-      "y": 0.0,
-      "z": 0.5
+      "z": -1.0
     },
     {
       "type": "crate",
-      "x": 75.8,
-      "y": 1.2,
-      "z": 1.0
-    },
-    {
-      "type": "lantern",
-      "x": 84.0,
-      "y": 3.7,
-      "z": 1.4
-    },
-    {
-      "type": "pipe",
-      "x": 116.0,
-      "y": 1.13,
-      "z": 1.8
-    },
-    {
-      "type": "pipe",
-      "x": 128.0,
-      "y": 2.0,
-      "z": 0.5
-    },
-    {
-      "type": "fan",
-      "x": 139.0,
-      "y": 1.0,
-      "z": 1.6
-    },
-    {
-      "type": "menu",
-      "x": 146.0,
-      "y": 0.0,
+      "x": 50.0,
+      "y": 2.2,
       "z": 1.2
     },
     {
       "type": "crate",
-      "x": 161.0,
-      "y": 0.0,
-      "z": 1.3
-    },
-    {
-      "type": "planter",
-      "x": 170.0,
-      "y": 2.0,
+      "x": 76.0,
+      "y": 3.2,
       "z": 1.0
     },
     {
       "type": "lantern",
-      "x": 183.0,
+      "x": 78.0,
       "y": 3.2,
-      "z": 1.7
+      "z": -1.2
     },
     {
       "type": "menu",
-      "x": 196.0,
+      "x": 96.0,
+      "y": 3.2,
+      "z": 1.2
+    },
+    {
+      "type": "lantern",
+      "x": 104.0,
+      "y": 5.8,
+      "z": -1.0
+    },
+    {
+      "type": "planter",
+      "x": 106.0,
+      "y": 5.8,
+      "z": 0.4
+    },
+    {
+      "type": "pipe",
+      "x": 122.0,
+      "y": 1.2,
+      "z": 1.5
+    },
+    {
+      "type": "fan",
+      "x": 134.0,
+      "y": 2.4,
+      "z": 1.4
+    },
+    {
+      "type": "planter",
+      "x": 140.0,
+      "y": 2.4,
+      "z": 0.5
+    },
+    {
+      "type": "crate",
+      "x": 154.0,
       "y": 0.0,
       "z": 1.3
     },
     {
+      "type": "menu",
+      "x": 156.0,
+      "y": 0.0,
+      "z": -1.0
+    },
+    {
+      "type": "lantern",
+      "x": 168.0,
+      "y": 3.2,
+      "z": -0.8
+    },
+    {
+      "type": "planter",
+      "x": 172.0,
+      "y": 3.2,
+      "z": 0.7
+    },
+    {
       "type": "crate",
-      "x": 207.5,
-      "y": 2.0,
+      "x": 188.0,
+      "y": 6.0,
       "z": 1.0
     },
     {
+      "type": "menu",
+      "x": 196.0,
+      "y": 6.0,
+      "z": -0.8
+    },
+    {
+      "type": "lantern",
+      "x": 202.0,
+      "y": 0.0,
+      "z": -1.0
+    },
+    {
       "type": "sign",
-      "x": 217.0,
-      "y": 2.5,
-      "z": 1.6,
+      "x": 216.0,
+      "y": 2.4,
+      "z": 1.2,
       "text": "返航"
     },
     {
@@ -565,96 +648,6 @@
       "x": 232.0,
       "y": 0.0,
       "z": 0.0
-    },
-    {
-      "type": "crate",
-      "x": 7.2,
-      "y": 0.0,
-      "z": 1.0
-    },
-    {
-      "type": "planter",
-      "x": 14.2,
-      "y": 0.0,
-      "z": 0.6
-    },
-    {
-      "type": "lantern",
-      "x": 17.8,
-      "y": 2.0,
-      "z": -0.8
-    },
-    {
-      "type": "crate",
-      "x": 28.5,
-      "y": 0.0,
-      "z": 1.1
-    },
-    {
-      "type": "fan",
-      "x": 36.0,
-      "y": 1.2,
-      "z": 1.4
-    },
-    {
-      "type": "planter",
-      "x": 57.0,
-      "y": 0.0,
-      "z": 0.3
-    },
-    {
-      "type": "crate",
-      "x": 88.0,
-      "y": 0.0,
-      "z": 0.8
-    },
-    {
-      "type": "lantern",
-      "x": 99.0,
-      "y": 2.2,
-      "z": -0.5
-    },
-    {
-      "type": "crate",
-      "x": 111.0,
-      "y": 0.0,
-      "z": 1.1
-    },
-    {
-      "type": "planter",
-      "x": 119.0,
-      "y": 0.0,
-      "z": -0.7
-    },
-    {
-      "type": "lantern",
-      "x": 153.0,
-      "y": 2.2,
-      "z": -0.9
-    },
-    {
-      "type": "fan",
-      "x": 166.0,
-      "y": 1.0,
-      "z": 1.0
-    },
-    {
-      "type": "crate",
-      "x": 181.0,
-      "y": 2.0,
-      "z": 0.9
-    },
-    {
-      "type": "planter",
-      "x": 201.0,
-      "y": 0.0,
-      "z": 0.2
-    },
-    {
-      "type": "lantern",
-      "x": 214.0,
-      "y": 2.2,
-      "z": -1.0
     }
   ]
 }

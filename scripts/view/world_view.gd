@@ -85,14 +85,14 @@ func _build_environment() -> void:
 	env.background_energy_multiplier = 1.0
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_SKY
 	env.ambient_light_color = Color("#FFE3C7")
-	env.ambient_light_energy = 0.52
+	env.ambient_light_energy = 0.46
 	env.reflected_light_source = Environment.REFLECTION_SOURCE_SKY
 	env.tonemap_mode = Environment.TONE_MAPPER_FILMIC
-	env.tonemap_exposure = 0.91
+	env.tonemap_exposure = 0.9
 	env.fog_enabled = true
 	env.fog_light_color = Color("#FFC8A8")
-	env.fog_light_energy = 0.45
-	env.fog_density = 0.0035
+	env.fog_light_energy = 0.38
+	env.fog_density = 0.0031
 	env.fog_aerial_perspective = 0.35
 	env.fog_sky_affect = 0.15
 	world_env.environment = env
@@ -102,7 +102,7 @@ func _build_environment() -> void:
 	sun_light.name = "SunLight"
 	sun_light.rotation_degrees = Vector3(-44, -32, 0)
 	sun_light.light_color = Color("#FFD8B0")
-	sun_light.light_energy = 1.08
+	sun_light.light_energy = 1.16
 	sun_light.shadow_enabled = false
 	add_child(sun_light)
 
@@ -110,7 +110,7 @@ func _build_environment() -> void:
 	fill_light.name = "FillLight"
 	fill_light.rotation_degrees = Vector3(22, 148, 0)
 	fill_light.light_color = Color("#9EE7D6")
-	fill_light.light_energy = 0.26
+	fill_light.light_energy = 0.24
 	fill_light.shadow_enabled = false
 	add_child(fill_light)
 
@@ -425,8 +425,43 @@ func _add_distant_greenhouse(pos: Vector3, zone: Dictionary) -> void:
 
 func _build_level_platforms() -> void:
 	for platform in sim.geometry.platforms:
+		if str(platform.get("kind", "")) == "stair":
+			continue
 		var zone := _zone_at((float(platform["x0"]) + float(platform["x1"])) * 0.5)
 		_build_visual_platform(platform, zone)
+		if float(platform["x1"]) - float(platform["x0"]) > 40.0:
+			_build_ground_zone_bands(platform)
+	for stair in sim.geometry.stairs:
+		_build_stair_visual(stair)
+
+
+func _build_ground_zone_bands(platform: Dictionary) -> void:
+	# 主地面横跨整个关卡：按区域分段上色，让走过每个温室时脚下发生颜色变化。
+	var top := float(platform["y"])
+	var x0 := float(platform["x0"])
+	var x1 := float(platform["x1"])
+	for zone in level_zones:
+		var zx0 := maxf(x0, float(zone.get("x0", x0)))
+		var zx1 := minf(x1, float(zone.get("x1", x1)))
+		var width := zx1 - zx0
+		if width <= 0.2:
+			continue
+		var mid := (zx0 + zx1) * 0.5
+		var ground := str(zone.get("ground", "#8CBF9E"))
+		var accent := str(zone.get("accent", "#FFD166"))
+		var top_col := "#" + PuffMeshKit.color_of(ground).lightened(0.1).to_html(false)
+		var seam_col := "#" + PuffMeshKit.color_of(ground).darkened(0.24).to_html(false)
+		PuffMeshKit.box(level_root, Vector3(mid, top + 0.022, 0.18), Vector3(maxf(0.4, width - 0.08), 0.02, 3.35), top_col, Vector3.ZERO, 0.0, "ZoneDeck")
+		PuffMeshKit.box(level_root, Vector3(mid, top - 0.015, 2.04), Vector3(maxf(0.4, width - 0.12), 0.075, 0.1), accent, Vector3.ZERO, 0.35, "ZoneTrim")
+		# 区域交界处的拼缝与铆钉，避免一块颜色无缝滑过去。
+		PuffMeshKit.box(level_root, Vector3(zx0 + 0.03, top + 0.035, 0.18), Vector3(0.07, 0.03, 3.4), seam_col, Vector3.ZERO, 0.0, "ZoneSeam")
+		var studs := maxi(1, int(width / 5.0))
+		for i in studs:
+			var sx := zx0 + (float(i) + 0.65) * width / float(studs)
+			PuffMeshKit.ico(level_root, Vector3(sx, top + 0.045, 1.72), 0.045, seam_col, 0.0, "DeckStud")
+		# 局部喷漆导向块，吸引孩子沿主路前进。
+		if absf(mid - 130.0) < 100.0 and int(width) % 2 == 0:
+			PuffMeshKit.box(level_root, Vector3(mid + width * 0.18, top + 0.045, -0.4), Vector3(minf(2.4, width * 0.2), 0.02, 0.16), accent, Vector3.ZERO, 0.25, "DeckStripe")
 
 
 func _build_visual_platform(platform: Dictionary, zone: Dictionary) -> void:
@@ -534,7 +569,7 @@ func _build_visual_platform(platform: Dictionary, zone: Dictionary) -> void:
 
 func _build_level_props() -> void:
 	for prop in sim.level_data.get("props", []):
-		var pos := Vector3(float(prop.get("x", 0.0)), float(prop.get("y", 0.0)), clampf(float(prop.get("z", 0.0)) * 0.55, -2.0, 0.8))
+		var pos := Vector3(float(prop.get("x", 0.0)), float(prop.get("y", 0.0)), clampf(float(prop.get("z", 0.0)) * 0.55 - 1.1, -2.0, -0.45))
 		match str(prop.get("type", "")):
 			"sign":
 				_add_sign(pos + Vector3(0, -0.4, -0.2), str(prop.get("text", "回收港")), 64, 0.78)
@@ -543,7 +578,7 @@ func _build_level_props() -> void:
 			"crate":
 				_add_crate(pos + Vector3(0, 0, 0.4), 1.0)
 			"lantern":
-				_add_lantern(Vector3(pos.x, 0.0, pos.z), maxf(1.2, pos.y))
+				_add_lantern(Vector3(pos.x, pos.y, pos.z), 1.35)
 			"fan":
 				_add_fan(pos + Vector3(0, 0.1, 0))
 			"pipe":
@@ -872,7 +907,7 @@ func _setup_run_camera() -> void:
 		cam_y = 3.35
 	else:
 		cam_x = float(sim.player["x"]) + 1.2
-		cam_y = clampf(float(sim.player["y"]) + 1.4, 2.5, 5.5)
+		cam_y = clampf(float(sim.player["y"]) + 1.4, 2.5, 8.7)
 	cam_target_x = cam_x
 	cam_target_y = cam_y
 	camera_initialized = true
@@ -964,7 +999,7 @@ func _update_run_views(delta: float) -> void:
 		cam_target_y = 3.35
 	else:
 		cam_target_x = float(sim.player["x"]) + 1.25 * float(sim.player["facing"])
-		cam_target_y = clampf(float(sim.player["y"]) + 1.35, 2.45, 5.4)
+		cam_target_y = clampf(float(sim.player["y"]) + 1.35, 2.45, 8.7)
 	if absf(float(sim.player["x"]) - sim_prev_x) > 6.0:
 		cam_x = cam_target_x
 		cam_y = cam_target_y
@@ -1303,25 +1338,43 @@ func _add_midground_landmarks(home: bool) -> void:
 	var length := float(sim.level_data.get("length", 240.0))
 	var placements := [
 		{"x": 10.5, "type": "crane", "scale": 0.78, "z": -9.5},
+		{"x": 12.5, "type": "sky", "scale": 1.0, "z": -25.0},
+		{"x": -4.0, "type": "clouds", "scale": 1.5, "z": -28.0, "y": 2.7},
+		{"x": 32.0, "type": "clouds", "scale": 1.35, "z": -30.0, "y": 4.9},
 		{"x": 58.0, "type": "greenhouse", "scale": 1.0, "z": -7.0},
+		{"x": 72.0, "type": "clouds", "scale": 1.25, "z": -27.0, "y": 2.4},
 		{"x": 104.0, "type": "water", "scale": 0.78, "z": -8.5},
+		{"x": 139.0, "type": "sky", "scale": 1.02, "z": -22.0},
 		{"x": 146.0, "type": "greenhouse", "scale": 0.86, "z": -6.5},
+		{"x": 160.0, "type": "clouds", "scale": 1.1, "z": -25.0, "y": 3.1},
 		{"x": 188.0, "type": "crane", "scale": 0.92, "z": -10.0},
-		{"x": 224.0, "type": "greenhouse", "scale": 0.9, "z": -7.5}
+		{"x": 204.0, "type": "balloon", "scale": 0.92, "z": -16.0, "y": 5.4},
+		{"x": 224.0, "type": "greenhouse", "scale": 0.9, "z": -7.5},
+		{"x": 236.0, "type": "clouds", "scale": 1.2, "z": -24.0, "y": 2.0}
 	]
 	for entry in placements:
 		var px := float(entry["x"])
 		if px > length + 5.0:
 			continue
-		var pos := Vector3(px, 0.0, float(entry["z"]))
+		var pos := Vector3(px, float(entry.get("y", 0.0)), float(entry["z"]))
 		match str(entry["type"]):
 			"crane":
 				PuffLandmarks.add_crane(bg_root, pos, float(entry["scale"]))
+			"sky":
+				PuffLandmarks.add_sky_tower(bg_root, pos, float(entry["scale"]), _zone_at(px))
+			"clouds":
+				PuffLandmarks.add_cloud_bank(bg_root, pos, float(entry["scale"]))
+			"balloon":
+				PuffLandmarks.add_sky_balloon(bg_root, pos, float(entry["scale"]), str(_zone_at(px).get("accent", CORAL)))
 			"greenhouse":
 				PuffLandmarks.add_greenhouse(bg_root, pos, float(entry["scale"]), _zone_at(px), ui_font)
 			"water":
 				PuffLandmarks.add_water_tower(bg_root, pos, float(entry["scale"]))
-	PuffLandmarks.add_sun(bg_root, Vector3(18.0, 6.1, -46.0), 1.9)
+	PuffLandmarks.add_sun(bg_root, Vector3(24.0, 6.0, -46.0), 2.35)
+	_add_floating_island(Vector3(29.0, 4.3, -24.0), 2.6, _zone_at(29.0), 21)
+	_add_floating_island(Vector3(-7.0, 3.3, -27.0), 2.1, _zone_at(0.0), 22)
+	_add_floating_island(Vector3(105.0, 5.2, -23.0), 2.2, _zone_at(105.0), 23)
+	_add_floating_island(Vector3(197.0, 4.4, -25.0), 2.0, _zone_at(197.0), 24)
 	for x in [4.0, 44.0, 88.0, 132.0, 178.0, 222.0]:
 		PuffLandmarks.add_foreground_cluster(bg_root, Vector3(x, -0.3, 2.9))
 
@@ -1378,3 +1431,57 @@ func _update_motes(delta: float) -> void:
 			node.position.x = float(mote["base_x"]) * -0.72
 		var pulse := 1.0 + sin(world_time * 1.4 + float(mote["phase"])) * 0.12
 		node.scale = (mote["scale"] as Vector3) * pulse
+
+
+func _build_stair_visual(stair: Dictionary) -> void:
+	var root := Node3D.new()
+	root.name = "Stair_%s" % str(stair.get("id", ""))
+	level_root.add_child(root)
+	var zone := _zone_at((float(stair.get("x0", 0.0)) + float(stair.get("x1", 0.0))) * 0.5)
+	var kind := str(stair.get("kind", "wood"))
+	var top_color := "#C69A70"
+	var body_color := "#7B5845"
+	if kind == "metal":
+		top_color = "#A7C4CE"
+		body_color = "#57717C"
+	elif kind == "soil":
+		top_color = "#9FC39C"
+		body_color = "#6C8C72"
+	var accent := str(zone.get("accent", GOLD))
+	var steps: Array = stair.get("steps", [])
+	var top_y := -INF
+	var low_y := INF
+	for step in steps:
+		var x0 := float(step["x0"])
+		var x1 := float(step["x1"])
+		var top := float(step["top"])
+		var base := float(step["base"])
+		var width := x1 - x0
+		var mid_x := (x0 + x1) * 0.5
+		top_y = maxf(top_y, top)
+		low_y = minf(low_y, top)
+		PuffMeshKit.box(root, Vector3(mid_x, (base + top) * 0.5, -0.1), Vector3(width + 0.015, maxf(0.1, top - base), 3.4), body_color, Vector3.ZERO, 0.0, "StepBody")
+		PuffMeshKit.box(root, Vector3(mid_x, top - 0.075, 0.05), Vector3(width + 0.04, 0.15, 4.0), top_color, Vector3.ZERO, 0.0, "StepTop")
+		PuffMeshKit.box(root, Vector3(mid_x, top - 0.02, 2.04), Vector3(width + 0.03, 0.045, 0.08), accent, Vector3.ZERO, 0.4, "StepLight")
+	# 后侧扶手，建立上下方向的视觉引导
+	var sx0 := float(stair.get("x0", 0.0))
+	var sx1 := float(stair.get("x1", 0.0))
+	var h0 := float(stair.get("h0", 0.0))
+	var h1 := float(stair.get("h1", 0.0))
+	var rail_points := 4
+	for i in range(rail_points):
+		var t := float(i) / float(rail_points - 1)
+		var px := lerpf(sx0, sx1, t)
+		var py := lerpf(h0, h1, t)
+		PuffMeshKit.cylinder(root, Vector3(px, py + 0.45, -1.82), 0.035, 0.8, "#355F57", 5, Vector3.ZERO, 0.0, "StairPost")
+	PuffMeshKit.box_between(root, Vector3(sx0, h0 + 0.86, -1.82), Vector3(sx1, h1 + 0.86, -1.82), 0.055, "#355F57", 0.0, "StairRail")
+	# 起步方向的发光箭头
+	var ascending := h1 > h0
+	var arrow_x := sx0 + 0.45 if ascending else sx1 - 0.45
+	var arrow_y := minf(h0, h1) + 1.25
+	var arrow := PuffMeshKit.label3d(root, "↑" if ascending else "↓", Vector3(arrow_x, arrow_y, 2.1), 64, "#FFE7A8", true, ui_font)
+	if arrow != null:
+		arrow.no_depth_test = true
+	# 每段楼梯的端头灯
+	PuffMeshKit.ico(root, Vector3(sx0 + 0.25, h0 + 0.2, 2.08), 0.075, accent, 1.2, "StairLightLow")
+	PuffMeshKit.ico(root, Vector3(sx1 - 0.25, h1 + 0.2, 2.08), 0.075, accent, 1.2, "StairLightHigh")

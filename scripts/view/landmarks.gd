@@ -2,6 +2,7 @@ class_name PuffLandmarks
 extends RefCounted
 
 # 背景地标全部是原创 procedural low-poly，只做构图，不参与碰撞。
+const MINT_COLOR := "#9EE7D6"
 
 
 static func add_sun(parent: Node3D, pos: Vector3, size_value: float) -> void:
@@ -45,11 +46,14 @@ static func add_greenhouse(parent: Node3D, pos: Vector3, scale_value: float, zon
 	var dome := MeshInstance3D.new()
 	dome.mesh = dome_mesh
 	var glass_mat := StandardMaterial3D.new()
-	glass_mat.albedo_color = Color(0.64, 0.9, 0.8, 0.24)
+	glass_mat.albedo_color = Color(0.43, 0.82, 0.72, 0.27)
 	glass_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	glass_mat.cull_mode = BaseMaterial3D.CULL_DISABLED
-	glass_mat.roughness = 0.28
-	glass_mat.metallic = 0.1
+	glass_mat.roughness = 0.24
+	glass_mat.metallic = 0.08
+	glass_mat.emission_enabled = true
+	glass_mat.emission = Color("#6BD8C4")
+	glass_mat.emission_energy_multiplier = 0.08
 	dome.material_override = glass_mat
 	dome.position = Vector3(0, 0.48, 0)
 	root.add_child(dome)
@@ -58,9 +62,16 @@ static func add_greenhouse(parent: Node3D, pos: Vector3, scale_value: float, zon
 		for i in range(1, 8):
 			var angle := PI * float(i) / 7.0
 			var next := Vector3(cos(angle) * 2.9, 0.5 + sin(angle) * 2.0, z)
-			PuffMeshKit.box_between(root, previous, next, 0.055, "#4E7A6F", 0.0, "GHRib")
+			PuffMeshKit.box_between(root, previous, next, 0.075, "#396A60", 0.0, "GHRib")
 			previous = next
-	PuffMeshKit.box(root, Vector3(0, 2.5, 0), Vector3(5.4, 0.065, 0.065), "#4E7A6F", Vector3.ZERO, 0.0, "GHTopBeam")
+	PuffMeshKit.box(root, Vector3(0, 2.5, 0), Vector3(5.5, 0.09, 0.09), "#396A60", Vector3.ZERO, 0.0, "GHTopBeam")
+	# 温室内部的暖灯与彩色种植箱，让玻璃棚成为有内容的视觉中心。
+	for i in 3:
+		var lx2 := -1.6 + i * 1.6
+		PuffMeshKit.ico(root, Vector3(lx2, 1.55, 0.6), 0.075, "#FFD166", 1.6, "GHLantern")
+		PuffMeshKit.box(root, Vector3(lx2, 0.58, -0.4), Vector3(0.9, 0.38, 0.6), "#8A5B44", Vector3.ZERO, 0.0, "GHPlanter")
+		var bush := PuffMeshKit.ico(root, Vector3(lx2, 0.85, -0.4), 0.28, "#4F8F7D" if i % 2 == 0 else "#7FB89A", 0.0, "GHBush")
+		bush.scale = Vector3(0.8, 1.0, 0.8)
 	PuffMeshKit.ico(root, Vector3(0, 2.58, 0), 0.13, "#FFD166", 1.8, "GHBeacon")
 	for i in 4:
 		var lx := -1.5 + i * 1.0
@@ -139,3 +150,93 @@ static func _shadows_off(root: Node) -> void:
 	var meshes := root.find_children("*", "MeshInstance3D", true, false)
 	for mesh in meshes:
 		(mesh as MeshInstance3D).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+
+
+static func add_sky_tower(parent: Node3D, pos: Vector3, scale_value: float, zone: Dictionary) -> void:
+	var root := Node3D.new()
+	root.name = "SkyTower"
+	root.position = pos
+	root.scale = Vector3.ONE * scale_value
+	parent.add_child(root)
+	var ground := str(zone.get("ground", "#8CBF9E"))
+	var accent := str(zone.get("accent", "#FFD166"))
+	var deck := "#" + PuffMeshKit.color_of(ground).darkened(0.18).to_html(false)
+	var pale := "#" + PuffMeshKit.color_of(ground).lightened(0.2).to_html(false)
+	var metal := "#47706C"
+	# 悬浮岛基座与斜拉索
+	PuffMeshKit.cylinder(root, Vector3(0, -0.3, 0), 2.2, 0.38, deck, 9, Vector3.ZERO, 0.0, "STBase")
+	PuffMeshKit.cone(root, Vector3(0, -2.15, 0), 1.85, 2.9, "#" + PuffMeshKit.color_of(ground).darkened(0.32).to_html(false), 9, Vector3(0, 0, 180), 0.0, "STRock")
+	for i in 4:
+		var ang := PI * 0.5 + i * PI * 0.5
+		var a := Vector3(cos(ang) * 1.65, -0.2, sin(ang) * 1.0)
+		PuffMeshKit.box_between(root, a, Vector3(0, 5.2, 0), 0.045, "#6E8A7B", 0.0, "STCable")
+	# 主桅杆
+	PuffMeshKit.cylinder(root, Vector3(0, 4.7, 0), 0.13, 9.4, metal, 7, Vector3.ZERO, 0.0, "STMast")
+	PuffMeshKit.cylinder(root, Vector3(0, 5.4, 0), 0.28, 0.22, accent, 8, Vector3.ZERO, 0.5, "STMastRing")
+	# 三层温室平台
+	for i in 3:
+		var fy := 1.4 + i * 2.55
+		var rad := 2.05 - i * 0.2
+		PuffMeshKit.cylinder(root, Vector3(0, fy, 0), rad, 0.24, pale, 10, Vector3.ZERO, 0.0, "STDeck")
+		PuffMeshKit.cylinder(root, Vector3(0, fy + 0.15, 0), rad + 0.05, 0.07, accent, 10, Vector3.ZERO, 0.35, "STRim")
+		var dome_mesh := SphereMesh.new()
+		dome_mesh.radius = rad * 0.82
+		dome_mesh.height = 0.95
+		dome_mesh.radial_segments = 10
+		dome_mesh.rings = 4
+		dome_mesh.is_hemisphere = true
+		var dome := MeshInstance3D.new()
+		dome.mesh = dome_mesh
+		var glass := StandardMaterial3D.new()
+		glass.albedo_color = Color(0.55, 0.86, 0.78, 0.2)
+		glass.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		glass.cull_mode = BaseMaterial3D.CULL_DISABLED
+		glass.roughness = 0.3
+		glass.metallic = 0.06
+		dome.material_override = glass
+		dome.position = Vector3(0, fy + 0.18, 0)
+		root.add_child(dome)
+		# 内部植物剪影
+		for j in 3:
+			var px := (float(j) - 1.0) * rad * 0.45
+			var leaf := PuffMeshKit.ico(root, Vector3(px, fy + 0.7 + (j % 2) * 0.15, 0.1), 0.45, "#4F8F7D" if j % 2 == 0 else "#7FB89A", 0.0, "STLeaf")
+			leaf.scale = Vector3(0.72, 1.25, 0.72)
+		for z in [-rad * 0.8, rad * 0.8]:
+			PuffMeshKit.ico(root, Vector3(0, fy + 0.36, z), 0.09, accent, 1.2, "STLamp")
+	# 顶部观察舱
+	PuffMeshKit.sphere(root, Vector3(0, 9.3, 0), 0.65, MINT_COLOR, 9, 5, 0.2, "STCupola")
+	PuffMeshKit.cone(root, Vector3(0, 10.15, 0), 0.92, 0.9, "#4E7A6F", 8, Vector3.ZERO, 0.0, "STRoof")
+	PuffMeshKit.ico(root, Vector3(0, 10.75, 0), 0.16, accent, 2.2, "STBeacon")
+	PuffMeshKit.box(root, Vector3(0.65, 10.6, 0), Vector3(0.85, 0.28, 0.04), accent, Vector3(0, 0, -14), 0.35, "STFlag")
+	# 吊篮
+	PuffMeshKit.box(root, Vector3(1.3, 3.7, 0.2), Vector3(0.5, 0.5, 0.42), "#B98458", Vector3.ZERO, 0.0, "STBasket")
+	PuffMeshKit.box_between(root, Vector3(1.3, 3.95, 0.2), Vector3(0.15, 5.2, 0), 0.025, "#6E8A7B", 0.0, "STBasketRope")
+	_shadows_off(root)
+
+
+static func add_cloud_bank(parent: Node3D, pos: Vector3, scale_value: float) -> void:
+	var root := Node3D.new()
+	root.name = "CloudBank"
+	root.position = pos
+	root.scale = Vector3.ONE * scale_value
+	parent.add_child(root)
+	var colors := ["#FFE7D2", "#FFDCC4", "#FFF0DE"]
+	for i in 4:
+		var puff := PuffMeshKit.ico(root, Vector3((float(i) - 1.5) * 1.9, sin(float(i) * 1.8) * 0.25, -float(i) * 0.25), 1.25 + (i % 2) * 0.3, colors[i % 3], 0.0, "CloudPuff")
+		puff.scale = Vector3(1.8, 0.38, 1.0)
+	_shadows_off(root)
+
+
+static func add_sky_balloon(parent: Node3D, pos: Vector3, scale_value: float, accent: String = "#F28C7A") -> void:
+	var root := Node3D.new()
+	root.name = "SkyBalloon"
+	root.position = pos
+	root.scale = Vector3.ONE * scale_value
+	parent.add_child(root)
+	PuffMeshKit.sphere(root, Vector3.ZERO, 1.35, accent, 9, 5, 0.06, "Balloon")
+	PuffMeshKit.sphere(root, Vector3(-0.38, 0.12, 0.1), 1.25, "#FFF0D2", 9, 5, 0.0, "BalloonStripe")
+	PuffMeshKit.box(root, Vector3(0, -1.5, 0), Vector3(1.1, 0.55, 0.7), "#8A6F5B", Vector3.ZERO, 0.0, "Basket")
+	PuffMeshKit.cylinder(root, Vector3(0, -1.1, 0), 0.03, 0.85, "#3A3E52", 5, Vector3.ZERO, 0.0, "RopeA")
+	PuffMeshKit.cylinder(root, Vector3(0, -1.1, 0.2), 0.03, 0.85, "#3A3E52", 5, Vector3.ZERO, 0.0, "RopeB")
+	PuffMeshKit.ico(root, Vector3(0, 0.05, 1.33), 0.12, "#FFD166", 0.6, "BalloonBadge")
+	_shadows_off(root)

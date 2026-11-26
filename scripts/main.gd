@@ -327,6 +327,12 @@ func _finish_run() -> void:
 		get_tree().quit(0)
 
 
+func _shot_keyart() -> void:
+	open_home()
+	await get_tree().process_frame
+	ui.visible = false
+
+
 func _run_shot() -> void:
 	audio.set_sound_enabled(false)
 	await get_tree().process_frame
@@ -334,6 +340,8 @@ func _run_shot() -> void:
 	match shot_name:
 		"home":
 			open_home()
+		"keyart":
+			_shot_keyart()
 		"prep":
 			open_prep()
 		"range":
@@ -518,11 +526,6 @@ func _demo_control() -> void:
 		demo_move = 1.0
 	else:
 		demo_move = 0.0
-	if demo_move > 0.0 and bool(sim.player["on_ground"]):
-		var feet := float(sim.player["y"]) - float(sim.tuning.get("player_height", 1.4)) * 0.5
-		var edge := sim.geometry.next_gap_edge(float(sim.player["x"]), feet)
-		if edge < INF and edge - float(sim.player["x"]) < 0.55:
-			sim.request_jump()
 	if sim.tool_cooldown <= 0.0:
 		for enemy in sim.enemies:
 			if bool(enemy["alive"]) and str(enemy["behavior"]) == "shield":

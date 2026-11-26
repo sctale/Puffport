@@ -108,29 +108,37 @@ func _verify_items_and_level() -> void:
 	var gate: Dictionary = level.get("return_gate", {})
 	_check(float(gate.get("x", 0.0)) > length - 15.0 and float(gate.get("x", 0.0)) < length, "返航门位置异常")
 	var platforms: Array = level.get("platforms", [])
-	_check(platforms.size() >= 12, "平台数量过少")
-	var ground_platforms: Array = []
+	_check(platforms.size() >= 6, "基础平台数量过少")
+	var geometry := PuffLevelGeometry.new(level)
+	_check(geometry.platforms.size() >= 30, "含楼梯后的碰撞平台数量过少")
+	var ground_covers := false
 	for platform in platforms:
 		var width := float(platform.get("x1", 0.0)) - float(platform.get("x0", 0.0))
 		_check(width > 0.0, "平台宽度无效: " + str(platform.get("id", "")))
 		_check(float(platform.get("thickness", 0.0)) > 0.0, "平台厚度无效: " + str(platform.get("id", "")))
-		if is_equal_approx(float(platform.get("y", 0.0)), 0.0):
-			ground_platforms.append(platform)
-	ground_platforms.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return float(a["x0"]) < float(b["x0"]))
-	var max_gap := 0.0
-	for i in range(1, ground_platforms.size()):
-		var gap := float(ground_platforms[i]["x0"]) - float(ground_platforms[i - 1]["x1"])
-		if gap > max_gap:
-			max_gap = gap
-	_check(max_gap <= 3.02, "主路线最大空隙 %.2fm 超过跳跃距离" % max_gap)
-	_check(max_gap >= 2.0, "主路线没有跳距考验")
+		if is_equal_approx(float(platform.get("y", 0.0)), 0.0) and float(platform.get("x0", 0.0)) <= 0.01 and float(platform.get("x1", 0.0)) >= length - 0.01:
+			ground_covers = true
+	_check(ground_covers, "主路线必须是一块连续地面，不允许跳沟")
+	var stairs: Array = geometry.stairs
+	_check(stairs.size() >= 6, "立体温室至少需要 6 段楼梯")
+	var max_step_up := float(PuffData.tuning().get("max_step_up", 0.0))
+	var stair_rises_ok := true
+	for stair in stairs:
+		var count := int(stair.get("count", 0))
+		if count < 2:
+			stair_rises_ok = false
+			continue
+		var rise := absf(float(stair.get("h1", 0.0)) - float(stair.get("h0", 0.0))) / float(count)
+		if rise > max_step_up + 0.001:
+			stair_rises_ok = false
+	_check(stair_rises_ok, "楼梯单级高度超过可自动迈步上限")
 	var loot: Array = level.get("loot", [])
 	_check(loot.size() == 14, "关卡物资点应为 14")
 	var level_core := 0
 	for entry in loot:
 		var item_id := str(entry.get("item", ""))
 		_check(PuffData.items().has(item_id), "关卡物资引用不存在: " + item_id)
-		_check(_has_support(platforms, float(entry.get("x", 0.0)), float(entry.get("y", 0.0))), "物资悬空: " + str(entry.get("id", "")))
+		_check(_has_support(geometry.platforms, float(entry.get("x", 0.0)), float(entry.get("y", 0.0))), "物资悬空: " + str(entry.get("id", "")))
 		if item_id == "core":
 			level_core += 1
 	_check(level_core == 1, "关卡应只有 1 个能量核心")
@@ -141,7 +149,7 @@ func _verify_items_and_level() -> void:
 		_check(not robot.is_empty(), "敌人类型不存在: " + str(enemy.get("type", "")))
 		_check(float(enemy.get("x", 0.0)) > 0.0 and float(enemy.get("x", 0.0)) < length, "敌人越界")
 		if str(enemy.get("type", "")) != "flyer":
-			_check(_has_support(platforms, float(enemy.get("x", 0.0)), float(enemy.get("y", 0.0)) - float(robot.get("height", 1.0)) * 0.5), "地面敌人悬空: " + str(enemy.get("id", "")))
+			_check(_has_support(geometry.platforms, float(enemy.get("x", 0.0)), float(enemy.get("y", 0.0)) - float(robot.get("height", 1.0)) * 0.5), "地面敌人悬空: " + str(enemy.get("id", "")))
 	_check(PuffData.robots().size() == 4, "机器人种类应为 4")
 
 

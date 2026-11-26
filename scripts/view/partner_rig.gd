@@ -19,7 +19,7 @@ func _ready() -> void:
 
 
 func _build() -> void:
-	scale = Vector3.ONE * 1.16
+	scale = Vector3.ONE * 1.3
 	body = Node3D.new()
 	body.name = "Body"
 	add_child(body)
@@ -52,6 +52,7 @@ func _build() -> void:
 		cargo_nodes.append(gem)
 	var shadow := PuffMeshKit.shadow_blob(self, Vector3(0, -0.86, 0), 0.22)
 	shadow.visible = true
+	PuffMeshKit.heroify(self)
 
 
 func update_from_sim(sim: PuffRunSim, delta: float) -> void:

@@ -305,21 +305,31 @@ func _update_player(dt: float) -> void:
 
 func _resolve_player_x() -> void:
 	var rect := _player_rect()
-	var feet := rect.position.y
-	var head := rect.position.y + rect.size.y
+	var max_step := float(tuning.get("max_step_up", 0.3))
 	for platform in geometry.platforms:
 		var top := float(platform["y"])
 		var bottom := top - float(platform.get("thickness", 2.0))
+		var feet := rect.position.y
+		var head := rect.end.y
 		if feet >= top - 0.02 or head <= bottom + 0.02:
 			continue
 		var prect: Rect2 = platform["rect"]
-		if rect.intersects(prect):
-			if float(player["vx"]) > 0.0:
-				player["x"] = prect.position.x - rect.size.x * 0.5 - 0.001
-			elif float(player["vx"]) < 0.0:
-				player["x"] = prect.position.x + prect.size.x + rect.size.x * 0.5 + 0.001
-			player["vx"] = 0.0
+		if not rect.intersects(prect):
+			continue
+		# 小台阶自动迈步，不需要孩子按跳跃键。
+		var rise := top - feet
+		if bool(player["on_ground"]) and rise > 0.0 and rise <= max_step + 0.001:
+			player["y"] = top + rect.size.y * 0.5 + 0.001
+			player["vy"] = 0.0
+			player["on_ground"] = true
 			rect = _player_rect()
+			continue
+		if float(player["vx"]) > 0.0:
+			player["x"] = prect.position.x - rect.size.x * 0.5 - 0.001
+		elif float(player["vx"]) < 0.0:
+			player["x"] = prect.position.x + prect.size.x + rect.size.x * 0.5 + 0.001
+		player["vx"] = 0.0
+		rect = _player_rect()
 
 
 func _resolve_player_y(old_feet: float) -> void:

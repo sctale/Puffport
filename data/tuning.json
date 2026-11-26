@@ -8,7 +8,7 @@
   "jump_buffer": 0.15,
   "player_width": 0.62,
   "player_height": 1.4,
-  "max_step_up": 0.24,
+  "max_step_up": 0.3,
   "shields": 6,
   "invuln": 1.35,
   "bag_slots": 6,

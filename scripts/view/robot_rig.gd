@@ -69,6 +69,7 @@ func _build(hex: String, accent: String) -> void:
 	flash = PuffMeshKit.ico(self, Vector3(0, local_height * 0.5, 0), local_height * 0.55, "#FFFFFF", 0.0, "Flash")
 	flash.material_override = PuffMeshKit.material("#FFFFFF", 2.0, true)
 	flash.visible = false
+	PuffMeshKit.heroify(self)
 
 
 func _build_can(hex: String, accent: String) -> void:

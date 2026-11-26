@@ -1,6 +1,6 @@
 extends SceneTree
 
-# 固定种子的无头玩法回归：机器人一路向右、按需跳跃、持续射击并处理满包。
+# 固定种子的无头玩法回归：机器人一路向右、自动走台阶、不跳跃，持续射击并处理满包。
 # 验收 token：SIM_OK runs=N
 
 const RUNS := 20
@@ -58,11 +58,6 @@ func _run_once(seed_value: int) -> Dictionary:
 			sim.set_move(0.0)
 		elif target.is_empty() or float(target.get("dist", 99.0)) > stop_range:
 			sim.set_move(1.0)
-			if bool(sim.player["on_ground"]):
-				var feet := float(sim.player["y"]) - float(sim.tuning.get("player_height", 1.4)) * 0.5
-				var edge := sim.geometry.next_gap_edge(float(sim.player["x"]), feet)
-				if edge < INF and edge - float(sim.player["x"]) < 0.55:
-					sim.request_jump()
 		else:
 			sim.set_move(0.0)
 		sim.set_fire(true)

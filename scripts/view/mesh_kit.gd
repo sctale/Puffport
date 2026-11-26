@@ -6,6 +6,7 @@ extends RefCounted
 const PHI := 1.61803398875
 static var _materials: Dictionary = {}
 static var _meshes: Dictionary = {}
+static var _hero_materials: Dictionary = {}
 
 
 static func color_of(hex: String, fallback: Color = Color.WHITE) -> Color:
@@ -255,6 +256,46 @@ static func shadow_blob(parent: Node3D, pos: Vector3, radius: float) -> MeshInst
 	node.position = pos
 	parent.add_child(node)
 	return node
+
+
+static func hero_material(hex: String, emission: float = 0.0) -> StandardMaterial3D:
+	var key := "hero|%s|%.3f" % [hex, emission]
+	if _hero_materials.has(key):
+		return _hero_materials[key]
+	var mat := StandardMaterial3D.new()
+	var col := color_of(hex)
+	mat.albedo_color = col
+	mat.roughness = 0.74
+	mat.metallic = 0.05
+	mat.metallic_specular = 0.38
+	mat.rim_enabled = true
+	mat.rim = 0.28
+	mat.rim_tint = 0.38
+	if emission > 0.0:
+		mat.emission_enabled = true
+		mat.emission = col
+		mat.emission_energy_multiplier = emission * 0.6
+	mat.set_meta("base_hex", hex)
+	mat.set_meta("heroified", true)
+	_hero_materials[key] = mat
+	return mat
+
+
+static func heroify(root: Node) -> void:
+	for node in root.find_children("*", "MeshInstance3D", true, false):
+		var mesh := node as MeshInstance3D
+		var original := mesh.material_override as StandardMaterial3D
+		if original == null or original.get_meta("heroified", false):
+			continue
+		if original.transparency != BaseMaterial3D.TRANSPARENCY_DISABLED:
+			continue
+		if original.cull_mode == BaseMaterial3D.CULL_DISABLED:
+			continue
+		var hex := str(original.get_meta("base_hex", "#FFFFFF"))
+		var energy := 0.0
+		if original.emission_enabled:
+			energy = maxf(0.1, original.emission_energy_multiplier * 0.5)
+		mesh.material_override = hero_material(hex, energy)
 
 
 static func clear_children(node: Node) -> void:
