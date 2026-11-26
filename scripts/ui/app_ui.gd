@@ -43,6 +43,8 @@ var prep_title_label: Label
 var prep_slot_tabs: Array[Button] = []
 var prep_summary_label: Label
 var prep_stats_label: Label
+var prep_role_label: Label
+var prep_desc_label: Label
 var prep_hint_label: Label
 var prep_mode_chip: Label
 var prep_cards: Array[PuffWeaponCard] = []
@@ -60,6 +62,8 @@ var bag_name_label: Label
 var bag_value_label: Label
 var bag_desc_label: Label
 var bag_inventory_label: Label
+var bag_slot_nodes: Array[PanelContainer] = []
+var bag_partner_slot_nodes: Array[PanelContainer] = []
 var bag_swap_detail: Label
 var bag_swap_button: Button
 var bag_partner_button: Button
@@ -239,7 +243,7 @@ func _pill(text: String, bg: String, ink: String = PuffTheme.INK) -> PanelContai
 	box.content_margin_top = 5
 	box.content_margin_bottom = 5
 	panel.add_theme_stylebox_override("panel", box)
-	var label := _label(text, 12, ink, false)
+	var label := _label(text, 13, ink, false)
 	panel.add_child(label)
 	return panel
 
@@ -440,6 +444,22 @@ func _build_prep() -> void:
 		prep_cards.append(card)
 	left.add_child(_spacer(2))
 	left.add_child(_label("手枪自带无限备弹；枪械与模块都能在靶场里试射。", 14, PuffTheme.INK_SOFT, false))
+	left.add_child(_spacer(4))
+	var hero_card := PanelContainer.new()
+	hero_card.add_theme_stylebox_override("panel", PuffTheme.stylebox("#FFF8E9", "#E2D4B9", 1, 16, false, 0))
+	left.add_child(hero_card)
+	var hero_margin := MarginContainer.new()
+	puff_margins(hero_margin, 16, 10, 16, 10)
+	hero_card.add_child(hero_margin)
+	var hero_box := VBoxContainer.new()
+	hero_box.add_theme_constant_override("separation", 2)
+	hero_margin.add_child(hero_box)
+	prep_role_label = _label("", 17, PuffTheme.TEAL, true)
+	hero_box.add_child(prep_role_label)
+	prep_desc_label = _label("", 14, PuffTheme.INK_SOFT, false)
+	prep_desc_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	hero_box.add_child(prep_desc_label)
+	left.add_child(_expander())
 
 	# 右：配装
 	var right_panel := PanelContainer.new()
@@ -662,6 +682,10 @@ func _refresh_prep() -> void:
 		_style_tab(prep_slot_tabs[i], i == prep_active_slot)
 	prep_mode_chip.text = "当前槽位：主武器" if prep_active_slot == 0 else "当前槽位：副武器"
 	prep_summary_label.text = "改装 %s：%s · 2 个模块槽" % [str(wdata.get("name", "")), str(wdata.get("class", ""))]
+	if prep_role_label != null:
+		prep_role_label.text = "%s · %s" % [str(wdata.get("class", "")), str(wdata.get("role", ""))]
+	if prep_desc_label != null:
+		prep_desc_label.text = "%s 先试射再出发；两把枪共享弹药补给。" % str(wdata.get("desc", ""))
 	if prep_stats_label != null:
 		prep_stats_label.text = "伤害 %.1f · 间隔 %.2fs · 射程 %.1fm · 换弹 %.2fs" % [
 			float(wdata.get("damage", 0.0)) * float(wdata.get("pellets", 1)),
@@ -777,7 +801,7 @@ func _on_sound_pressed() -> void:
 
 
 func _build_pause_panel() -> void:
-	pause_panel = _make_overlay_panel(Vector2(500, 400), "#FFF8E8")
+	pause_panel = _make_overlay_panel(Vector2(520, 480), "#FFF8E8")
 	var margin := MarginContainer.new()
 	puff_margins(margin, 30, 26, 30, 26)
 	pause_panel.add_child(margin)
@@ -857,6 +881,23 @@ func _build_bag_panel() -> void:
 	bag_inventory_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	bag_inventory_label.custom_minimum_size = Vector2(0, 40)
 	box.add_child(bag_inventory_label)
+	var slot_row := HBoxContainer.new()
+	slot_row.add_theme_constant_override("separation", 4)
+	box.add_child(slot_row)
+	var bag_caption := _label("背包", 13, PuffTheme.INK_SOFT, true)
+	bag_caption.custom_minimum_size.x = 36
+	slot_row.add_child(bag_caption)
+	for i in 6:
+		var slot := _make_bag_slot()
+		slot_row.add_child(slot)
+		bag_slot_nodes.append(slot)
+	var partner_caption := _label("豆豆", 13, PuffTheme.INK_SOFT, true)
+	partner_caption.custom_minimum_size.x = 40
+	slot_row.add_child(partner_caption)
+	for i in 2:
+		var slot := _make_bag_slot()
+		slot_row.add_child(slot)
+		bag_partner_slot_nodes.append(slot)
 	box.add_child(_spacer(2))
 	bag_swap_button = PuffTheme.make_button("换下最低价值", PuffTheme.CORAL, true, 20, 62)
 	bag_swap_button.pressed.connect(_bag_pick.bind("swap"))
@@ -873,6 +914,36 @@ func _build_bag_panel() -> void:
 	box.add_child(_expander())
 	var note := _label("豆豆能额外带 2 格物资，返航失败也会尽量保留。", 13, PuffTheme.INK_SOFT, false)
 	box.add_child(note)
+
+
+func _make_bag_slot() -> PanelContainer:
+	var slot := PanelContainer.new()
+	slot.custom_minimum_size = Vector2(31, 27)
+	slot.add_theme_stylebox_override("panel", PuffTheme.stylebox("#FFF6E1", "#D8C9AC", 1, 7, false, 0))
+	return slot
+
+
+func _refresh_bag_slots(inv: PuffInventory, partner: PuffInventory) -> void:
+	for slot in bag_slot_nodes:
+		slot.add_theme_stylebox_override("panel", PuffTheme.stylebox("#FFF6E1", "#D8C9AC", 1, 7, false, 0))
+	for slot in bag_partner_slot_nodes:
+		slot.add_theme_stylebox_override("panel", PuffTheme.stylebox("#FFF6E1", "#D8C9AC", 1, 7, false, 0))
+	var cursor := 0
+	for item in inv.items:
+		var slots := maxi(1, int(item.get("slots", 1)))
+		var col := PuffTheme.color(str(item.get("color", "#FFD166")))
+		for i in slots:
+			if cursor + i < bag_slot_nodes.size():
+				bag_slot_nodes[cursor + i].add_theme_stylebox_override("panel", PuffTheme.stylebox(col.darkened(0.05).to_html(), col.darkened(0.28).to_html(), 2, 7, false, 0))
+		cursor += slots
+	cursor = 0
+	for item in partner.items:
+		var slots := maxi(1, int(item.get("slots", 1)))
+		var col := PuffTheme.color(str(item.get("color", "#FFD166")))
+		for i in slots:
+			if cursor + i < bag_partner_slot_nodes.size():
+				bag_partner_slot_nodes[cursor + i].add_theme_stylebox_override("panel", PuffTheme.stylebox(col.darkened(0.05).to_html(), col.darkened(0.28).to_html(), 2, 7, false, 0))
+		cursor += slots
 
 
 func _inventory_summary(inv: PuffInventory, capacity: int) -> String:
@@ -897,6 +968,7 @@ func show_bag_prompt(run_sim: PuffRunSim) -> void:
 	bag_desc_label.text = "%s  ·  %s" % [str(template.get("desc", "")), "核心是返航必需物，不能丢。" if str(template.get("id", "")) == "core" else "先看背包再决定。"]
 	bag_inventory_label.text = _inventory_summary(run_sim.inventory, run_sim.inventory.capacity) + "
 " + _inventory_summary(run_sim.partner_inventory, run_sim.partner_inventory.capacity).replace("背包", "豆豆")
+	_refresh_bag_slots(run_sim.inventory, run_sim.partner_inventory)
 	var plan: Dictionary = run_sim.swap_plan_for_pending()
 	var plan_entries: Array = plan.get("entries", [])
 	bag_swap_button.disabled = not bool(plan.get("fits", false))
@@ -1041,7 +1113,7 @@ func _build_result_panel() -> void:
 		var stat_value := _label("-", 20, PuffTheme.INK, true)
 		stat_value.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		stat_box.add_child(stat_value)
-		var stat_caption := _label(caption, 12, PuffTheme.INK_SOFT, false)
+		var stat_caption := _label(caption, 13, PuffTheme.INK_SOFT, false)
 		stat_caption.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		stat_box.add_child(stat_caption)
 		stat_row.add_child(stat_pill)

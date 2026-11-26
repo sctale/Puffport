@@ -23,6 +23,7 @@ static func build(parent: Node3D, level: Dictionary, font: Font) -> Node3D:
 	_build_island_base(root, width, height)
 	for zone in level.get("zones", []):
 		_build_floor(root, zone)
+		_build_floor_language(root, zone)
 	for wall in level.get("walls", []):
 		_build_wall(root, wall)
 	for prop in level.get("props", []):
@@ -78,6 +79,72 @@ static func _build_floor(root: Node3D, zone: Dictionary) -> void:
 	for i in range(1, nz):
 		var pz := y0 + float(i) * d / float(nz)
 		PuffMeshKit.box(root, Vector3(cx, 0.006, pz), Vector3(w - 0.4, 0.012, 0.035), seam, Vector3.ZERO, 0.0, "FloorSeamY")
+
+
+static func _build_floor_language(root: Node3D, zone: Dictionary) -> void:
+	# 五个分区各自的“地面语言”，避免全图都是一块同色地板。
+	var id := str(zone.get("id", ""))
+	var x0 := float(zone.get("x0", 0.0)); var x1 := float(zone.get("x1", 1.0))
+	var y0 := float(zone.get("y0", 0.0)); var y1 := float(zone.get("y1", 1.0))
+	var w := x1 - x0
+	var d := y1 - y0
+	var cx := (x0 + x1) * 0.5
+	var cz := (y0 + y1) * 0.5
+	var ink := "#4A3830"
+	match id:
+		"dock":
+			for i in range(1, maxi(2, int(w / 1.25))):
+				PuffMeshKit.box(root, Vector3(x0 + float(i) * 1.25, 0.014, cz), Vector3(0.035, 0.012, d - 0.7), "#6E4B36", Vector3.ZERO, 0.0, "DockPlankSeam")
+			for pos in [Vector3(13.4, 0.03, 16.8), Vector3(7.2, 0.03, 19.2)]:
+				var torus := TorusMesh.new()
+				torus.inner_radius = 0.34
+				torus.outer_radius = 0.5
+				torus.rings = 18
+				torus.ring_segments = 5
+				var coil := MeshInstance3D.new()
+				coil.mesh = torus
+				coil.material_override = PuffMeshKit.material("#D9B56A", 0.0)
+				coil.position = pos
+				coil.scale = Vector3(1.0, 0.5, 1.0)
+				coil.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+				root.add_child(coil)
+			# 地面油漆：三条暖色引导线，指向中庭门洞。
+			for i in 3:
+				PuffMeshKit.box(root, Vector3(15.2, 0.016, 11.8 + i * 0.26), Vector3(3.6, 0.012, 0.1), "#F0A15E", Vector3.ZERO, 0.15, "DockPaint")
+		"loft":
+			for i in range(1, maxi(2, int(d / 1.4))):
+				PuffMeshKit.box(root, Vector3(cx, 0.014, y0 + float(i) * 1.4), Vector3(w - 0.8, 0.012, 0.035), "#416B52", Vector3.ZERO, 0.0, "LoftBoardSeam")
+			PuffMeshKit.cylinder(root, Vector3(9.0, 0.022, 38.6), 2.3, 0.018, "#D9A08C", 24, Vector3.ZERO, 0.0, "LoftPlaymat")
+			PuffMeshKit.cylinder(root, Vector3(9.0, 0.026, 38.6), 1.75, 0.012, "#F3D8C3", 24, Vector3.ZERO, 0.0, "LoftPlaymatInner")
+			for i in 3:
+				PuffMeshKit.box(root, Vector3(13.8 + i * 0.28, 0.08, 40.2), Vector3(0.24, 0.02, 0.32), ["#F7B2D9", "#82C4F4", "#FFD166"][i], Vector3(0, 12 * i, 0), 0.0, "LoftBook")
+		"atrium":
+			for i in range(1, maxi(2, int(w / 2.0))):
+				PuffMeshKit.box(root, Vector3(x0 + float(i) * 2.0, 0.012, cz), Vector3(0.04, 0.012, d - 0.5), "#3F6455", Vector3.ZERO, 0.0, "AtriumTileX")
+			for i in range(1, maxi(2, int(d / 2.0))):
+				PuffMeshKit.box(root, Vector3(cx, 0.012, y0 + float(i) * 2.0), Vector3(w - 0.5, 0.012, 0.04), "#3F6455", Vector3.ZERO, 0.0, "AtriumTileY")
+			# 玻璃中庭下的圆形马赛克
+			PuffMeshKit.cylinder(root, Vector3(30.0, 0.025, 22.0), 3.6, 0.018, "#C9E5D4", 28, Vector3.ZERO, 0.0, "AtriumMosaic")
+			PuffMeshKit.cylinder(root, Vector3(30.0, 0.03, 22.0), 2.7, 0.012, "#A6D6C0", 28, Vector3.ZERO, 0.0, "AtriumMosaicInner")
+			PuffMeshKit.cylinder(root, Vector3(30.0, 0.034, 22.0), 1.1, 0.01, "#7FC9B8", 20, Vector3.ZERO, 0.2, "AtriumMosaicCore")
+		"pipe":
+			for i in range(1, maxi(2, int(w / 2.4))):
+				PuffMeshKit.box(root, Vector3(x0 + float(i) * 2.4, 0.014, cz), Vector3(0.06, 0.012, d - 0.6), "#38515A", Vector3.ZERO, 0.0, "PipePlateSeam")
+			for i in 3:
+				PuffMeshKit.box(root, Vector3(48.0 + i * 1.4, 0.02, 4.2), Vector3(0.7, 0.012, 0.14), "#FFC24A", Vector3(0, -38, 0), 0.3, "PipeHazard")
+			var run := PuffMeshKit.cylinder(root, Vector3(58.0, 0.09, 16.4), 0.16, 12.0, "#7A9AA6", 8, Vector3(90, 0, 0), 0.0, "FloorPipe")
+			run.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			for i in 3:
+				PuffMeshKit.cylinder(root, Vector3(53.0 + i * 3.0, 0.12, 16.4), 0.25, 0.2, "#D9B56A", 8, Vector3(90, 0, 0), 0.0, "FloorPipeJoint")
+		"tower":
+			for i in 3:
+				PuffMeshKit.box(root, Vector3(58.0, 0.018, 45.0 + i * 0.35), Vector3(11.0, 0.012, 0.16), "#FFC24A", Vector3.ZERO, 0.35, "TowerWarning")
+			# 核心前的传送带线条
+			for i in range(1, 5):
+				PuffMeshKit.box(root, Vector3(52.0, 0.014, 39.0 - float(i) * 0.7), Vector3(7.0, 0.01, 0.05), "#9AB6A8", Vector3.ZERO, 0.0, "TowerConveyor")
+			for i in 4:
+				var a := TAU * float(i) / 4.0 + PI * 0.25
+				PuffMeshKit.box(root, Vector3(58.0 + cos(a) * 3.0, 0.02, 41.0 + sin(a) * 3.0), Vector3(1.0, 0.012, 0.14), "#F0A15E", Vector3(0, rad_to_deg(a), 0), 0.2, "CoreHazard")
 
 
 static func _build_wall(root: Node3D, wall: Dictionary) -> void:
@@ -254,9 +321,8 @@ static func _build_zone_labels(root: Node3D, level: Dictionary, font: Font) -> v
 		var cx := (x0 + x1) * 0.5
 		var cz := (y0 + y1) * 0.5
 		if str(zone.get("id", "")) == "dock":
-			# 码头牌和返航门都在左上，地面区名挪到出生点附近，避免叠字。
-			cx = 13.5
-			cz = 18.2
+			# 码头已有实体牌，地面不再重复写区名。
+			continue
 		var label := Label3D.new()
 		label.text = str(zone.get("name", ""))
 		label.font = font

@@ -128,6 +128,8 @@ func _test_tools() -> void:
 	for entry in magnet.loot:
 		if str(entry["item"]) == "core":
 			core_entry = entry
+		else:
+			entry["alive"] = false
 	core_entry["x"] = float(magnet.player["x"]) + 3.0
 	core_entry["y"] = float(magnet.player["y"])
 	magnet.request_tool()

@@ -402,6 +402,16 @@ func _run_shot() -> void:
 			_shot_combat()
 		"bag":
 			_shot_bag()
+		"info":
+			open_home()
+			ui.show_info()
+		"pause":
+			var pause_loadout := PuffLoadout.new(PuffData.default_loadout()).to_dict()
+			start_run(pause_loadout, false)
+			sim.paused = true
+			ui.open_pause_overlay()
+		"return":
+			_shot_return()
 		"result":
 			_shot_result(true)
 		"fail":
@@ -514,6 +524,24 @@ func _shot_bag() -> void:
 	ui.show_run_hud(sim, world, false)
 	bag_open = true
 	ui.show_bag_prompt(sim)
+
+
+func _shot_return() -> void:
+	var loadout := PuffLoadout.new(PuffData.default_loadout()).to_dict()
+	var run_sim := PuffRunSim.new(8404, loadout)
+	run_sim.player["x"] = 55.0
+	run_sim.player["y"] = 35.5
+	run_sim.player["last_safe"] = Vector2(55.0, 35.5)
+	run_sim.player["on_ground"] = true
+	run_sim.inventory.add_item(PuffData.items()["core"], "shot_return_core")
+	run_sim._start_pursuit()
+	run_sim._update_aim()
+	sim = run_sim
+	state = "run"
+	range_mode = false
+	world.start_run(sim, false)
+	ui.show_run_hud(sim, world, false)
+	world.update_view(0.0)
 
 
 func _shot_result(success: bool) -> void:

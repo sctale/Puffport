@@ -29,7 +29,7 @@ func _ready() -> void:
 	name_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	name_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(name_label)
-	class_label = PuffTheme.make_label("", 11, PuffTheme.INK_SOFT, false)
+	class_label = PuffTheme.make_label("", 13, PuffTheme.INK_SOFT, false)
 	class_label.position = Vector2(8, 72)
 	class_label.size = Vector2(154, 18)
 	class_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -43,7 +43,7 @@ func _ready() -> void:
 	rate_meter.position = Vector2(16, 119)
 	rate_meter.size = Vector2(138, 14)
 	add_child(rate_meter)
-	mode_label = PuffTheme.make_label("", 10, PuffTheme.INK_SOFT, false)
+	mode_label = PuffTheme.make_label("", 13, PuffTheme.INK_SOFT, false)
 	mode_label.position = Vector2(8, 133)
 	mode_label.size = Vector2(154, 16)
 	mode_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -53,7 +53,7 @@ func _ready() -> void:
 	badge.position = Vector2(128, 8)
 	badge.size = Vector2(33, 24)
 	badge.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	badge_label = PuffTheme.make_label("主", 12, PuffTheme.INK, true)
+	badge_label = PuffTheme.make_label("主", 14, PuffTheme.INK, true)
 	badge_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	badge.add_child(badge_label)
 	add_child(badge)

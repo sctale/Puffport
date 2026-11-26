@@ -36,6 +36,7 @@ func _ready() -> void:
 func _build(hex: String, accent: String) -> void:
 	model_root = Node3D.new()
 	model_root.name = "Model"
+	model_root.scale = Vector3.ONE * 1.08
 	add_child(model_root)
 	body_group = Node3D.new()
 	body_group.name = "BodyGroup"

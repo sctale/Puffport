@@ -355,6 +355,7 @@ func _draw() -> void:
 	_draw_buttons()
 	_draw_toast()
 	_draw_range_hint()
+	_draw_pursuit_pressure()
 
 
 func _update_layout() -> void:
@@ -401,20 +402,21 @@ func _draw_shields() -> void:
 		else:
 			draw_arc(center, 10.5, 0, TAU, 20, Color(1, 1, 1, 0.22), 2.0)
 	# 目标胶囊：主目标 + 下一步，给第一次玩的孩子一个常驻提示。
-	var objective := "能量核心"
-	var next_step := "跟着小地图黄钻走"
 	var has_core := sim.inventory.has_core() or sim.partner_inventory.has_core()
+	var has_any_loot: bool = not sim.inventory.items.is_empty() or not sim.partner_inventory.items.is_empty()
+	var objective := "① 能量核心"
+	var next_step := "第 1 步 · 推摇杆，靠近发光物资"
 	if has_core:
 		var gate: Dictionary = sim.level_data.get("return_gate", {})
 		var gate_pos := Vector2(float(gate.get("x", 6.0)), float(gate.get("y", 10.0)))
 		var pv := Vector2(float(sim.player["x"]), float(sim.player["y"]))
 		var gd := gate_pos - pv
 		if sim.gate_inside:
-			objective = "返航门 · 站住别动"
+			objective = "③ 站住 · 返航中"
 			next_step = "进度条走完就返航"
 		else:
-			objective = "返航门 %d 米 %s" % [int(round(gd.length())), _map_arrow(gd)]
-			next_step = "沿地面绿色箭头 · 别停"
+			objective = "③ 返航门 %d 米 %s" % [int(round(gd.length())), _map_arrow(gd)]
+			next_step = "第 3 步 · 沿地面绿色箭头回码头"
 	else:
 		var core_pos := Vector2(58.0, 41.0)
 		for entry in sim.loot:
@@ -422,8 +424,8 @@ func _draw_shields() -> void:
 				core_pos = Vector2(float(entry.get("x", core_pos.x)), float(entry.get("y", core_pos.y)))
 				break
 		var delta := core_pos - Vector2(float(sim.player["x"]), float(sim.player["y"]))
-		objective = "核心 %d 米 %s" % [int(round(delta.length())), _map_arrow(delta)]
-		next_step = "右下回收塔最里间 · 靠近物资自动拾取"
+		objective = "%s 核心 %d 米 %s" % ["②" if has_any_loot else "①", int(round(delta.length())), _map_arrow(delta)]
+		next_step = ("第 2 步 · 右下回收塔最里间" if has_any_loot else "第 1 步 · 推摇杆，靠近发光物资")
 	var chip_rect := Rect2(size.x * 0.5 - 160.0, y + 26.0, 320.0, 50.0)
 	draw_style_box(_style_objective, chip_rect)
 	draw_string(font_bold, Vector2(chip_rect.position.x + 16.0, chip_rect.position.y + 23.0), objective, HORIZONTAL_ALIGNMENT_LEFT, 288.0, 18, Color(0.87, 0.96, 0.9, 0.98))
@@ -486,6 +488,9 @@ func _draw_minimap() -> void:
 	# 玩家
 	var pv := Vector2(float(sim.player["x"]), float(sim.player["y"]))
 	var player_screen := Vector2(ox + pv.x * sc, oy + pv.y * sc)
+	if has_core:
+		draw_line(player_screen, gate_screen, Color(0.62, 0.95, 0.86, 0.55), 2.0, true)
+		draw_circle(gate_screen, 6.8, Color(0.55, 1.0, 0.85, 0.18))
 	draw_circle(player_screen, 4.6, Color(0.08, 0.18, 0.17, 0.9))
 	draw_circle(player_screen, 3.3, Color("#FFF3D6"))
 	var zone := sim.geometry.zone_at(pv)
@@ -721,6 +726,18 @@ func _draw_round_button(center: Vector2, radius: float, fill: Color, text: Strin
 	draw_circle(center, rr, fill)
 	draw_arc(center, rr - 2.0, 0, TAU, 42, fill.lightened(0.22), 2.0)
 	draw_string(font_bold, center + Vector2(-font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size).x * 0.5, 8.0), text, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size, ink)
+
+
+func _draw_pursuit_pressure() -> void:
+	if sim == null or not sim.pursuit_active or sim.pursuit_time > 12.0:
+		return
+	var alpha := 0.05 + 0.05 * (0.5 + 0.5 * sin(_pulse * 7.0))
+	var glow := Color(1.0, 0.32, 0.24, alpha)
+	var edge := 10.0
+	draw_rect(Rect2(0, 0, size.x, edge), glow)
+	draw_rect(Rect2(0, size.y - edge, size.x, edge), glow)
+	draw_rect(Rect2(0, 0, edge, size.y), glow)
+	draw_rect(Rect2(size.x - edge, 0, edge, size.y), glow)
 
 
 func _draw_toast() -> void:

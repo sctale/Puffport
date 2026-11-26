@@ -92,11 +92,15 @@ func _build_environment() -> void:
 	env.ambient_light_energy = 0.46
 	env.reflected_light_source = Environment.REFLECTION_SOURCE_SKY
 	env.tonemap_mode = Environment.TONE_MAPPER_FILMIC
-	env.tonemap_exposure = 0.9
+	env.tonemap_exposure = 0.94
+	env.adjustment_enabled = true
+	env.adjustment_saturation = 1.12
+	env.adjustment_contrast = 1.04
+	env.adjustment_brightness = 1.01
 	env.fog_enabled = true
 	env.fog_light_color = Color("#FFC8A8")
 	env.fog_light_energy = 0.38
-	env.fog_density = 0.0031
+	env.fog_density = 0.0026
 	env.fog_aerial_perspective = 0.35
 	env.fog_sky_affect = 0.15
 	world_env.environment = env
@@ -1078,7 +1082,7 @@ func _setup_run_camera() -> void:
 	cam_y = clampf(float(sim.player["y"]), 8.0, float(sim.level_data.get("height", 52.0)) - 8.0)
 	cam_target_x = cam_x
 	cam_target_y = cam_y
-	camera.fov = 34.0
+	camera.fov = 31.0
 	camera_initialized = true
 	_apply_camera(0.0, true)
 
@@ -1167,7 +1171,7 @@ func _update_run_views(delta: float) -> void:
 			gate_portal_mat.albedo_color = Color(0.62, 0.95, 0.86, 0.16 + (0.22 if active else 0.0) + gate_progress * 0.12)
 			gate_portal_mat.emission_energy_multiplier = 0.6 + gate_progress * 1.8 + (0.4 if active else 0.0)
 		if gate_beam_mat != null:
-			gate_beam_mat.emission_energy_multiplier = 0.3 + gate_progress * 1.2
+			gate_beam_mat.emission_energy_multiplier = 0.3 + gate_progress * 1.2 + (0.9 if sim.pursuit_active else 0.0)
 		gate_root.rotation.z = sin(world_time * 1.8) * 0.003
 	# 相机跟随地图平面
 	var map_w := float(sim.level_data.get("width", 72.0))
@@ -1220,7 +1224,7 @@ func _apply_camera(delta: float, snap: bool) -> void:
 		# 与萌兽峡谷一致：相机直接跟随，不做二次平滑，避免角色在屏幕里前后滑动。
 		cam_x = cam_target_x
 		cam_y = cam_target_y
-		camera.fov = 34.0
+		camera.fov = 31.0
 		camera.position = Vector3(cam_x + shake_x, 16.5, cam_y + 14.0 + shake_y)
 		camera.look_at(Vector3(cam_x + shake_x * 0.35, 0.25, cam_y + shake_y * 0.4), Vector3.UP)
 		return

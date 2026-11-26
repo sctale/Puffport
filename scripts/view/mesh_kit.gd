@@ -6,6 +6,8 @@ extends RefCounted
 const PHI := 1.61803398875
 static var _materials: Dictionary = {}
 static var _meshes: Dictionary = {}
+static var _box_meshes: Dictionary = {}
+static var _quad_meshes: Dictionary = {}
 static var _hero_materials: Dictionary = {}
 
 
@@ -134,6 +136,26 @@ static func faceted_cone(radius: float, height: float, sides: int = 7) -> ArrayM
 	return mesh
 
 
+static func box_mesh(size: Vector3) -> BoxMesh:
+	var key := "%.3f|%.3f|%.3f" % [size.x, size.y, size.z]
+	if _box_meshes.has(key):
+		return _box_meshes[key] as BoxMesh
+	var mesh := BoxMesh.new()
+	mesh.size = size
+	_box_meshes[key] = mesh
+	return mesh
+
+
+static func quad_mesh(size: Vector2) -> QuadMesh:
+	var key := "%.3f|%.3f" % [size.x, size.y]
+	if _quad_meshes.has(key):
+		return _quad_meshes[key] as QuadMesh
+	var mesh := QuadMesh.new()
+	mesh.size = size
+	_quad_meshes[key] = mesh
+	return mesh
+
+
 static func make_mesh_instance(mesh: Mesh, mat: StandardMaterial3D, name: String = "Mesh") -> MeshInstance3D:
 	var node := MeshInstance3D.new()
 	node.name = name
@@ -143,9 +165,7 @@ static func make_mesh_instance(mesh: Mesh, mat: StandardMaterial3D, name: String
 
 
 static func box(parent: Node3D, pos: Vector3, size: Vector3, hex: String, rot: Vector3 = Vector3.ZERO, emission: float = 0.0, name: String = "Box") -> MeshInstance3D:
-	var mesh := BoxMesh.new()
-	mesh.size = size
-	var node := make_mesh_instance(mesh, material(hex, emission), name)
+	var node := make_mesh_instance(box_mesh(size), material(hex, emission), name)
 	node.position = pos
 	node.rotation_degrees = rot
 	parent.add_child(node)
@@ -201,11 +221,9 @@ static func capsule(parent: Node3D, pos: Vector3, radius: float, height: float, 
 
 
 static func quad(parent: Node3D, pos: Vector3, size: Vector2, hex: String, unshaded: bool = true, transparent: bool = true, name: String = "Quad") -> MeshInstance3D:
-	var mesh := QuadMesh.new()
-	mesh.size = size
 	var node := MeshInstance3D.new()
 	node.name = name
-	node.mesh = mesh
+	node.mesh = quad_mesh(size)
 	var mat := material(hex, 0.0, transparent, unshaded)
 	node.material_override = mat
 	node.position = pos
@@ -218,10 +236,7 @@ static func box_between(parent: Node3D, a: Vector3, b: Vector3, thickness: float
 	var length := delta.length()
 	if length <= 0.001:
 		return null
-	var mesh := BoxMesh.new()
-	# 长轴放在局部 Z，才能用 looking_at 指向任意三维方向。
-	mesh.size = Vector3(thickness, thickness, length)
-	var node := make_mesh_instance(mesh, material(hex, emission), name)
+	var node := make_mesh_instance(box_mesh(Vector3(thickness, thickness, length)), material(hex, emission), name)
 	node.position = (a + b) * 0.5
 	var up := Vector3.UP
 	if absf(delta.normalized().dot(up)) > 0.999:

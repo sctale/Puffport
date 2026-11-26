@@ -46,11 +46,18 @@ func _build() -> void:
 		var cx := -0.8 + cos(angle) * 0.18
 		var cy := 0.28 + sin(angle) * 0.18
 		PuffMeshKit.box(body_root, Vector3(cx, cy, 1.335), Vector3(0.22, 0.055, 0.025), CREAM, Vector3(0, 0, rad_to_deg(angle) + 28.0), 0.5, "RecycleArrow")
-	# 大眼探照灯（面向镜头一侧）
-	PuffMeshKit.cylinder(body_root, Vector3(1.05, 0.48, 1.16), 0.58, 0.12, TEAL_DARK, 12, Vector3(90, 0, 0), 0.0, "EyeRim")
-	PuffMeshKit.cylinder(body_root, Vector3(1.05, 0.48, 1.24), 0.42, 0.06, "#0E252B", 12, Vector3(90, 0, 0), 0.0, "EyeGlass")
-	eye_glow = PuffMeshKit.ico(body_root, Vector3(1.05, 0.48, 1.3), 0.2, GOLD, 2.4, "EyeGlow")
-	PuffMeshKit.ico(body_root, Vector3(1.12, 0.48, 1.36), 0.075, CREAM, 2.8, "EyePupil")
+	# 两只大眼 + 眉檐 + 格栅嘴：让孩子一眼认出这是“回收巨像”，而不是橙色长条。
+	for eye in [{"x": 0.58, "r": 0.38}, {"x": 1.28, "r": 0.31}]:
+		var ex := float(eye["x"])
+		var er := float(eye["r"])
+		PuffMeshKit.cylinder(body_root, Vector3(ex, 0.52, 1.16), er, 0.12, TEAL_DARK, 12, Vector3(90, 0, 0), 0.0, "EyeRim")
+		PuffMeshKit.cylinder(body_root, Vector3(ex, 0.52, 1.24), er * 0.72, 0.06, "#0E252B", 12, Vector3(90, 0, 0), 0.0, "EyeGlass")
+		eye_glow = PuffMeshKit.ico(body_root, Vector3(ex, 0.52, 1.3), er * 0.38, GOLD, 2.4, "EyeGlow")
+		PuffMeshKit.ico(body_root, Vector3(ex + 0.04, 0.52, 1.36), er * 0.14, CREAM, 2.8, "EyePupil")
+		PuffMeshKit.box(body_root, Vector3(ex, 0.52 + er + 0.12, 1.3), Vector3(er * 1.8, 0.12, 0.06), RUST_DARK, Vector3(0, 0, 9), 0.0, "Brow")
+	PuffMeshKit.box(body_root, Vector3(0.92, 0.1, 1.31), Vector3(1.65, 0.28, 0.05), TEAL_DARK, Vector3.ZERO, 0.0, "MouthGrille")
+	for i in 5:
+		PuffMeshKit.box(body_root, Vector3(0.28 + i * 0.32, 0.1, 1.345), Vector3(0.06, 0.2, 0.02), CREAM, Vector3.ZERO, 0.15, "MouthBar")
 	# 顶部信标与回收标志
 	PuffMeshKit.cylinder(body_root, Vector3(-0.2, 1.36, 0), 0.22, 0.16, TEAL_DARK, 8, Vector3.ZERO, 0.0, "BeaconBase")
 	beacon = Node3D.new()

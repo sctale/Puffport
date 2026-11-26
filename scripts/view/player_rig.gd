@@ -58,6 +58,7 @@ func _ready() -> void:
 func _build() -> void:
 	visual_root = Node3D.new()
 	visual_root.name = "VisualRoot"
+	visual_root.scale = Vector3.ONE * 1.12
 	add_child(visual_root)
 	bounce = Node3D.new()
 	bounce.name = "Bounce"

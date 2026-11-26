@@ -185,6 +185,12 @@ func _verify_items_and_level() -> void:
 		if pos.distance_to(geometry.spawn) <= float(robot.get("detect_range", 0.0)):
 			early_threats += 1
 	_check(early_threats <= 1, "出生点附近同时有超过 1 个敌人，儿童开局会被围殴")
+	var near_spawn_loot := 0
+	for entry in loot:
+		var pos := Vector2(float(entry.get("x", 0.0)), float(entry.get("y", 0.0)))
+		if pos.distance_to(geometry.spawn) <= 3.2:
+			near_spawn_loot += 1
+	_check(near_spawn_loot >= 1, "出生点 3.2m 内没有第一件物资，开局 60 秒太干")
 	var hints: Array = level.get("hints", [])
 	_check(hints.size() >= 6, "地图缺少提示点")
 	for hint in hints:
@@ -237,6 +243,8 @@ func _verify_tuning_and_simulation() -> void:
 	_check(int(tuning.get("bag_slots", 0)) + int(tuning.get("partner_slots", 0)) < 14, "容量与物资数量无法形成取舍")
 	_check(int(tuning.get("shields", 0)) >= 6, "护盾数量过少")
 	_check(not is_equal_approx(float(tuning.get("extract_hold", 0.0)), 0.0), "返航驻留时间不能为 0")
+	_check(float(tuning.get("emergency_ammo_delay", 0.0)) > 0.0, "应急弹药延迟无效")
+	_check(float(tuning.get("emergency_ammo_ratio", 0.0)) > 0.0, "应急弹药比例无效")
 
 	var sim_a := PuffRunSim.new(9001, PuffData.default_loadout())
 	var sim_b := PuffRunSim.new(9001, PuffData.default_loadout())
