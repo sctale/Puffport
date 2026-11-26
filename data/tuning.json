@@ -35,5 +35,7 @@
   "player_depth": 0.52,
   "dash_speed": 12.0,
   "dash_time": 0.16,
-  "dash_cooldown": 1.1
+  "dash_cooldown": 1.1,
+  "emergency_ammo_delay": 5.0,
+  "emergency_ammo_ratio": 0.35
 }

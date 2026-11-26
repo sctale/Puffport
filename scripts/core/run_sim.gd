@@ -27,6 +27,7 @@ var current_weapon := 0
 var switch_timer := 0.0
 var tool_cooldown := 0.0
 var partner_net_timer := 0.0
+var emergency_dry_time := 0.0
 
 var state := "playing"
 var finish_reason := ""
@@ -215,6 +216,7 @@ func tick() -> void:
 	tool_cooldown = maxf(0.0, tool_cooldown - dt)
 	switch_timer = maxf(0.0, switch_timer - dt)
 	partner_net_timer = maxf(0.0, partner_net_timer - dt)
+	_update_emergency_ammo(dt)
 	player["dash_time"] = maxf(0.0, float(player["dash_time"]) - dt)
 	player["dash_cd"] = maxf(0.0, float(player["dash_cd"]) - dt)
 
@@ -306,6 +308,28 @@ func _enemy_rect(enemy: Dictionary, expand: float = 0.0) -> Rect2:
 	var w := float(enemy["width"]) + expand * 2.0
 	var h := float(enemy["height"]) + expand * 2.0
 	return Rect2(float(enemy["x"]) - w * 0.5, float(enemy["y"]) - h * 0.5, w, h)
+
+
+func _update_emergency_ammo(dt: float) -> void:
+	if is_range or state != "playing":
+		return
+	var all_dry := true
+	for weapon_state in weapon_states:
+		if int(weapon_state["mag"]) > 0 or int(weapon_state["reserve"]) > 0:
+			all_dry = false
+			break
+	if not all_dry:
+		emergency_dry_time = 0.0
+		return
+	emergency_dry_time += dt
+	if emergency_dry_time < float(tuning.get("emergency_ammo_delay", 5.0)):
+		return
+	emergency_dry_time = 0.0
+	var current := _current_state()
+	var mag_size := maxi(1, int(current["stats"].get("mag", 1)))
+	var amount := maxi(1, int(ceil(float(mag_size) * float(tuning.get("emergency_ammo_ratio", 0.35)))))
+	current["mag"] = mini(mag_size, int(current["mag"]) + amount)
+	events.append({"type": "emergency_ammo", "amount": amount, "slot": current_weapon})
 
 
 func _update_player(dt: float) -> void:

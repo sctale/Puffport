@@ -36,6 +36,7 @@ var home_collection_button: Button
 var collection_panel: PanelContainer
 var collection_grid: GridContainer
 var collection_progress_label: Label
+var collection_progress_bar: ProgressBar
 var home_save_data: Dictionary = {}
 var prep_best_label: Label
 var prep_title_label: Label
@@ -57,6 +58,9 @@ var bag_panel: PanelContainer
 var bag_icon: PuffItemIcon
 var bag_name_label: Label
 var bag_value_label: Label
+var bag_desc_label: Label
+var bag_inventory_label: Label
+var bag_swap_detail: Label
 var bag_swap_button: Button
 var bag_partner_button: Button
 var info_panel: PanelContainer
@@ -64,6 +68,9 @@ var result_panel: PanelContainer
 var result_title: Label
 var result_message: Label
 var result_score: Label
+var result_stars: Label
+var result_grade: Label
+var result_stat_values: Array[Label] = []
 var result_stats: Label
 var result_note: Label
 var result_badge: Label
@@ -206,6 +213,11 @@ func _label(text: String, size_value: int, ink: String = PuffTheme.INK, bold: bo
 	return PuffTheme.make_label(text, size_value, ink, bold)
 
 
+func _rarity_ink(hex: String) -> String:
+	var c := PuffTheme.color(hex)
+	return c.darkened(0.32).to_html() if c.get_luminance() > 0.56 else hex
+
+
 func _spacer(height: float) -> Control:
 	var spacer := Control.new()
 	spacer.custom_minimum_size = Vector2(0, height)
@@ -267,8 +279,8 @@ func _build_home() -> void:
 	var brand_text := VBoxContainer.new()
 	brand_text.add_theme_constant_override("separation", 0)
 	brand.add_child(brand_text)
-	brand_text.add_child(_label("SCTALE 工坊 · 原创企划", 13, PuffTheme.INK_SOFT, true))
-	brand_text.add_child(_label("斜俯视 2.5D · 8 把原创枪械", 12, PuffTheme.INK_SOFT, false))
+	brand_text.add_child(_label("SCTALE 工坊 · 原创企划", 15, PuffTheme.INK_SOFT, true))
+	brand_text.add_child(_label("2.5D 斜俯视 · 8 把原创枪械", 14, PuffTheme.INK_SOFT, false))
 	var brand_expander := _expander()
 	brand.add_child(brand_expander)
 	var online := _pill("开源 · 无内购", "#E7F7ED", "#2E7D7A")
@@ -277,7 +289,7 @@ func _build_home() -> void:
 	box.add_child(_spacer(20))
 	var title := _label("泡泡港回收队", 54, PuffTheme.INK, true)
 	box.add_child(title)
-	var subtitle := PuffTheme.make_label("带豆豆穿过回收港，摸完金再逃回码头。", 22, PuffTheme.INK_SOFT, false)
+	var subtitle := PuffTheme.make_label("带上豆豆，找到能量核心，在巨像醒来前回到码头。", 24, PuffTheme.INK_SOFT, false)
 	subtitle.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	subtitle.custom_minimum_size = Vector2(540, 52)
 	box.add_child(subtitle)
@@ -286,24 +298,34 @@ func _build_home() -> void:
 	features.add_theme_constant_override("separation", 8)
 	box.add_child(features)
 	features.add_child(_pill("8–12 岁 · 单人", "#FFF0D2", PuffTheme.INK))
-	features.add_child(_pill("搜集 + 取舍 + 返航", "#E8F8F1", PuffTheme.INK))
+	features.add_child(_pill("搜集 · 取舍 · 返航", "#E8F8F1", PuffTheme.INK))
 	features.add_child(_pill("轻战斗", "#FFE9E2", PuffTheme.INK))
-	box.add_child(_spacer(18))
+	box.add_child(_spacer(8))
+	var mission := PanelContainer.new()
+	mission.add_theme_stylebox_override("panel", PuffTheme.stylebox("#EAF7F1", "#CFE4D4", 1, 16, false, 0))
+	box.add_child(mission)
+	var mission_margin := MarginContainer.new()
+	puff_margins(mission_margin, 14, 10, 14, 10)
+	mission.add_child(mission_margin)
+	var mission_label := _label("本局目标：到右下回收塔拿到能量核心，再回左上码头站 2.5 秒。", 15, PuffTheme.TEAL, true)
+	mission_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	mission_margin.add_child(mission_label)
+	box.add_child(_spacer(12))
 	var start_button := PuffTheme.make_button("开始回收", PuffTheme.CORAL, true, 30, 68)
 	start_button.pressed.connect(func() -> void: start_requested.emit())
 	box.add_child(start_button)
 	var secondary := HBoxContainer.new()
 	secondary.add_theme_constant_override("separation", 10)
 	box.add_child(secondary)
-	var info_button := PuffTheme.make_button("怎么玩", PuffTheme.TEAL, false, 19, 50)
+	var info_button := PuffTheme.make_button("怎么玩", PuffTheme.TEAL, false, 21, 54)
 	info_button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	info_button.pressed.connect(show_info)
 	secondary.add_child(info_button)
-	home_collection_button = PuffTheme.make_button("图鉴 0/10", PuffTheme.MINT, false, 19, 50)
+	home_collection_button = PuffTheme.make_button("图鉴 0/10", PuffTheme.MINT, false, 21, 54)
 	home_collection_button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	home_collection_button.pressed.connect(show_collection)
 	secondary.add_child(home_collection_button)
-	home_sound_button = PuffTheme.make_button("声音：开", PuffTheme.TEAL, false, 19, 50)
+	home_sound_button = PuffTheme.make_button("声音：开", PuffTheme.TEAL, false, 21, 54)
 	home_sound_button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	home_sound_button.pressed.connect(_on_sound_pressed)
 	secondary.add_child(home_sound_button)
@@ -318,18 +340,18 @@ func _build_home() -> void:
 	var best_box := VBoxContainer.new()
 	best_box.add_theme_constant_override("separation", 2)
 	best_margin.add_child(best_box)
-	best_box.add_child(_label("本机最佳回收", 12, PuffTheme.INK_SOFT, true))
-	home_best_label = _label("0 分", 26, PuffTheme.TEAL, true)
+	best_box.add_child(_label("本机最佳回收", 14, PuffTheme.INK_SOFT, true))
+	home_best_label = _label("0 分", 30, PuffTheme.TEAL, true)
 	best_box.add_child(home_best_label)
-	home_runs_label = _label("还没有出发记录", 12, PuffTheme.INK_SOFT, false)
+	home_runs_label = _label("还没有出发记录", 14, PuffTheme.INK_SOFT, false)
 	best_box.add_child(home_runs_label)
 
 	var footer := HBoxContainer.new()
 	box.add_child(footer)
 	var version := str(ProjectSettings.get_setting("application/config/version", "0.0.1"))
-	footer.add_child(_label("v%s · MIT / CC BY 4.0" % version, 11, PuffTheme.INK_SOFT, false))
+	footer.add_child(_label("v%s · MIT / CC BY 4.0" % version, 13, PuffTheme.INK_SOFT, false))
 	footer.add_child(_expander())
-	footer.add_child(_label("原创美术与音频", 11, PuffTheme.INK_SOFT, false))
+	footer.add_child(_label("原创美术与音频", 13, PuffTheme.INK_SOFT, false))
 
 
 func puff_margins(container: MarginContainer, left: int, top: int, right: int, bottom: int) -> void:
@@ -349,12 +371,12 @@ func _build_prep() -> void:
 	dim.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	prep_screen.add_child(dim)
 	var outer := PanelContainer.new()
-	outer.position = Vector2(28, 24)
-	outer.size = Vector2(1224, 672)
+	outer.position = Vector2(28, 0)
+	outer.size = Vector2(1224, 720)
 	outer.add_theme_stylebox_override("panel", _translucent_style("#FFF8E8", 0.975, "#E3CAA6", 1, 30, true))
 	prep_screen.add_child(outer)
 	var margin := MarginContainer.new()
-	puff_margins(margin, 22, 18, 22, 18)
+	puff_margins(margin, 22, 12, 22, 12)
 	outer.add_child(margin)
 	var box := VBoxContainer.new()
 	box.add_theme_constant_override("separation", 8)
@@ -365,7 +387,7 @@ func _build_prep() -> void:
 	header.add_theme_constant_override("separation", 14)
 	header.custom_minimum_size.y = 54
 	box.add_child(header)
-	var back := PuffTheme.make_button("‹ 港口", PuffTheme.TEAL, false, 16, 42)
+	var back := PuffTheme.make_button("‹ 港口", PuffTheme.TEAL, false, 18, 46)
 	back.custom_minimum_size.x = 100
 	back.pressed.connect(func() -> void: prep_back_requested.emit())
 	header.add_child(back)
@@ -373,10 +395,10 @@ func _build_prep() -> void:
 	title_box.add_theme_constant_override("separation", 0)
 	title_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	header.add_child(title_box)
-	prep_title_label = _label("准备回收", 32, PuffTheme.INK, true)
+	prep_title_label = _label("准备回收", 36, PuffTheme.INK, true)
 	title_box.add_child(prep_title_label)
-	title_box.add_child(_label("日落温室 · 单局 4 分钟 · 带至少 1 枚能量核心返航", 14, PuffTheme.INK_SOFT, false))
-	prep_best_label = _label("最佳 0 分", 13, PuffTheme.TEAL, true)
+	title_box.add_child(_label("日落温室 · 单局 4 分钟 · 带能量核心返航", 16, PuffTheme.INK_SOFT, false))
+	prep_best_label = _label("最佳 0 分", 15, PuffTheme.TEAL, true)
 	prep_best_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	prep_best_label.size_flags_horizontal = Control.SIZE_SHRINK_END
 	header.add_child(prep_best_label)
@@ -393,13 +415,16 @@ func _build_prep() -> void:
 	left.add_theme_constant_override("separation", 4)
 	main_row.add_child(left)
 	var left_title_row := HBoxContainer.new()
-	left_title_row.add_child(_label("武器库", 20, PuffTheme.INK, true))
+	left_title_row.add_child(_label("武器库", 24, PuffTheme.INK, true))
 	left_title_row.add_child(_expander())
-	prep_mode_chip = _label("当前槽位：主武器", 12, PuffTheme.TEAL, true)
+	var recommend := PuffTheme.make_button("推荐配装", PuffTheme.MINT, false, 16, 40)
+	recommend.pressed.connect(_apply_recommended)
+	left_title_row.add_child(recommend)
+	prep_mode_chip = _label("当前槽位：主武器", 14, PuffTheme.TEAL, true)
 	prep_mode_chip.size_flags_horizontal = Control.SIZE_SHRINK_END
 	left_title_row.add_child(prep_mode_chip)
 	left.add_child(left_title_row)
-	var left_hint := _label("点武器卡装到当前槽位 · 8 把全部开放 · 任选 2 把", 13, PuffTheme.INK_SOFT, false)
+	var left_hint := _label("点武器卡装到当前槽位 · 8 把全部开放 · 任选 2 把", 15, PuffTheme.INK_SOFT, false)
 	left.add_child(left_hint)
 	prep_grid = GridContainer.new()
 	prep_grid.columns = 4
@@ -414,7 +439,7 @@ func _build_prep() -> void:
 		card.pressed.connect(_select_weapon.bind(weapon_id))
 		prep_cards.append(card)
 	left.add_child(_spacer(2))
-	left.add_child(_label("手枪自带无限备弹；枪械与模块都能在靶场里试射。", 11, PuffTheme.INK_SOFT, false))
+	left.add_child(_label("手枪自带无限备弹；枪械与模块都能在靶场里试射。", 14, PuffTheme.INK_SOFT, false))
 
 	# 右：配装
 	var right_panel := PanelContainer.new()
@@ -433,15 +458,15 @@ func _build_prep() -> void:
 	tabs.add_theme_constant_override("separation", 8)
 	right_box.add_child(tabs)
 	for i in 2:
-		var tab := PuffTheme.make_button("主武器", PuffTheme.TEAL, false, 16, 42)
+		var tab := PuffTheme.make_button("主武器", PuffTheme.TEAL, false, 18, 46)
 		tab.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		tab.pressed.connect(_select_active_slot.bind(i))
 		tabs.add_child(tab)
 		prep_slot_tabs.append(tab)
-	prep_summary_label = _label("", 14, PuffTheme.INK_SOFT, false)
+	prep_summary_label = _label("", 16, PuffTheme.INK_SOFT, false)
 	right_box.add_child(prep_summary_label)
 	right_box.add_child(_spacer(1))
-	right_box.add_child(_label("瞄具模块", 14, PuffTheme.INK, true))
+	right_box.add_child(_label("瞄具模块（可选）", 16, PuffTheme.INK, true))
 	var optic_row := HBoxContainer.new()
 	optic_row.add_theme_constant_override("separation", 6)
 	right_box.add_child(optic_row)
@@ -451,7 +476,7 @@ func _build_prep() -> void:
 		var button := _make_module_button(module)
 		optic_row.add_child(button)
 		prep_module_buttons.append({"button": button, "module": module})
-	right_box.add_child(_label("机件模块", 14, PuffTheme.INK, true))
+	right_box.add_child(_label("机件模块（可选）", 16, PuffTheme.INK, true))
 	var part_row := HBoxContainer.new()
 	part_row.add_theme_constant_override("separation", 6)
 	right_box.add_child(part_row)
@@ -462,7 +487,7 @@ func _build_prep() -> void:
 		part_row.add_child(button)
 		prep_module_buttons.append({"button": button, "module": module})
 	right_box.add_child(_spacer(2))
-	right_box.add_child(_label("随身工具（3 选 1）", 14, PuffTheme.INK, true))
+	right_box.add_child(_label("随身工具（3 选 1）", 16, PuffTheme.INK, true))
 	var tool_row := HBoxContainer.new()
 	tool_row.add_theme_constant_override("separation", 6)
 	right_box.add_child(tool_row)
@@ -480,8 +505,8 @@ func _build_prep() -> void:
 	var stats_box := VBoxContainer.new()
 	stats_box.add_theme_constant_override("separation", 1)
 	stats_margin.add_child(stats_box)
-	stats_box.add_child(_label("枪械数据", 11, PuffTheme.TEAL, true))
-	prep_stats_label = _label("", 11, PuffTheme.INK_SOFT, false)
+	stats_box.add_child(_label("枪械数据", 13, PuffTheme.TEAL, true))
+	prep_stats_label = _label("", 14, PuffTheme.INK_SOFT, false)
 	stats_box.add_child(prep_stats_label)
 	right_box.add_child(_spacer(2))
 	var goal_card := PanelContainer.new()
@@ -490,48 +515,47 @@ func _build_prep() -> void:
 	var goal_margin := MarginContainer.new()
 	puff_margins(goal_margin, 12, 7, 12, 7)
 	goal_card.add_child(goal_margin)
-	var goal_label := _label("本局目标：穿过回收港找到 1 枚能量核心，再回到左上码头的返航门。失败会保住豆豆的 2 格物资。", 10, PuffTheme.INK_SOFT, false)
+	var goal_label := _label("本局目标：右下回收塔拿核心，再回左上码头。失败会尽量保住物资。", 13, PuffTheme.INK_SOFT, false)
 	goal_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	goal_margin.add_child(goal_label)
 	right_box.add_child(_expander())
-	right_box.add_child(_label("提示：盾盾正面很硬，绕侧或用声波；枪和模块可先试射。", 10, PuffTheme.INK_SOFT, false))
 
 	# 底栏
 	var footer := HBoxContainer.new()
 	footer.add_theme_constant_override("separation", 12)
-	footer.custom_minimum_size.y = 58
+	footer.custom_minimum_size.y = 54
 	box.add_child(footer)
-	var test := PuffTheme.make_button("先去靶场试两枪", PuffTheme.MINT, false, 20, 54)
+	var test := PuffTheme.make_button("先去靶场试两枪", PuffTheme.MINT, false, 22, 54)
 	test.custom_minimum_size.x = 236
 	test.pressed.connect(_request_test_range)
 	footer.add_child(test)
-	prep_hint_label = _label("", 14, PuffTheme.INK_SOFT, false)
+	prep_hint_label = _label("", 16, PuffTheme.INK_SOFT, false)
 	prep_hint_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	prep_hint_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	footer.add_child(prep_hint_label)
-	var launch := PuffTheme.make_button("出发 →", PuffTheme.CORAL, true, 27, 60)
+	var launch := PuffTheme.make_button("出发 →", PuffTheme.CORAL, true, 29, 56)
 	launch.custom_minimum_size.x = 236
 	launch.pressed.connect(_request_launch)
 	footer.add_child(launch)
 
 
 func _make_module_button(module: Dictionary) -> Button:
-	var button := PuffTheme.make_button("", PuffTheme.TEAL, false, 10, 52)
+	var button := PuffTheme.make_button("", PuffTheme.TEAL, false, 13, 56)
 	button.text = "%s\n%s" % [str(module.get("name", "")), _short_module_text(str(module.get("id", "")))]
 	button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	button.alignment = HORIZONTAL_ALIGNMENT_CENTER
 	button.autowrap_mode = TextServer.AUTOWRAP_ARBITRARY
-	button.add_theme_font_size_override("font_size", 10)
+	button.add_theme_font_size_override("font_size", 13)
 	return button
 
 
 func _make_tool_button(tool: Dictionary) -> Button:
-	var button := PuffTheme.make_button("", PuffTheme.TEAL, false, 10, 56)
+	var button := PuffTheme.make_button("", PuffTheme.TEAL, false, 13, 60)
 	button.text = "%s\n%s" % [str(tool.get("name", "")), _short_tool_text(str(tool.get("id", "")))]
 	button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	button.alignment = HORIZONTAL_ALIGNMENT_CENTER
 	button.autowrap_mode = TextServer.AUTOWRAP_ARBITRARY
-	button.add_theme_font_size_override("font_size", 10)
+	button.add_theme_font_size_override("font_size", 13)
 	return button
 
 
@@ -589,6 +613,12 @@ func show_prep(loadout_data: Dictionary, save_data: Dictionary) -> void:
 
 func _select_active_slot(index: int) -> void:
 	prep_active_slot = index
+	_refresh_prep()
+
+
+func _apply_recommended() -> void:
+	current_loadout = PuffData.default_loadout()
+	prep_active_slot = 0
 	_refresh_prep()
 
 
@@ -754,20 +784,21 @@ func _build_pause_panel() -> void:
 	var box := VBoxContainer.new()
 	box.add_theme_constant_override("separation", 8)
 	margin.add_child(box)
-	box.add_child(_label("暂停中", 34, PuffTheme.INK, true))
-	box.add_child(_label("小泡和豆豆在港口等你。时间已停止。", 14, PuffTheme.INK_SOFT, false))
+	box.add_child(_label("暂停中", 36, PuffTheme.INK, true))
+	box.add_child(_label("小泡和豆豆在港口等你。时间已停止。", 16, PuffTheme.INK_SOFT, false))
 	box.add_child(_spacer(12))
-	var resume := PuffTheme.make_button("继续回收", PuffTheme.CORAL, true, 22, 56)
+	var resume := PuffTheme.make_button("继续回收", PuffTheme.CORAL, true, 24, 60)
 	resume.pressed.connect(_resume_from_pause)
 	box.add_child(resume)
-	pause_sound_button = PuffTheme.make_button("声音：开", PuffTheme.TEAL, false, 18, 48)
+	pause_sound_button = PuffTheme.make_button("声音：开", PuffTheme.TEAL, false, 20, 52)
 	pause_sound_button.pressed.connect(_on_sound_pressed)
 	box.add_child(pause_sound_button)
-	var home := PuffTheme.make_button("回港口", PuffTheme.TEAL, false, 18, 48)
+	var home := PuffTheme.make_button("回港口", PuffTheme.TEAL, false, 20, 52)
 	home.pressed.connect(_home_from_pause)
 	box.add_child(home)
 	box.add_child(_expander())
-	var hint := _label("触屏：左侧拖动 · 右侧开火/跳跃\n键盘：A D / 空格 / J / Q / E / R", 11, PuffTheme.INK_SOFT, false)
+	var hint := _label("触屏：左侧摇杆移动，右侧开火 / 冲刺 / 换枪 / 工具
+键盘：WASD 或方向键移动，空格冲刺，J 开火，Q 换枪，E 工具，R 换弹，Esc 暂停", 13, PuffTheme.INK_SOFT, false)
 	hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	box.add_child(hint)
 
@@ -787,26 +818,26 @@ func _home_from_pause() -> void:
 
 
 func _build_bag_panel() -> void:
-	bag_panel = _make_overlay_panel(Vector2(640, 500), "#FFF8E8")
+	bag_panel = _make_overlay_panel(Vector2(700, 580), "#FFF8E8")
 	var margin := MarginContainer.new()
 	puff_margins(margin, 30, 24, 30, 24)
 	bag_panel.add_child(margin)
 	var box := VBoxContainer.new()
-	box.add_theme_constant_override("separation", 8)
+	box.add_theme_constant_override("separation", 7)
 	margin.add_child(box)
-	box.add_child(_label("背包塞满了！", 32, PuffTheme.INK, true))
-	var sub := _label("时间已暂停。挑一件怎么处理？", 14, PuffTheme.INK_SOFT, false)
+	box.add_child(_label("背包塞满了！", 34, PuffTheme.INK, true))
+	var sub := _label("时间已暂停。先看看背包，再决定怎么处理。", 16, PuffTheme.INK_SOFT, false)
 	box.add_child(sub)
-	box.add_child(_spacer(4))
+	box.add_child(_spacer(2))
 	var preview := HBoxContainer.new()
 	preview.add_theme_constant_override("separation", 18)
 	box.add_child(preview)
 	var icon_frame := PanelContainer.new()
-	icon_frame.custom_minimum_size = Vector2(110, 110)
+	icon_frame.custom_minimum_size = Vector2(120, 120)
 	icon_frame.add_theme_stylebox_override("panel", PuffTheme.stylebox("#F0E6D2", "#DCCCB0", 1, 20, false, 0))
 	preview.add_child(icon_frame)
 	var icon_margin := MarginContainer.new()
-	puff_margins(icon_margin, 14, 14, 14, 14)
+	puff_margins(icon_margin, 16, 16, 16, 16)
 	icon_frame.add_child(icon_margin)
 	bag_icon = PuffItemIcon.new()
 	icon_margin.add_child(bag_icon)
@@ -814,26 +845,41 @@ func _build_bag_panel() -> void:
 	info.add_theme_constant_override("separation", 3)
 	info.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	preview.add_child(info)
-	bag_name_label = _label("", 28, PuffTheme.INK, true)
+	bag_name_label = _label("", 30, PuffTheme.INK, true)
 	info.add_child(bag_name_label)
-	bag_value_label = _label("", 14, PuffTheme.TEAL, true)
+	bag_value_label = _label("", 16, PuffTheme.TEAL, true)
 	info.add_child(bag_value_label)
-	var tip := _label("能量核心是返航必需物，别把它丢掉。", 12, PuffTheme.INK_SOFT, false)
-	tip.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	info.add_child(tip)
-	box.add_child(_spacer(4))
-	bag_swap_button = PuffTheme.make_button("换下最低价值", PuffTheme.CORAL, true, 18, 58)
+	bag_desc_label = _label("", 15, PuffTheme.INK_SOFT, false)
+	bag_desc_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	info.add_child(bag_desc_label)
+	box.add_child(_spacer(2))
+	bag_inventory_label = _label("", 14, PuffTheme.INK_SOFT, false)
+	bag_inventory_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	bag_inventory_label.custom_minimum_size = Vector2(0, 40)
+	box.add_child(bag_inventory_label)
+	box.add_child(_spacer(2))
+	bag_swap_button = PuffTheme.make_button("换下最低价值", PuffTheme.CORAL, true, 20, 62)
 	bag_swap_button.pressed.connect(_bag_pick.bind("swap"))
 	box.add_child(bag_swap_button)
-	bag_partner_button = PuffTheme.make_button("交给豆豆", PuffTheme.MINT, false, 18, 54)
+	bag_swap_detail = _label("", 13, PuffTheme.INK_SOFT, false)
+	bag_swap_detail.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	box.add_child(bag_swap_detail)
+	bag_partner_button = PuffTheme.make_button("交给豆豆", PuffTheme.MINT, false, 20, 56)
 	bag_partner_button.pressed.connect(_bag_pick.bind("partner"))
 	box.add_child(bag_partner_button)
-	var ignore := PuffTheme.make_button("不拾取，留在原地", PuffTheme.TEAL, false, 16, 48)
+	var ignore := PuffTheme.make_button("先放着，回头再捡", PuffTheme.TEAL, false, 18, 50)
 	ignore.pressed.connect(_bag_pick.bind("drop"))
 	box.add_child(ignore)
 	box.add_child(_expander())
-	var note := _label("豆豆能额外带 2 格物资，返航失败也会保留。", 11, PuffTheme.INK_SOFT, false)
+	var note := _label("豆豆能额外带 2 格物资，返航失败也会尽量保留。", 13, PuffTheme.INK_SOFT, false)
 	box.add_child(note)
+
+
+func _inventory_summary(inv: PuffInventory, capacity: int) -> String:
+	var names: Array[String] = []
+	for item in inv.items:
+		names.append(str(item.get("name", "物资")))
+	return "背包 %d/%d：%s" % [inv.used_slots(), capacity, "、".join(names) if not names.is_empty() else "空"]
 
 
 func show_bag_prompt(run_sim: PuffRunSim) -> void:
@@ -844,25 +890,33 @@ func show_bag_prompt(run_sim: PuffRunSim) -> void:
 	bag_icon.set_item(template)
 	bag_name_label.text = str(template.get("name", "物资"))
 	var rarity_color := str(template.get("rarity_color", "#5BC0BE"))
-	bag_value_label.text = "%s · %d 星星币 · 占 %d 格" % [str(template.get("rarity_name", "普通")), int(template.get("value", 0)), int(template.get("slots", 1))]
-	bag_value_label.add_theme_color_override("font_color", PuffTheme.color(rarity_color))
+	var slots := maxi(1, int(template.get("slots", 1)))
+	var value := int(template.get("value", 0))
+	bag_value_label.text = "%s · %d 分 · 占 %d 格 · 每格 %d" % [str(template.get("rarity_name", "普通")), value, slots, int(round(float(value) / float(slots)))]
+	bag_value_label.add_theme_color_override("font_color", PuffTheme.color(_rarity_ink(rarity_color)))
+	bag_desc_label.text = "%s  ·  %s" % [str(template.get("desc", "")), "核心是返航必需物，不能丢。" if str(template.get("id", "")) == "core" else "先看背包再决定。"]
+	bag_inventory_label.text = _inventory_summary(run_sim.inventory, run_sim.inventory.capacity) + "
+" + _inventory_summary(run_sim.partner_inventory, run_sim.partner_inventory.capacity).replace("背包", "豆豆")
 	var plan: Dictionary = run_sim.swap_plan_for_pending()
 	var plan_entries: Array = plan.get("entries", [])
 	bag_swap_button.disabled = not bool(plan.get("fits", false))
 	if bag_swap_button.disabled:
 		bag_swap_button.text = "换不下：需要再腾 %d 格" % int(plan.get("need", 0))
+		bag_swap_detail.text = "核心不能丢；豆豆也放不下时，选择“先放着”，回头再来拿。"
 	elif plan_entries.is_empty():
 		bag_swap_button.text = "直接收进背包"
-	elif plan_entries.size() == 1:
-		var only: Dictionary = plan_entries[0]
-		bag_swap_button.text = "换下「%s」（%d）" % [str(only.get("name", "")), int(only.get("value", 0))]
+		bag_swap_detail.text = "背包还有空位，收下后 %d/%d 格。" % [run_sim.inventory.used_slots() + slots, run_sim.inventory.capacity]
 	else:
-		bag_swap_button.text = "换下 %d 件，腾 %d 格" % [plan_entries.size(), int(plan.get("freed", 0))]
+		var names: Array[String] = []
+		for item in plan_entries:
+			names.append(str(item.get("name", "物资")))
+		bag_swap_button.text = "换下「%s」" % names[0] if names.size() == 1 else "换下 %d 件，腾 %d 格" % [names.size(), int(plan.get("freed", 0))]
+		bag_swap_detail.text = "会放下：%s · 换后 %d/%d 格" % ["、".join(names), run_sim.inventory.used_slots() - int(plan.get("freed", 0)) + slots, run_sim.inventory.capacity]
 	bag_partner_button.disabled = not run_sim.can_partner_take_pending()
 	if bag_partner_button.disabled:
 		bag_partner_button.text = "交给豆豆（只剩 %d 格）" % run_sim.partner_inventory.free_slots()
 	else:
-		bag_partner_button.text = "交给豆豆（%d/2 格）" % run_sim.partner_inventory.used_slots()
+		bag_partner_button.text = "交给豆豆（现在 %d/2 格）" % run_sim.partner_inventory.used_slots()
 	run_hud.set_bag_open(true)
 	run_hud.set_enabled(false)
 	_show_overlay(bag_panel, "bag", 0.6)
@@ -874,15 +928,15 @@ func _bag_pick(mode: String) -> void:
 
 
 func _build_info_panel() -> void:
-	info_panel = _make_overlay_panel(Vector2(780, 540), "#FFF8E8")
+	info_panel = _make_overlay_panel(Vector2(900, 600), "#FFF8E8")
 	var margin := MarginContainer.new()
 	puff_margins(margin, 30, 24, 30, 24)
 	info_panel.add_child(margin)
 	var box := VBoxContainer.new()
 	box.add_theme_constant_override("separation", 8)
 	margin.add_child(box)
-	box.add_child(_label("怎么玩", 32, PuffTheme.INK, true))
-	var intro := _label("这是一局“搜、选、带回”的 2.5D 斜俯视回收行动。上下左右都能走，没有受伤演出，也没有失败惩罚视频。", 14, PuffTheme.INK_SOFT, false)
+	box.add_child(_label("怎么玩", 36, PuffTheme.INK, true))
+	var intro := _label("这是一局“搜、选、带回”的 2.5D 斜俯视回收行动。被打到只会闪一下护盾，不会出现吓人的画面。盾盾正面很硬，绕侧或用声波。", 16, PuffTheme.INK_SOFT, false)
 	intro.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	box.add_child(intro)
 	box.add_child(_spacer(6))
@@ -891,13 +945,14 @@ func _build_info_panel() -> void:
 	box.add_child(row)
 	row.add_child(_info_step("1", "探索搜集", "上下左右探索房间，靠近物资自动拾取。背包只有 6 格，豆豆还能带 2 格。", "#FFF0D2"))
 	row.add_child(_info_step("2", "开枪开路", "8 把原创枪械任选 2 把。自动瞄准帮你跟住机器人，护盾机器人要绕侧或用工具。", "#E9F8EF"))
-	row.add_child(_info_step("3", "返航", "核心在右下回收塔最里间。带回至少 1 枚，在左上码头返航门里站 2.5 秒；失败也会保住豆豆的物资。", "#FFE9E2"))
+	row.add_child(_info_step("3", "返航", "核心在右下回收塔最里间。带回至少 1 枚，在左上码头返航门里站 2.5 秒；失败也会尽量保住物资。", "#FFE9E2"))
 	box.add_child(_spacer(6))
-	var controls := _label("触屏：左手拖动移动，右手开火 / 跳跃 / 换枪 / 工具。\n键盘：A D 移动，空格跳跃，J 开火，Q 换枪，E 工具，R 换弹，Esc 暂停。", 12, PuffTheme.INK_SOFT, false)
+	var controls := _label("触屏：左侧摇杆移动，右侧开火 / 冲刺 / 换枪 / 工具。
+键盘：WASD 或方向键移动，空格冲刺，J 开火，Q 换枪，E 工具，R 换弹，Esc 暂停。", 14, PuffTheme.INK_SOFT, false)
 	controls.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	box.add_child(controls)
 	box.add_child(_expander())
-	var close := PuffTheme.make_button("知道了", PuffTheme.CORAL, true, 22, 54)
+	var close := PuffTheme.make_button("知道了", PuffTheme.CORAL, true, 24, 58)
 	close.pressed.connect(_hide_overlay)
 	box.add_child(close)
 
@@ -912,12 +967,12 @@ func _info_step(number: String, title: String, body: String, bg: String) -> Pane
 	var box := VBoxContainer.new()
 	box.add_theme_constant_override("separation", 4)
 	margin.add_child(box)
-	var number_label := _label(number, 28, PuffTheme.CORAL, true)
+	var number_label := _label(number, 30, PuffTheme.CORAL, true)
 	box.add_child(number_label)
-	box.add_child(_label(title, 18, PuffTheme.INK, true))
-	var body_label := _label(body, 12, PuffTheme.INK_SOFT, false)
+	box.add_child(_label(title, 20, PuffTheme.INK, true))
+	var body_label := _label(body, 14, PuffTheme.INK_SOFT, false)
 	body_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	body_label.custom_minimum_size = Vector2(0, 120)
+	body_label.custom_minimum_size = Vector2(0, 140)
 	box.add_child(body_label)
 	return panel
 
@@ -927,7 +982,7 @@ func show_info() -> void:
 
 
 func _build_result_panel() -> void:
-	result_panel = _make_overlay_panel(Vector2(880, 560), "#FFF8E8")
+	result_panel = _make_overlay_panel(Vector2(920, 600), "#FFF8E8")
 	var margin := MarginContainer.new()
 	puff_margins(margin, 28, 24, 28, 22)
 	result_panel.add_child(margin)
@@ -939,39 +994,68 @@ func _build_result_panel() -> void:
 	main_row.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	box.add_child(main_row)
 	var left := VBoxContainer.new()
-	left.custom_minimum_size = Vector2(350, 0)
+	left.custom_minimum_size = Vector2(380, 0)
 	left.add_theme_constant_override("separation", 4)
 	main_row.add_child(left)
-	result_title = _label("返航成功", 34, PuffTheme.TEAL, true)
+	result_title = _label("返航成功", 38, PuffTheme.TEAL, true)
 	left.add_child(result_title)
-	result_message = _label("", 14, PuffTheme.INK_SOFT, false)
+	result_message = _label("", 16, PuffTheme.INK_SOFT, false)
 	result_message.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	result_message.custom_minimum_size = Vector2(350, 48)
+	result_message.custom_minimum_size = Vector2(380, 52)
 	left.add_child(result_message)
-	result_score = _label("0", 54, PuffTheme.CORAL, true)
+	result_score = _label("0", 58, PuffTheme.CORAL, true)
 	left.add_child(result_score)
+	var grade_row := HBoxContainer.new()
+	grade_row.add_theme_constant_override("separation", 10)
+	left.add_child(grade_row)
+	result_stars = _label("★★★", 28, PuffTheme.YELLOW, true)
+	grade_row.add_child(result_stars)
+	result_grade = _label("", 17, PuffTheme.TEAL, true)
+	result_grade.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	grade_row.add_child(result_grade)
 	var badge_row := HBoxContainer.new()
 	badge_row.add_theme_constant_override("separation", 8)
 	left.add_child(badge_row)
 	result_badge_panel = PanelContainer.new()
 	result_badge_panel.add_theme_stylebox_override("panel", PuffTheme.stylebox("#E7F7EF", "#B7D8C4", 1, 12, false, 0))
 	var badge_margin := MarginContainer.new()
-	puff_margins(badge_margin, 9, 3, 9, 3)
+	puff_margins(badge_margin, 10, 3, 10, 3)
 	result_badge_panel.add_child(badge_margin)
-	result_badge = _label("新纪录", 12, PuffTheme.TEAL, true)
+	result_badge = _label("新纪录", 14, PuffTheme.TEAL, true)
 	badge_margin.add_child(result_badge)
 	badge_row.add_child(result_badge_panel)
-	left.add_child(_spacer(2))
-	result_stats = _label("", 13, PuffTheme.INK_SOFT, false)
+	var stat_row := HBoxContainer.new()
+	stat_row.add_theme_constant_override("separation", 6)
+	left.add_child(stat_row)
+	for caption in ["击败", "命中率", "剩余", "带回"]:
+		var stat_pill := PanelContainer.new()
+		stat_pill.custom_minimum_size = Vector2(87, 58)
+		stat_pill.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		stat_pill.add_theme_stylebox_override("panel", PuffTheme.stylebox("#F2E9D6", "#E2D4B9", 1, 14, false, 0))
+		var stat_margin := MarginContainer.new()
+		puff_margins(stat_margin, 8, 5, 8, 5)
+		stat_pill.add_child(stat_margin)
+		var stat_box := VBoxContainer.new()
+		stat_box.add_theme_constant_override("separation", 0)
+		stat_margin.add_child(stat_box)
+		var stat_value := _label("-", 20, PuffTheme.INK, true)
+		stat_value.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		stat_box.add_child(stat_value)
+		var stat_caption := _label(caption, 12, PuffTheme.INK_SOFT, false)
+		stat_caption.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		stat_box.add_child(stat_caption)
+		stat_row.add_child(stat_pill)
+		result_stat_values.append(stat_value)
+	result_stats = _label("", 14, PuffTheme.INK_SOFT, false)
 	left.add_child(result_stats)
-	left.add_child(_spacer(4))
+	left.add_child(_spacer(2))
 	var best_note := PanelContainer.new()
 	best_note.add_theme_stylebox_override("panel", PuffTheme.stylebox("#E7F7EF", "", 0, 16, false, 0))
 	left.add_child(best_note)
 	var best_margin := MarginContainer.new()
 	puff_margins(best_margin, 14, 10, 14, 10)
 	best_note.add_child(best_margin)
-	result_note = _label("", 12, PuffTheme.INK, false)
+	result_note = _label("", 14, PuffTheme.INK, false)
 	result_note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	best_margin.add_child(result_note)
 	left.add_child(_expander())
@@ -979,7 +1063,7 @@ func _build_result_panel() -> void:
 	right.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	right.add_theme_constant_override("separation", 6)
 	main_row.add_child(right)
-	result_items_title = _label("带回清单", 18, PuffTheme.INK, true)
+	result_items_title = _label("带回清单", 20, PuffTheme.INK, true)
 	right.add_child(result_items_title)
 	result_items = GridContainer.new()
 	result_items.columns = 2
@@ -987,17 +1071,17 @@ func _build_result_panel() -> void:
 	result_items.add_theme_constant_override("v_separation", 7)
 	result_items.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	right.add_child(result_items)
-	result_empty = _label("背包空空的，但人回来了。", 13, PuffTheme.INK_SOFT, false)
+	result_empty = _label("背包空空的，但人回来了。", 15, PuffTheme.INK_SOFT, false)
 	result_empty.visible = false
 	right.add_child(result_empty)
 	var footer := HBoxContainer.new()
 	footer.add_theme_constant_override("separation", 12)
 	box.add_child(footer)
-	var retry := PuffTheme.make_button("再来一次", PuffTheme.CORAL, true, 22, 56)
+	var retry := PuffTheme.make_button("再来一次", PuffTheme.CORAL, true, 24, 60)
 	retry.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	retry.pressed.connect(func() -> void: retry_requested.emit())
 	footer.add_child(retry)
-	var home := PuffTheme.make_button("回港口", PuffTheme.TEAL, false, 20, 56)
+	var home := PuffTheme.make_button("回港口", PuffTheme.TEAL, false, 22, 60)
 	home.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	home.pressed.connect(func() -> void: home_requested.emit())
 	footer.add_child(home)
@@ -1008,40 +1092,62 @@ func show_result(result: Dictionary, best_before: int = 0) -> void:
 	run_hud.set_enabled(false)
 	var success := bool(result.get("success", false))
 	var reason := str(result.get("reason", "time"))
-	result_title.text = "返航成功" if success else ("巨像追上了" if reason == "pursuit" else ("护盾用完了" if reason == "shields" else "这次没赶上"))
+	result_title.text = "返航成功" if success else ("巨像追上了" if reason == "pursuit" else ("护盾被冲散了" if reason == "shields" else "这次没赶上"))
 	result_title.add_theme_color_override("font_color", PuffTheme.color(PuffTheme.TEAL if success else "#B56B56"))
-	if success:
-		result_message.text = "小泡和豆豆平安回到港口，带回的物资都记上了。"
-	elif reason == "pursuit":
-		result_message.text = "回收巨像把你们轻轻请回了港口。豆豆护住了能带的物资。"
-	elif reason == "shields":
-		result_message.text = "护盾被冲散了，豆豆把你们拉回港口。带回的物资都记上了。"
-	else:
-		result_message.text = "风暴先到了。豆豆把能带的物资都带回来了，下次再试。"
-	result_score.text = "%d 分" % int(result.get("score", 0))
-	var is_record := success and int(result.get("score", 0)) > best_before
-	if result_badge_panel != null:
-		result_badge_panel.visible = is_record
-	result_badge.text = "新纪录" if is_record else ""
 	var shots := int(result.get("shots", 0))
 	var hits := int(result.get("hits", 0))
 	var accuracy := 0 if shots <= 0 else int(round(float(hits) / float(shots) * 100.0))
 	var carried_count := (result.get("items", []) as Array).size() if success else (result.get("kept", []) as Array).size()
+	var score := int(result.get("score", 0))
+	if success:
+		result_message.text = "小泡和豆豆平安回到港口，带回的物资都记上了。"
+	elif reason == "pursuit":
+		result_message.text = "回收巨像赶上了。这次只带回 %d 件物资，先记住返航路线。" % carried_count
+	elif reason == "shields":
+		result_message.text = "护盾被冲散了，豆豆把你们拉回港口，这次只带回 %d 件物资。" % carried_count
+	else:
+		result_message.text = "风暴先到了。这次只带回 %d 件物资，下次再试。" % carried_count
+	result_score.text = "%d 分" % score
+	var stars := 0
+	var grade := "勇气可嘉"
+	if success:
+		if carried_count >= 6 or score >= 180:
+			stars = 3
+			grade = "满载而归"
+		elif carried_count >= 3 or score >= 120:
+			stars = 2
+			grade = "稳稳返航"
+		else:
+			stars = 1
+			grade = "安全返航"
+	result_stars.text = "★".repeat(stars) + "☆".repeat(3 - stars)
+	result_stars.visible = success
+	result_grade.text = grade
+	result_grade.add_theme_color_override("font_color", PuffTheme.color(PuffTheme.TEAL if success else "#B56B56"))
+	if result_stat_values.size() == 4:
+		result_stat_values[0].text = "%d" % int(result.get("kills", 0))
+		result_stat_values[1].text = "%d%%" % accuracy
+		result_stat_values[2].text = PuffTheme.format_time(float(result.get("time_left", 0.0)))
+		result_stat_values[3].text = "%d" % carried_count
+	var is_record := success and score > best_before
+	if result_badge_panel != null:
+		result_badge_panel.visible = is_record
+	result_badge.text = "新纪录" if is_record else ""
 	var collection: Dictionary = result.get("collection", {})
 	var collection_suffix := ""
 	if not collection.is_empty():
-		collection_suffix = " · 图鉴 %d/%d（+%d）" % [int(collection.get("found", 0)), int(collection.get("total", 0)), int(collection.get("new", 0))]
-	result_stats.text = "击败 %d 台机器人 · 命中率 %d%% · 剩余 %s · 带回 %d 件%s" % [
-		int(result.get("kills", 0)), accuracy, PuffTheme.format_time(float(result.get("time_left", 0.0))),
-		carried_count, collection_suffix
-	]
+		collection_suffix = "图鉴 %d/%d · 新发现 %d 种" % [int(collection.get("found", 0)), int(collection.get("total", 0)), int(collection.get("new", 0))]
+	result_stats.text = collection_suffix if collection_suffix != "" else "本局分数计入港口记录。"
 	if bool(result.get("has_core", false)):
-		result_note.text = "能量核心已登记。%s" % ("提前返航还有 %d 分奖励。" % int(result.get("bonus", 0)) if success and int(result.get("bonus", 0)) > 0 else "所有带回的物资都换成星星币。")
+		if success:
+			result_note.text = "能量核心已登记。%s" % ("提前返航还有 %d 分奖励。" % int(result.get("bonus", 0)) if int(result.get("bonus", 0)) > 0 else "带回的物资计入本局分数。")
+		else:
+			result_note.text = "能量核心被豆豆护住了，但这次没有真正返航；下次拿到核心后直接回码头。"
 	elif reason == "pursuit":
-		result_note.text = "核心被回收巨像收走了。豆豆护住了这 %d 件物资；先记住返航路线。" % (result.get("kept", []) as Array).size()
+		result_note.text = "核心被回收巨像收走了。下一次：拿到核心就先往左上码头走，别在回收塔久留。"
 	else:
-		result_note.text = "这次没有带回能量核心。豆豆说：下次先找到它，再逛也不迟。"
-	result_items_title.text = "带回清单" if success else "豆豆保住的物资"
+		result_note.text = "这次没有带回能量核心。下一次：先找到核心，再顺路逛。"
+	result_items_title.text = ("带回清单 · %d 件" % carried_count) if success else ("保住的物资 · %d 件" % carried_count)
 	for child in result_items.get_children():
 		child.queue_free()
 	var entries: Array = result.get("items", []) if success else result.get("kept", [])
@@ -1053,7 +1159,7 @@ func show_result(result: Dictionary, best_before: int = 0) -> void:
 
 func _result_item(item: Dictionary) -> PanelContainer:
 	var panel := PanelContainer.new()
-	panel.custom_minimum_size = Vector2(226, 54)
+	panel.custom_minimum_size = Vector2(226, 62)
 	var rarity_color := str(item.get("rarity_color", "#E4D3B8"))
 	panel.add_theme_stylebox_override("panel", PuffTheme.stylebox("#F2E9D6", rarity_color, 2, 14, false, 0))
 	var margin := MarginContainer.new()
@@ -1071,13 +1177,13 @@ func _result_item(item: Dictionary) -> PanelContainer:
 	text_box.add_theme_constant_override("separation", 0)
 	text_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	row.add_child(text_box)
-	text_box.add_child(_label(str(item.get("name", "")), 13, PuffTheme.INK, true))
-	text_box.add_child(_label("%s · %d 分" % [str(item.get("rarity_name", "普通")), int(item.get("value", 0))], 11, rarity_color, false))
+	text_box.add_child(_label(str(item.get("name", "")), 15, PuffTheme.INK, true))
+	text_box.add_child(_label("%s · %d 分" % [str(item.get("rarity_name", "普通")), int(item.get("value", 0))], 12, _rarity_ink(rarity_color), false))
 	return panel
 
 
 func _build_collection_panel() -> void:
-	collection_panel = _make_overlay_panel(Vector2(860, 560), "#FFF8E8")
+	collection_panel = _make_overlay_panel(Vector2(920, 600), "#FFF8E8")
 	var margin := MarginContainer.new()
 	puff_margins(margin, 28, 20, 28, 18)
 	collection_panel.add_child(margin)
@@ -1087,12 +1193,19 @@ func _build_collection_panel() -> void:
 	var header := HBoxContainer.new()
 	header.add_theme_constant_override("separation", 12)
 	box.add_child(header)
-	header.add_child(_label("回收图鉴", 32, PuffTheme.INK, true))
+	header.add_child(_label("回收图鉴", 36, PuffTheme.INK, true))
 	header.add_child(_expander())
-	collection_progress_label = _label("", 14, PuffTheme.TEAL, true)
+	collection_progress_label = _label("", 16, PuffTheme.TEAL, true)
 	header.add_child(collection_progress_label)
-	var subtitle := _label("真正带回港口才会登记；失败时豆豆护住的物资也算。", 12, PuffTheme.INK_SOFT, false)
+	var subtitle := _label("真正带回港口才会登记；失败时豆豆护住的物资也算。", 14, PuffTheme.INK_SOFT, false)
 	box.add_child(subtitle)
+	collection_progress_bar = ProgressBar.new()
+	collection_progress_bar.custom_minimum_size = Vector2(0, 12)
+	collection_progress_bar.show_percentage = false
+	collection_progress_bar.add_theme_stylebox_override("background", PuffTheme.stylebox("#E8DCC6", "", 0, 6, false, 0))
+	var fill_style := PuffTheme.stylebox(PuffTheme.TEAL, "", 0, 6, false, 0)
+	collection_progress_bar.add_theme_stylebox_override("fill", fill_style)
+	box.add_child(collection_progress_bar)
 	box.add_child(_spacer(2))
 	collection_grid = GridContainer.new()
 	collection_grid.columns = 2
@@ -1103,9 +1216,9 @@ func _build_collection_panel() -> void:
 	var footer := HBoxContainer.new()
 	footer.add_theme_constant_override("separation", 12)
 	box.add_child(footer)
-	footer.add_child(_label("拿到核心会惊动回收巨像，先记好返航路线。", 11, PuffTheme.INK_SOFT, false))
+	footer.add_child(_label("拿到核心会惊动回收巨像，先记好返航路线。", 13, PuffTheme.INK_SOFT, false))
 	footer.add_child(_expander())
-	var close := PuffTheme.make_button("回港口", PuffTheme.TEAL, false, 18, 46)
+	var close := PuffTheme.make_button("回港口", PuffTheme.TEAL, false, 20, 50)
 	close.custom_minimum_size.x = 150
 	close.pressed.connect(_hide_overlay)
 	footer.add_child(close)
@@ -1132,13 +1245,16 @@ func _refresh_collection() -> void:
 			found_count += count
 		collection_grid.add_child(_collection_card(item, count))
 	collection_progress_label.text = "已收集 %d/%d · 共带回 %d 件" % [found_total, items.size(), found_count]
+	if collection_progress_bar != null:
+		collection_progress_bar.max_value = items.size()
+		collection_progress_bar.value = found_total
 
 
 func _collection_card(item: Dictionary, count: int) -> PanelContainer:
 	var found := count > 0
 	var rarity_color := str(item.get("rarity_color", "#A8C7B5"))
 	var card := PanelContainer.new()
-	card.custom_minimum_size = Vector2(395, 68)
+	card.custom_minimum_size = Vector2(425, 76)
 	card.add_theme_stylebox_override("panel", PuffTheme.stylebox("#F4EAD6", rarity_color if found else "#D9CCB2", 2 if found else 1, 16, false, 0))
 	var margin := MarginContainer.new()
 	puff_margins(margin, 10, 6, 10, 6)
@@ -1146,22 +1262,32 @@ func _collection_card(item: Dictionary, count: int) -> PanelContainer:
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", 10)
 	margin.add_child(row)
-	var icon := PuffItemIcon.new()
-	icon.custom_minimum_size = Vector2(48, 48)
-	icon.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	icon.set_item(item)
-	icon.modulate = Color(1, 1, 1, 1) if found else Color(0.45, 0.5, 0.47, 0.52)
-	row.add_child(icon)
+	if found:
+		var icon := PuffItemIcon.new()
+		icon.custom_minimum_size = Vector2(48, 48)
+		icon.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		icon.set_item(item)
+		row.add_child(icon)
+	else:
+		var unknown := PanelContainer.new()
+		unknown.custom_minimum_size = Vector2(48, 48)
+		unknown.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		unknown.add_theme_stylebox_override("panel", PuffTheme.stylebox("#E8DCC6", "#D1C3A8", 1, 14, false, 0))
+		var q := _label("?", 26, PuffTheme.INK_SOFT, true)
+		q.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		q.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+		unknown.add_child(q)
+		row.add_child(unknown)
 	var info := VBoxContainer.new()
 	info.add_theme_constant_override("separation", 0)
 	info.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	row.add_child(info)
-	info.add_child(_label(str(item.get("name", "")) if found else "未发现", 16, PuffTheme.INK if found else PuffTheme.INK_SOFT, true))
+	info.add_child(_label(str(item.get("name", "")) if found else "未发现", 18, PuffTheme.INK if found else PuffTheme.INK_SOFT, true))
 	if found:
-		info.add_child(_label("%s · 已带回 %d 次" % [str(item.get("rarity_name", "普通")), count], 11, rarity_color, false))
+		info.add_child(_label(("NEW · 第一次带回" if count == 1 else "%s · 已带回 %d 次" % [str(item.get("rarity_name", "普通")), count]), 14, _rarity_ink(rarity_color), false))
 	else:
-		info.add_child(_label("继续探索回收港", 11, PuffTheme.INK_SOFT, false))
-	var value := _label(("%d 分" % int(item.get("value", 0))) if found else "?", 12, PuffTheme.TEAL if found else PuffTheme.INK_SOFT, true)
+		info.add_child(_label("继续探索回收港", 14, PuffTheme.INK_SOFT, false))
+	var value := _label(("%d 分" % int(item.get("value", 0))) if found else "?", 15, PuffTheme.TEAL if found else PuffTheme.INK_SOFT, true)
 	value.custom_minimum_size.x = 58
 	value.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	row.add_child(value)
@@ -1185,6 +1311,15 @@ func _show_overlay(panel: Control, kind: String = "", dim_alpha: float = 0.6) ->
 		item.visible = item == panel
 	overlay_dim.color = Color(0.04, 0.13, 0.12, dim_alpha)
 	overlay_host.visible = true
+	overlay_dim.modulate = Color(1, 1, 1, 0)
+	var dim_tween := create_tween()
+	dim_tween.tween_property(overlay_dim, "modulate:a", 1.0, 0.14)
+	panel.pivot_offset = panel.size * 0.5
+	panel.modulate = Color(1, 1, 1, 0)
+	panel.scale = Vector2(0.95, 0.95)
+	var panel_tween := create_tween().set_parallel(true)
+	panel_tween.tween_property(panel, "modulate:a", 1.0, 0.16)
+	panel_tween.tween_property(panel, "scale", Vector2.ONE, 0.16).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
 	if kind == "result":
 		run_hud.visible = false
 	elif run_hud.visible:

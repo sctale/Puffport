@@ -39,6 +39,13 @@ func _build() -> void:
 	# 侧舷警示条
 	for i in 3:
 		PuffMeshKit.box(body_root, Vector3(-1.2 + i * 1.0, -0.18, 1.24), Vector3(0.36, 0.16, 0.04), GOLD, Vector3(0, 0, 18), 0.25, "WarningStripe")
+	# 侧舷回收标志：让“回收”身份一眼看懂，不再依赖会被 HUD 压住的 3D 文字。
+	PuffMeshKit.cylinder(body_root, Vector3(-0.8, 0.28, 1.3), 0.42, 0.04, "#173C46", 16, Vector3(90, 0, 0), 0.0, "RecycleBadge")
+	for i in 3:
+		var angle := TAU * float(i) / 3.0 - PI * 0.5
+		var cx := -0.8 + cos(angle) * 0.18
+		var cy := 0.28 + sin(angle) * 0.18
+		PuffMeshKit.box(body_root, Vector3(cx, cy, 1.335), Vector3(0.22, 0.055, 0.025), CREAM, Vector3(0, 0, rad_to_deg(angle) + 28.0), 0.5, "RecycleArrow")
 	# 大眼探照灯（面向镜头一侧）
 	PuffMeshKit.cylinder(body_root, Vector3(1.05, 0.48, 1.16), 0.58, 0.12, TEAL_DARK, 12, Vector3(90, 0, 0), 0.0, "EyeRim")
 	PuffMeshKit.cylinder(body_root, Vector3(1.05, 0.48, 1.24), 0.42, 0.06, "#0E252B", 12, Vector3(90, 0, 0), 0.0, "EyeGlass")
@@ -53,7 +60,6 @@ func _build() -> void:
 	PuffMeshKit.cone(beacon, Vector3(0, 0, 0), 0.18, 0.38, GOLD, 6, Vector3.ZERO, 1.8, "BeaconLight")
 	for i in 2:
 		PuffMeshKit.box(beacon, Vector3(0, 0.32, 0), Vector3(0.06, 0.1, 0.8 if i == 0 else 0.06), "#FFE7A8", Vector3(0, i * 90, 0), 1.2, "BeaconWing")
-	PuffMeshKit.label3d(body_root, "回收", Vector3(-1.15, 0.55, 1.34), 68, CREAM, true, _font())
 	# 尾部推进器
 	for z in [-0.55, 0.55]:
 		PuffMeshKit.cylinder(body_root, Vector3(-2.35, -0.2, z), 0.3, 0.34, TEAL_DARK, 8, Vector3(0, 0, 90), 0.0, "JetPod")
@@ -85,12 +91,6 @@ func _build() -> void:
 	PuffMeshKit.heroify(self)
 
 
-func _font() -> Font:
-	if ResourceLoader.exists("res://assets/fonts/NotoSansSC-VF.ttf"):
-		return load("res://assets/fonts/NotoSansSC-VF.ttf") as Font
-	return null
-
-
 func update_from_sim(sim: PuffRunSim, delta: float) -> void:
 	var active := sim.pursuit_active and sim.state == "playing"
 	visible = active
@@ -98,10 +98,10 @@ func update_from_sim(sim: PuffRunSim, delta: float) -> void:
 		was_active = false
 		return
 	bob_time += delta
-	var target := Vector3(float(sim.player["x"]) - 4.2, 2.0, float(sim.player["y"]) - 3.0)
+	var target := Vector3(float(sim.player["x"]) - 5.4, 2.6, float(sim.player["y"]) - 0.8)
 	if not was_active:
 		global_position = target + Vector3(-2.0, 1.5, 1.5)
-		scale = Vector3.ONE * 1.08
+		scale = Vector3.ONE * 1.16
 		was_active = true
 	var speed := 1.0 - exp(-3.4 * delta)
 	global_position = global_position.lerp(target, speed)

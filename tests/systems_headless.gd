@@ -15,6 +15,7 @@ func _init() -> void:
 	_test_aim_directions()
 	_test_pending_pickup()
 	_test_repair_keeps_when_full()
+	_test_emergency_ammo()
 	_test_ignored_reset()
 	_test_pursuit()
 	if errors.is_empty():
@@ -282,6 +283,24 @@ func _test_repair_keeps_when_full() -> void:
 	sim.tick()
 	_check(sim.ammo_drops.is_empty(), "受伤后修理包没有被拾取")
 	_check(int(sim.player["shields"]) == cap, "修理包没有补回 1 格护盾")
+
+
+func _test_emergency_ammo() -> void:
+	var sim := PuffRunSim.new(9415, PuffData.default_loadout())
+	_disable_enemies(sim)
+	for weapon_state in sim.weapon_states:
+		weapon_state["mag"] = 0
+		weapon_state["reserve"] = 0
+	var got_event := false
+	for i in 330:
+		sim.tick()
+		for ev in sim.drain_events():
+			if str(ev.get("type", "")) == "emergency_ammo":
+				got_event = true
+		if got_event:
+			break
+	_check(got_event, "双枪打空后没有应急弹药")
+	_check(int(sim.current_weapon_state()["mag"]) > 0, "应急弹药没有装进当前弹匣")
 
 
 func _test_ignored_reset() -> void:

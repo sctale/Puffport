@@ -39,6 +39,8 @@ var gate_root: Node3D
 var gate_portal_mat: StandardMaterial3D
 var gate_beam_mat: StandardMaterial3D
 var gate_progress := 0.0
+var return_path_root: Node3D
+var return_path_built := false
 var rotators: Array[Dictionary] = []
 var level_zones: Array = []
 var current_zone_index := 0
@@ -163,6 +165,8 @@ func _reset_scene() -> void:
 	ammo_nodes.clear()
 	projectile_nodes.clear()
 	gate_root = null
+	return_path_root = null
+	return_path_built = false
 	gate_portal_mat = null
 	gate_beam_mat = null
 	gate_progress = 0.0
@@ -239,6 +243,16 @@ func _build_core_plinth() -> void:
 		var a := TAU * float(i) / 4.0 + PI * 0.25
 		PuffMeshKit.ico(root, Vector3(cos(a) * 1.45, 0.2, sin(a) * 1.45), 0.09, GOLD, 1.3, "PlinthLight")
 	PuffMeshKit.cylinder(root, Vector3(0, 0.26, 0), 0.55, 0.04, MINT, 16, Vector3.ZERO, 0.7, "CoreHalo")
+	var core_sky := StandardMaterial3D.new()
+	core_sky.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	core_sky.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	core_sky.albedo_color = Color(1.0, 0.76, 0.3, 0.12)
+	core_sky.emission_enabled = true
+	core_sky.emission = Color("#FFC24A")
+	core_sky.emission_energy_multiplier = 0.8
+	core_sky.cull_mode = BaseMaterial3D.CULL_DISABLED
+	var core_beam := PuffMeshKit.cylinder(root, Vector3(0, 2.2, 0), 0.12, 4.0, GOLD, 10, Vector3.ZERO, 0.0, "CoreSkyBeam")
+	core_beam.material_override = core_sky
 
 
 func _is_topdown() -> bool:
@@ -682,6 +696,50 @@ func _build_gate() -> void:
 	rotators.append({"node": portal, "kind": "pulse_scale", "phase": 0.0})
 
 
+func _build_return_path() -> void:
+	if return_path_root != null or level_root == null:
+		return
+	return_path_built = true
+	return_path_root = Node3D.new()
+	return_path_root.name = "ReturnPath"
+	level_root.add_child(return_path_root)
+	var points: Array[Vector2] = []
+	var core_pos := Vector2(58.0, 41.0)
+	for entry in sim.loot:
+		if str(entry.get("item", "")) == "core":
+			core_pos = Vector2(float(entry["x"]), float(entry["y"]))
+			break
+	points.append(core_pos)
+	for point in sim.geometry.bot_route_gate:
+		if points.is_empty() or points[points.size() - 1].distance_to(point) > 0.4:
+			points.append(point)
+	var gate: Dictionary = sim.level_data.get("return_gate", {})
+	var gate_pos := Vector2(float(gate.get("x", 6.0)), float(gate.get("y", 10.0)))
+	if points[points.size() - 1].distance_to(gate_pos) > 0.4:
+		points.append(gate_pos)
+	for i in maxi(0, points.size() - 1):
+		var a := points[i]
+		var b := points[i + 1]
+		var length := a.distance_to(b)
+		if length < 0.3:
+			continue
+		var dir := (b - a).normalized()
+		var line := PuffMeshKit.box_between(return_path_root, Vector3(a.x, 0.035, a.y), Vector3(b.x, 0.035, b.y), 0.12, "#9EE7D6", 1.5, "ReturnLine")
+		if line != null:
+			line.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		var count := maxi(1, int(length / 3.2))
+		for j in count:
+			var p := a + dir * (length * (float(j) + 0.5) / float(count))
+			var back := p - dir * 0.55
+			var perp := Vector2(-dir.y, dir.x) * 0.26
+			for side in [-1.0, 1.0]:
+				var wing: Vector2 = back + perp * side
+				var bar := PuffMeshKit.box_between(return_path_root, Vector3(wing.x, 0.05, wing.y), Vector3(p.x, 0.05, p.y), 0.11, "#FFD166", 2.0, "ReturnArrow")
+				if bar != null:
+					bar.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	return_path_root.visible = false
+
+
 func _build_topdown_gate() -> void:
 	var gate_data: Dictionary = sim.level_data.get("return_gate", {})
 	var gate_pos := Vector2(float(gate_data.get("x", 6.0)), float(gate_data.get("y", 8.0)))
@@ -711,6 +769,16 @@ func _build_topdown_gate() -> void:
 	gate_beam_mat.cull_mode = BaseMaterial3D.CULL_DISABLED
 	var beam := PuffMeshKit.cylinder(gate_root, Vector3(0, 1.25, 0), 1.05, 2.5, MINT, 16, Vector3.ZERO, 0.0, "GateBeam")
 	beam.material_override = gate_beam_mat
+	var sky_mat := StandardMaterial3D.new()
+	sky_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	sky_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	sky_mat.albedo_color = Color(0.62, 0.95, 0.86, 0.13)
+	sky_mat.emission_enabled = true
+	sky_mat.emission = Color("#9EE7D6")
+	sky_mat.emission_energy_multiplier = 0.6
+	sky_mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+	var sky_beam := PuffMeshKit.cylinder(gate_root, Vector3(0, 3.4, 0), 0.28, 6.2, MINT, 12, Vector3.ZERO, 0.0, "GateSkyBeam")
+	sky_beam.material_override = sky_mat
 	for x in [-1.8, 1.8]:
 		PuffMeshKit.box(gate_root, Vector3(x, 0.8, 0), Vector3(0.24, 1.6, 0.24), CREAM, Vector3.ZERO, 0.0, "GatePylon")
 		PuffMeshKit.box(gate_root, Vector3(x, 1.66, 0), Vector3(0.4, 0.18, 0.4), CORAL, Vector3.ZERO, 0.1, "GateCap")
@@ -1086,6 +1154,11 @@ func _update_run_views(delta: float) -> void:
 			root.position.y = float(entry["y"]) + sin(world_time * 2.8 + float(entry["x"])) * 0.06
 	_sync_ammo_drops()
 	_sync_projectiles()
+	var has_core: bool = sim.inventory.has_core() or sim.partner_inventory.has_core()
+	if has_core and not return_path_built:
+		_build_return_path()
+	if return_path_root != null:
+		return_path_root.visible = has_core
 	# 飞船/远景风扇等旋转
 	gate_progress = sim.gate_hold / maxf(0.001, float(sim.tuning.get("extract_hold", 2.5)))
 	if gate_root != null:
@@ -1224,6 +1297,8 @@ func handle_event(ev: Dictionary) -> void:
 			_spawn_sonic(Vector2(ev["position"]))
 		"ammo_pickup":
 			_spawn_ammo_pickup(Vector2(ev["position"]))
+		"emergency_ammo":
+			_spawn_ammo_pickup(Vector2(float(sim.player["x"]), float(sim.player["y"])))
 		"repair":
 			_spawn_repair_burst(Vector2(ev["position"]))
 		"gate_enter":
@@ -1365,6 +1440,23 @@ func _spawn_hit_burst(pos: Vector2, hex: String, shielded: bool, core: bool) -> 
 		var tween2 := create_tween()
 		tween2.tween_property(ring, "scale", Vector3(2.2, 2.2, 1.0), 0.2)
 		tween2.tween_callback(ring.queue_free)
+		var block_label := Label3D.new()
+		block_label.text = "被挡下"
+		block_label.font = ui_font
+		block_label.font_size = 48
+		block_label.pixel_size = 0.006
+		block_label.modulate = PuffTheme.color("#8FF5CF")
+		block_label.outline_modulate = Color(0.06, 0.14, 0.14, 1)
+		block_label.outline_size = 6
+		block_label.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+		block_label.no_depth_test = true
+		block_label.position = Vector3(0, 0.55, 0)
+		root.add_child(block_label)
+		var label_tween := create_tween()
+		label_tween.set_parallel(true)
+		label_tween.tween_property(block_label, "position:y", 1.1, 0.45)
+		label_tween.tween_property(block_label, "modulate:a", 0.0, 0.45)
+		label_tween.chain().tween_callback(block_label.queue_free)
 
 
 func _spawn_enemy_fragments(pos: Vector2, hex: String, accent: String) -> void:

@@ -253,13 +253,17 @@ static func _build_zone_labels(root: Node3D, level: Dictionary, font: Font) -> v
 		var y0 := float(zone.get("y0", 0.0)); var y1 := float(zone.get("y1", 1.0))
 		var cx := (x0 + x1) * 0.5
 		var cz := (y0 + y1) * 0.5
+		if str(zone.get("id", "")) == "dock":
+			# 码头牌和返航门都在左上，地面区名挪到出生点附近，避免叠字。
+			cx = 13.5
+			cz = 18.2
 		var label := Label3D.new()
 		label.text = str(zone.get("name", ""))
 		label.font = font
-		label.font_size = 64
+		label.font_size = 72
 		label.pixel_size = 0.006
-		label.modulate = Color(1, 1, 1, 0.28)
-		label.outline_modulate = Color(0.15, 0.3, 0.28, 0.18)
+		label.modulate = Color(1, 1, 1, 0.4)
+		label.outline_modulate = Color(0.15, 0.3, 0.28, 0.28)
 		label.outline_size = 3
 		label.billboard = BaseMaterial3D.BILLBOARD_ENABLED
 		label.no_depth_test = true

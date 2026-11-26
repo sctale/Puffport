@@ -153,7 +153,7 @@ func play_event(ev: Dictionary) -> void:
 			_play("fail", -2.0, 0.85)
 		"tool_used", "sonic_burst", "partner_net", "stun_burst", "magnet_pull":
 			_play("tool", 0.0, 0.8)
-		"ammo_pickup":
+		"ammo_pickup", "emergency_ammo":
 			_play("ammo", -3.0, 0.7)
 		"reload_start":
 			_play("reload", -5.0, 0.6)

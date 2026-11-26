@@ -77,8 +77,11 @@ func _build_can(hex: String, accent: String) -> void:
 	PuffMeshKit.cylinder(body_group, Vector3(0, 0.48, 0), 0.35, 0.58, hex, 9, Vector3.ZERO, 0.0, "CanBody")
 	PuffMeshKit.cylinder(body_group, Vector3(0, 0.78, 0), 0.37, 0.07, accent, 9, Vector3.ZERO, 0.15, "Lid")
 	PuffMeshKit.box(body_group, Vector3(0.31, 0.58, 0), Vector3(0.07, 0.2, 0.22), "#173C46", Vector3.ZERO, 0.0, "Face")
-	var eye := PuffMeshKit.sphere(body_group, Vector3(0.35, 0.6, 0), 0.055, "#FFF3D6", 7, 4, 1.4, "Eye")
-	eye.scale = Vector3(0.5, 1.0, 1.0)
+	for z in [-0.065, 0.065]:
+		var eye := PuffMeshKit.sphere(body_group, Vector3(0.35, 0.6, z), 0.052, "#FFF3D6", 7, 4, 1.4, "Eye")
+		eye.scale = Vector3(0.5, 1.0, 1.0)
+		PuffMeshKit.box(body_group, Vector3(0.362, 0.67, z), Vector3(0.025, 0.045, 0.075), "#173C46", Vector3(0, 0, 12 if z < 0.0 else -12), 0.0, "Brow")
+	PuffMeshKit.box(body_group, Vector3(0.363, 0.535, 0), Vector3(0.025, 0.028, 0.085), "#173C46", Vector3.ZERO, 0.0, "Mouth")
 	PuffMeshKit.box(body_group, Vector3(-0.02, 0.92, 0), Vector3(0.045, 0.24, 0.045), "#3A3E52", Vector3(0, 0, 14), 0.0, "Stem")
 	PuffMeshKit.ico(body_group, Vector3(-0.05, 1.06, 0), 0.06, accent, 0.9, "Bulb")
 	for z in [-0.2, 0.2]:
@@ -93,7 +96,9 @@ func _build_sprinkler(hex: String, accent: String) -> void:
 	PuffMeshKit.cylinder(body_group, Vector3(0, 0.75, 0), 0.2, 0.42, accent, 8, Vector3.ZERO, 0.0, "Neck")
 	PuffMeshKit.cylinder(body_group, Vector3(0, 0.98, 0), 0.31, 0.16, hex, 9, Vector3.ZERO, 0.0, "Head")
 	PuffMeshKit.cylinder(body_group, Vector3(0.33, 0.98, 0), 0.08, 0.32, "#3A3E52", 7, Vector3(0, 0, 90), 0.0, "Nozzle")
-	PuffMeshKit.sphere(body_group, Vector3(0.17, 1.02, 0), 0.07, "#FFF3D6", 7, 4, 1.2, "FaceEye")
+	PuffMeshKit.sphere(body_group, Vector3(0.17, 1.02, -0.06), 0.045, "#FFF3D6", 7, 4, 1.2, "FaceEye")
+	PuffMeshKit.sphere(body_group, Vector3(0.17, 1.02, 0.06), 0.045, "#FFF3D6", 7, 4, 1.2, "FaceEye2")
+	PuffMeshKit.box(body_group, Vector3(0.235, 1.075, 0), Vector3(0.025, 0.035, 0.2), "#173C46", Vector3(0, 0, -8), 0.0, "Brow")
 	PuffMeshKit.box(body_group, Vector3(0, 0.41, 0.27), Vector3(0.14, 0.28, 0.04), accent, Vector3.ZERO, 0.2, "Gauge")
 	PuffMeshKit.box(body_group, Vector3(-0.2, 0.88, 0.16), Vector3(0.05, 0.55, 0.05), "#3A3E52", Vector3(0, 0, 13), 0.0, "Antenna")
 	PuffMeshKit.ico(body_group, Vector3(-0.26, 1.16, 0.16), 0.06, accent, 1.4, "AntennaTip")
@@ -104,7 +109,9 @@ func _build_sprinkler(hex: String, accent: String) -> void:
 func _build_shield(hex: String, accent: String) -> void:
 	PuffMeshKit.box(body_group, Vector3(0, 0.55, 0), Vector3(0.75, 0.76, 0.78), hex, Vector3.ZERO, 0.0, "Block")
 	PuffMeshKit.box(body_group, Vector3(0, 0.55, 0), Vector3(0.52, 0.42, 0.56), "#173C46", Vector3.ZERO, 0.0, "VisorSlot")
-	PuffMeshKit.sphere(body_group, Vector3(0.24, 0.58, 0), 0.1, "#FFF3D6", 8, 4, 1.6, "Eye")
+	for z in [-0.13, 0.13]:
+		PuffMeshKit.sphere(body_group, Vector3(0.24, 0.58, z), 0.07, "#FFF3D6", 8, 4, 1.6, "Eye")
+		PuffMeshKit.box(body_group, Vector3(0.25, 0.66, z), Vector3(0.025, 0.05, 0.12), "#173C46", Vector3(0, 0, 10 if z < 0.0 else -10), 0.0, "Brow")
 	PuffMeshKit.box(body_group, Vector3(0.55, 0.54, 0), Vector3(0.1, 0.95, 1.5), accent, Vector3.ZERO, 0.1, "ShieldPlate")
 	PuffMeshKit.box(body_group, Vector3(0.61, 0.54, 0), Vector3(0.03, 0.58, 1.05), "#9EE7D6", Vector3.ZERO, 1.3, "ShieldCore")
 	for z in [-0.24, 0.24]:
@@ -117,7 +124,9 @@ func _build_flyer(hex: String, accent: String) -> void:
 	PuffMeshKit.sphere(body_group, Vector3(0, 0.36, 0), 0.34, hex, 8, 5, 0.0, "Balloon")
 	PuffMeshKit.cylinder(body_group, Vector3(0, 0.66, 0), 0.21, 0.08, accent, 8, Vector3.ZERO, 0.15, "Hat")
 	PuffMeshKit.box(body_group, Vector3(0.31, 0.34, 0), Vector3(0.06, 0.22, 0.23), "#173C46", Vector3.ZERO, 0.0, "Face")
-	PuffMeshKit.sphere(body_group, Vector3(0.355, 0.36, 0), 0.06, "#FFF3D6", 7, 4, 1.5, "Eye")
+	for z in [-0.07, 0.07]:
+		PuffMeshKit.sphere(body_group, Vector3(0.355, 0.36, z), 0.045, "#FFF3D6", 7, 4, 1.5, "Eye")
+	PuffMeshKit.box(body_group, Vector3(0.36, 0.285, 0), Vector3(0.02, 0.022, 0.08), "#173C46", Vector3.ZERO, 0.0, "Smile")
 	PuffMeshKit.ico(body_group, Vector3(0, 0.1, 0), 0.08, accent, 1.8, "BottomLight")
 	rotor = Node3D.new()
 	rotor.position = Vector3(0, 0.81, 0)

@@ -132,32 +132,29 @@ func _build() -> void:
 	head_group.name = "Head"
 	head_group.position = Vector3(0.015, 1.31, 0)
 	head_group.rotation.y = -0.34
-	head_group.scale = Vector3.ONE * 1.04
+	head_group.scale = Vector3.ONE * 1.08
 	torso.add_child(head_group)
 	PuffMeshKit.cylinder(head_group, Vector3(-0.03, -0.12, 0), 0.095, 0.12, CREAM_DEEP, 7, Vector3.ZERO, 0.0, "Neck")
 	var head := PuffMeshKit.ico(head_group, Vector3(0.08, 0.01, 0), 0.235, CREAM)
 	head.scale = Vector3(1.0, 1.0, 0.94)
 	var cheek := PuffMeshKit.ico(head_group, Vector3(0.04, -0.095, 0), 0.135, CREAM, 0.0, "Cheek")
 	cheek.scale = Vector3(1.0, 0.8, 0.95)
-	PuffMeshKit.ico(head_group, Vector3(0.17, -0.09, 0.14), 0.038, BLUSH, 0.0, "BlushNear")
-	PuffMeshKit.ico(head_group, Vector3(0.17, -0.09, -0.14), 0.038, BLUSH, 0.0, "BlushFar")
+	PuffMeshKit.ico(head_group, Vector3(0.17, -0.08, 0.15), 0.027, BLUSH, 0.0, "BlushNear")
+	PuffMeshKit.ico(head_group, Vector3(0.17, -0.08, -0.15), 0.027, BLUSH, 0.0, "BlushFar")
 	var hood := PuffMeshKit.ico(head_group, Vector3(-0.075, 0.075, 0), 0.245, CORAL, 0.0, "Hood")
 	hood.scale = Vector3(0.82, 0.9, 1.02)
 	PuffMeshKit.ico(head_group, Vector3(-0.13, 0.025, 0), 0.145, CORAL_DARK, 0.0, "HoodBack")
 	# 护目镜与眼睛
-	var visor := PuffMeshKit.box(head_group, Vector3(0.225, 0.035, 0), Vector3(0.07, 0.155, 0.31), VISOR, Vector3(0, 0, -4), 0.0, "VisorBand")
+	var visor := PuffMeshKit.box(head_group, Vector3(0.228, 0.035, 0), Vector3(0.075, 0.175, 0.34), VISOR, Vector3(0, 0, -4), 0.0, "VisorBand")
 	visor.scale = Vector3(1.0, 1.0, 1.0)
 	PuffMeshKit.box(head_group, Vector3(0.245, 0.118, 0), Vector3(0.04, 0.025, 0.33), GOLD, Vector3.ZERO, 0.25, "VisorTrim")
-	var eye := PuffMeshKit.sphere(head_group, Vector3(0.258, 0.035, 0.082), 0.052, CREAM, 7, 4, 1.9, "EyeL")
+	var eye := PuffMeshKit.sphere(head_group, Vector3(0.262, 0.038, 0.085), 0.06, CREAM, 7, 4, 1.9, "EyeL")
 	eye.scale = Vector3(0.42, 1.0, 1.18)
 	near_eye = eye
-	var far_eye := PuffMeshKit.sphere(head_group, Vector3(0.258, 0.035, -0.083), 0.04, CREAM, 7, 4, 1.8, "EyeR")
+	var far_eye := PuffMeshKit.sphere(head_group, Vector3(0.262, 0.038, -0.085), 0.046, CREAM, 7, 4, 1.8, "EyeR")
 	far_eye.scale = Vector3(0.42, 1.0, 1.18)
 	PuffMeshKit.ico(head_group, Vector3(0.268, 0.055, 0.105), 0.014, TEAL_DARK, 0.0, "Pupil")
-	PuffMeshKit.box(head_group, Vector3(0.246, -0.07, 0.02), Vector3(0.025, 0.018, 0.075), TEAL_DARK, Vector3(0, 0, 0), 0.0, "Smile")
 	# 小围嘴/呼吸口
-	PuffMeshKit.box(head_group, Vector3(0.2, -0.1, 0), Vector3(0.05, 0.07, 0.13), CREAM_DEEP, Vector3.ZERO, 0.0, "Snout")
-	PuffMeshKit.ico(head_group, Vector3(0.228, -0.1, 0.045), 0.024, TEAL_DARK, 0.0, "Nose")
 	# 耳罩 + 天线
 	for z in [-0.205, 0.205]:
 		PuffMeshKit.cylinder(head_group, Vector3(0.01, 0.0, z), 0.07, 0.04, GOLD, 8, Vector3(90, 0, 0), 0.1, "EarCup")
@@ -167,7 +164,6 @@ func _build() -> void:
 	head_group.add_child(antenna)
 	PuffMeshKit.cylinder(antenna, Vector3(0, 0.11, 0), 0.018, 0.25, TEAL_DARK, 5, Vector3(0, 0, -12), 0.0, "AntennaRod")
 	PuffMeshKit.ico(antenna, Vector3(-0.025, 0.25, 0), 0.045, GOLD, 1.6, "AntennaTip")
-	PuffMeshKit.ico(head_group, Vector3(-0.16, 0.08, 0.05), 0.06, CREAM_DEEP, 0.0, "HairTuft")
 
 	# 围巾：三节拖在身后，跑动时逐节延迟摆动。
 	var scarf_root := Node3D.new()

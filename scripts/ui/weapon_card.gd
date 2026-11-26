@@ -14,7 +14,7 @@ var badge_label: Label
 
 
 func _ready() -> void:
-	custom_minimum_size = Vector2(170, 164)
+	custom_minimum_size = Vector2(170, 156)
 	focus_mode = Control.FOCUS_NONE
 	mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
 	_apply_base_style()
@@ -44,7 +44,7 @@ func _ready() -> void:
 	rate_meter.size = Vector2(138, 14)
 	add_child(rate_meter)
 	mode_label = PuffTheme.make_label("", 10, PuffTheme.INK_SOFT, false)
-	mode_label.position = Vector2(8, 139)
+	mode_label.position = Vector2(8, 133)
 	mode_label.size = Vector2(154, 16)
 	mode_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	mode_label.mouse_filter = Control.MOUSE_FILTER_IGNORE

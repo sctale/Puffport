@@ -294,6 +294,8 @@ func _handle_events(events: Array[Dictionary]) -> void:
 				ui.push_toast("附近没有目标", "#FFF3D6", 1.2)
 			"dry_fire":
 				ui.push_toast("没弹药了，去找补给", "#FFD166", 1.5)
+			"emergency_ammo":
+				ui.push_toast("港口无人机送来应急弹药 +%d" % int(ev.get("amount", 0)), "#9EE7D6", 2.2)
 			"auto_switch":
 				ui.push_toast("自动换到副武器", "#FFF3D6", 1.0)
 			"bag_prompt":

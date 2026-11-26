@@ -88,6 +88,15 @@ func _run() -> void:
 	if tracer_x == null or absf(tracer_x.basis.z.normalized().x) < 0.9:
 		failures += 1
 		push_error("FLOW tracer not oriented along horizontal map axis")
+	# 拿到核心后必须点亮返航路线，且路线不是空的。
+	scene.sim.inventory.add_item(PuffData.items()["core"], "flow_path_core")
+	scene.world.update_view(0.0)
+	checks += 1
+	if scene.world.return_path_root == null or not scene.world.return_path_root.visible or scene.world.return_path_root.get_child_count() < 10:
+		failures += 1
+		push_error("FLOW return path missing after core pickup")
+	scene.sim.inventory.clear()
+	scene.world.update_view(0.0)
 	hud._handle_touch_down(Vector2(220, 520), 102)
 	hud._handle_drag(Vector2(280, 520), 102)
 	await process_frame

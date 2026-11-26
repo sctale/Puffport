@@ -39,20 +39,6 @@ func make_entry(template: Dictionary, source_id: String) -> Dictionary:
 	return entry
 
 
-func lowest_by_value() -> Dictionary:
-	# 仅供界面展示；核心永不作为可丢弃候选。
-	var low_index := -1
-	var low_value := INF
-	for i in items.size():
-		if str(items[i].get("id", "")) == "core":
-			continue
-		var value := float(items[i].get("value", 0))
-		if value < low_value:
-			low_value = value
-			low_index = i
-	return items[low_index] if low_index >= 0 else {}
-
-
 func plan_swap(template: Dictionary) -> Dictionary:
 	# 计算“为了放进新物资，需要放下哪些旧物资”。
 	# 规则：按价值/格从低到高腾格，核心永不丢；单件放不进时允许一次放下多件。
