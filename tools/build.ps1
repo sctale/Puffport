@@ -168,12 +168,18 @@ if (-not $SkipGates) {
     Write-Host "==> VERIFY numbers" -ForegroundColor Cyan
     $verify = Invoke-Godot @("--headless", "--path", $Proj, "--script", "res://tools/verify_numbers.gd")
     if ($verify -notmatch "VERIFY_OK") { throw "VERIFY_OK missing" }
+    Write-Host "==> DESIGN audit"
+    $design = Invoke-Godot @("--headless", "--path", $Proj, "--script", "res://tools/design_audit.gd")
+    if ($design -notmatch "DESIGN_OK") { throw "DESIGN_OK missing" }
     Write-Host "==> SIM 20 runs" -ForegroundColor Cyan
     $sim = Invoke-Godot @("--headless", "--path", $Proj, "--script", "res://tests/sim_headless.gd")
     if ($sim -notmatch "SIM_OK") { throw "SIM_OK missing" }
     Write-Host "==> SYSTEMS" -ForegroundColor Cyan
     $systems = Invoke-Godot @("--headless", "--path", $Proj, "--script", "res://tests/systems_headless.gd")
     if ($systems -notmatch "SYSTEMS_OK") { throw "SYSTEMS_OK missing" }
+    Write-Host "==> FLOW" -ForegroundColor Cyan
+    $flow = Invoke-Godot @("--headless", "--path", $Proj, "--script", "res://tests/flow_headless.gd")
+    if ($flow -notmatch "FLOW_OK") { throw "FLOW_OK missing" }
     Write-Host "==> WEAPONS 8" -ForegroundColor Cyan
     $weapons = Invoke-Godot @("--headless", "--path", $Proj, "--script", "res://tests/weapons_headless.gd")
     if ($weapons -notmatch "WEAPONS_OK") { throw "WEAPONS_OK missing" }

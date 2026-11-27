@@ -2,7 +2,7 @@ class_name PuffSaveStore
 extends RefCounted
 
 const SAVE_PATH := "user://puffport_save.json"
-const SCHEMA_VERSION := 2
+const SCHEMA_VERSION := 3
 
 var data: Dictionary = {}
 
@@ -24,6 +24,8 @@ func _defaults() -> Dictionary:
 		"last_loadout": PuffData.default_loadout(),
 		"tutorial_seen": false,
 		"sound_enabled": true,
+		"reduced_motion": false,
+		"large_text": false,
 		"collection": {}
 	}
 
@@ -57,6 +59,8 @@ func _validate() -> void:
 	data["sfx"] = clampf(float(data.get("sfx", 0.78)), 0.0, 1.0)
 	data["tutorial_seen"] = bool(data.get("tutorial_seen", false))
 	data["sound_enabled"] = bool(data.get("sound_enabled", true))
+	data["reduced_motion"] = bool(data.get("reduced_motion", false))
+	data["large_text"] = bool(data.get("large_text", false))
 	data["schema_version"] = SCHEMA_VERSION
 	var raw_collection: Variant = data.get("collection", {})
 	var clean_collection := {}
@@ -137,4 +141,10 @@ func record_result(result: Dictionary, loadout: Dictionary) -> Dictionary:
 func set_audio(music: float, sfx: float) -> void:
 	data["music"] = clampf(music, 0.0, 1.0)
 	data["sfx"] = clampf(sfx, 0.0, 1.0)
+	save_to_disk()
+
+
+func set_accessibility(reduced_motion: bool, large_text: bool) -> void:
+	data["reduced_motion"] = reduced_motion
+	data["large_text"] = large_text
 	save_to_disk()

@@ -5,7 +5,18 @@ extends SceneTree
 
 
 func _init() -> void:
+	call_deferred("_run")
+
+
+func _run() -> void:
 	var failures: Array[String] = []
+	var hit_signatures: Dictionary = {}
+	var world := PuffWorldView.new()
+	root.add_child(world)
+	var rig := PuffPlayerRig.new()
+	world.entity_root.add_child(rig)
+	rig.setup_weapons(PuffLoadout.new(PuffData.default_loadout()))
+	world.player_rig = rig
 	var weapons := PuffData.weapon_list()
 	for i in weapons.size():
 		var weapon: Dictionary = weapons[i]
@@ -26,11 +37,91 @@ func _init() -> void:
 		print("WEAPON %-9s shots=%d hits=%d ammo=%d" % [
 			id, sim.shots_fired, sim.shots_hit, int(sim.current_weapon_state()["mag"])
 		])
+		# 视觉接缝：每把枪都必须产生自己的弹道、枪口与命中签名。
+		world.handle_event({"type": "charge_start", "weapon": id})
+		world.handle_event({"type": "shot", "weapon": id, "color": str(weapon.get("color", "#FFD166")), "recoil": 1.0, "traces": [{"from": Vector2(2, 2), "to": Vector2(7, 2)}]})
+		world.handle_event({"type": "hit", "weapon": id, "position": Vector2(7, 2), "color": str(weapon.get("color", "#FFD166")), "dir": Vector2.RIGHT})
+		for effect in world.vfx_active:
+			var signature := str((effect["root"] as Node3D).get_meta("hit_signature", ""))
+			if not signature.is_empty():
+				hit_signatures[signature] = true
+		world._update_transient_fx(2.0)
 		if not ok:
+			print("WEAPON_FAIL %s shots=%d hits=%d" % [id, sim.shots_fired, sim.shots_hit])
 			failures.append(id)
+	var pool_ok := await _test_vfx_pool_limits(world)
+	var projectile_ok := _test_projectile_and_direction(world)
+	world.free()
+	print("VFX_SIGNATURES_OK count=%d pool=%s projectile=%s" % [hit_signatures.size(), str(pool_ok), str(projectile_ok)])
+	if hit_signatures.size() < 8 or not pool_ok or not projectile_ok:
+		failures.append("vfx_regression")
 	if failures.is_empty():
 		print("WEAPONS_OK count=%d" % weapons.size())
 		quit(0)
 	else:
 		print("WEAPONS_FAIL %s" % ",".join(PackedStringArray(failures)))
 		quit(1)
+
+
+func _test_vfx_pool_limits(world: PuffWorldView) -> bool:
+	var ok := true
+	var weapon_ids := ["smg", "lmg"]
+	for weapon_id in weapon_ids:
+		for burst in 2:
+			for i in 600:
+				world.handle_event({"type": "shot", "weapon": weapon_id, "color": "#FFD166", "recoil": 1.0, "traces": [{"from": Vector2(0, 0), "to": Vector2(5, 0)}]})
+			if world.vfx_active_count() > 128:
+				ok = false
+			world._update_transient_fx(2.0)
+			await process_frame
+			await process_frame
+			if burst == 0:
+				world.set_meta("settled_vfx_nodes", world.vfx_node_count())
+		if world.vfx_node_count() != int(world.get_meta("settled_vfx_nodes", -1)):
+			ok = false
+	if world.get_tree().get_processed_tweens().size() != 0:
+		ok = false
+	print("VFX_POOL %s active_cap=%d smg_lmg_nodes=%d tweens=%d" % ["OK" if ok else "FAIL", 128, world.vfx_node_count(), world.get_tree().get_processed_tweens().size()])
+	return ok
+
+
+func _test_projectile_and_direction(world: PuffWorldView) -> bool:
+	var ok := true
+	world.sim = PuffRunSim.new(9299, PuffData.default_loadout(), "range", true)
+	var projectile := {
+		"uid": 9001, "owner": "player", "kind": "grenade", "weapon": "launcher",
+		"pos": Vector2(8.0, 14.0), "vel": Vector2.RIGHT * 10.0, "age": 0.0,
+		"duration": 0.8, "color": "#82C4F4"
+	}
+	world.sim.projectiles = [projectile]
+	world._sync_projectiles()
+	var node: Node3D = world.projectile_nodes.get("9001")
+	ok = ok and node != null and bool(node.get_meta("whale_trail", false))
+	ok = ok and (node.get_meta("trail_segments", []) as Array).size() == 10
+	projectile["pos"] = Vector2(8.2, 14.0)
+	world._sync_projectiles()
+	var visible_segments := 0
+	for segment in node.get_meta("trail_segments", []):
+		if (segment as Node3D).visible:
+			visible_segments += 1
+	ok = ok and visible_segments == 1
+	world.sim.projectiles = []
+	world._sync_projectiles()
+	ok = ok and not node.visible and world.projectile_pool.size() == 1
+	projectile["uid"] = 9002
+	projectile["pos"] = Vector2(9.0, 14.0)
+	world.sim.projectiles = [projectile]
+	world._sync_projectiles()
+	ok = ok and world.projectile_nodes.get("9002") == node
+	ok = ok and (node.get_meta("trail_samples", []) as Array).size() == 1
+	world.sim.projectiles = []
+	world._sync_projectiles()
+	world.handle_event({"type": "enemy_shoot", "position": Vector2(10, 10), "dir": Vector2.UP, "color": "#F28C7A"})
+	var direction_ok := false
+	for effect in world.vfx_active:
+		var root := effect["root"] as Node3D
+		if str(root.get_meta("vfx_kind", "")) == "trace:line":
+			direction_ok = root.basis.z.normalized().distance_to(Vector3(0.0, 0.0, -1.0)) < 0.001
+	ok = ok and direction_ok
+	print("VFX_PROJECTILE_OK reused=%s trail_segments=%d enemy_dir=%s" % [str(world.projectile_pool.size() == 1), 10, str(direction_ok)])
+	return ok

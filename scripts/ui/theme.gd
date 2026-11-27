@@ -1,6 +1,7 @@
 class_name PuffTheme
 extends RefCounted
 
+# 旧色名保留给第三方表现脚本兼容；新增 UI 一律从 token 取色。
 const CREAM := "#FFF3D6"
 const PAPER := "#FFF9E9"
 const INK := "#214B4A"
@@ -17,6 +18,7 @@ const DANGER_SOFT := "#D96C5F"
 static var _font: Font
 static var _font_bold: Font
 static var _theme: Theme
+static var _theme_large_text := false
 
 
 static func font() -> Font:
@@ -37,6 +39,10 @@ static func font_bold() -> Font:
 	return _font_bold
 
 
+static func token_color(role: String, fallback: Color = Color.WHITE) -> Color:
+	return PuffDesignTokens.color(role, fallback)
+
+
 static func color(hex: String, fallback: Color = Color.WHITE) -> Color:
 	var value := hex.strip_edges()
 	if value.is_empty():
@@ -46,17 +52,41 @@ static func color(hex: String, fallback: Color = Color.WHITE) -> Color:
 	return Color.from_string(value, fallback)
 
 
-static func stylebox(bg_hex: String, border_hex: String = "", border_width: int = 0, radius: int = 18, shadow: bool = false, padding: int = 16) -> StyleBoxFlat:
+static func font_size(value: Variant, fallback_role: String = "body_md") -> int:
+	var requested: float = float(PuffDesignTokens.font_size(fallback_role, 24.0, PuffAccessibility.large_text))
+	if value is String:
+		requested = float(PuffDesignTokens.font_size(str(value), requested, PuffAccessibility.large_text))
+	else:
+		# 旧调用传入具体字号时，仍优先匹配最近的字号 token；未登记的小字号只做大字缩放。
+		var base := float(value)
+		var typography: Dictionary = PuffDesignTokens.data().get("typography", {})
+		var matched_role := ""
+		var matched_distance := INF
+		for role in typography:
+			var distance := absf(float(typography[role]) - base)
+			if distance < matched_distance:
+				matched_distance = distance
+				matched_role = str(role)
+		if matched_role != "" and matched_distance <= 2.0:
+			requested = float(PuffDesignTokens.font_size(matched_role, base, PuffAccessibility.large_text))
+		elif PuffAccessibility.large_text:
+			requested *= 1.25
+	return maxi(18, int(round(requested)))
+
+
+static func stylebox(bg_hex: String, border_hex: String = "", border_width: int = 0, radius: int = -1, shadow: bool = false, padding: int = -1) -> StyleBoxFlat:
 	var box := StyleBoxFlat.new()
 	box.bg_color = color(bg_hex)
-	box.corner_radius_top_left = radius
-	box.corner_radius_top_right = radius
-	box.corner_radius_bottom_left = radius
-	box.corner_radius_bottom_right = radius
-	box.content_margin_left = padding
-	box.content_margin_right = padding
-	box.content_margin_top = padding
-	box.content_margin_bottom = padding
+	var actual_radius := PuffDesignTokens.radius("md", 16) if radius < 0 else radius
+	var actual_padding := int(PuffDesignTokens.spacing("md", 16)) if padding < 0 else padding
+	box.corner_radius_top_left = actual_radius
+	box.corner_radius_top_right = actual_radius
+	box.corner_radius_bottom_left = actual_radius
+	box.corner_radius_bottom_right = actual_radius
+	box.content_margin_left = actual_padding
+	box.content_margin_right = actual_padding
+	box.content_margin_top = actual_padding
+	box.content_margin_bottom = actual_padding
 	if border_width > 0 and border_hex != "":
 		box.border_width_left = border_width
 		box.border_width_right = border_width
@@ -64,64 +94,119 @@ static func stylebox(bg_hex: String, border_hex: String = "", border_width: int 
 		box.border_width_bottom = border_width
 		box.border_color = color(border_hex)
 	if shadow:
-		box.shadow_color = Color(0.08, 0.17, 0.16, 0.18)
-		box.shadow_size = 8
-		box.shadow_offset = Vector2(0, 4)
+		var elevation: Dictionary = PuffDesignTokens.data().get("elevation", {})
+		box.shadow_color = token_color("overlay", color(str(elevation.get("shadow_color", "#102E2C"))))
+		box.shadow_color.a = float(elevation.get("shadow_alpha", 0.18))
+		box.shadow_size = int(elevation.get("shadow_size", 8))
+		box.shadow_offset = Vector2(0, float(elevation.get("shadow_offset_y", 4)))
 	return box
 
 
 static func apply_theme(control: Control) -> void:
-	if _theme == null:
-		_theme = Theme.new()
-		_theme.default_font = font()
-		_theme.default_font_size = 24
-		_theme.set_color("font_color", "Label", color(INK))
-		_theme.set_color("font_color", "Button", color(INK))
-		_theme.set_font("font", "Button", font())
-		_theme.set_font("font", "Label", font())
-		_theme.set_font_size("font_size", "Button", 24)
-		_theme.set_font_size("font_size", "Label", 24)
-		_theme.set_stylebox("normal", "Button", _button_style(TEAL, 1.0, false))
-		_theme.set_stylebox("hover", "Button", _button_style(TEAL, 1.08, false))
-		_theme.set_stylebox("pressed", "Button", _button_style(TEAL, 0.9, false))
-		_theme.set_stylebox("disabled", "Button", _button_style("#8FA7A2", 1.0, false))
+	if _theme == null or _theme_large_text != PuffAccessibility.large_text:
+		_build_theme()
 	control.theme = _theme
 
 
-static func _button_style(accent: String, brightness: float, filled: bool) -> StyleBoxFlat:
-	var accent_color := color(accent)
+static func refresh_accessibility(control: Control) -> void:
+	# 已创建的节点不能靠静态变量自动变大；按记录的基础字号重新计算。
+	_theme = null
+	_build_theme()
+	if control == null:
+		return
+	control.theme = _theme
+	for node in control.find_children("*", "", true, false):
+		if node is Label and node.has_meta("puff_font_size"):
+			node.add_theme_font_size_override("font_size", font_size(node.get_meta("puff_font_size")))
+		elif node is Button and node.has_meta("puff_font_size"):
+			node.add_theme_font_size_override("font_size", font_size(node.get_meta("puff_font_size"), "button_md"))
+		elif node is RichTextLabel and node.has_meta("puff_font_size"):
+			node.add_theme_font_size_override("normal_font_size", font_size(node.get_meta("puff_font_size")))
+	if control is Label and control.has_meta("puff_font_size"):
+		control.add_theme_font_size_override("font_size", font_size(control.get_meta("puff_font_size")))
+	elif control is Button and control.has_meta("puff_font_size"):
+		control.add_theme_font_size_override("font_size", font_size(control.get_meta("puff_font_size"), "button_md"))
+	elif control is RichTextLabel and control.has_meta("puff_font_size"):
+		control.add_theme_font_size_override("normal_font_size", font_size(control.get_meta("puff_font_size")))
+
+
+static func _build_theme() -> void:
+	_theme_large_text = PuffAccessibility.large_text
+	_theme = Theme.new()
+	_theme.default_font = font()
+	_theme.default_font_size = font_size("body_md")
+	_theme.set_color("font_color", "Label", token_color("ink"))
+	_theme.set_color("font_color", "Button", token_color("ink"))
+	_theme.set_font("font", "Button", font())
+	_theme.set_font("font", "Label", font())
+	_theme.set_font_size("font_size", "Button", font_size("button_md"))
+	_theme.set_font_size("font_size", "Label", font_size("body_md"))
+	_theme.set_stylebox("normal", "Button", _button_style("", 1.0, false))
+	_theme.set_stylebox("hover", "Button", _button_style("", 1.08, false))
+	_theme.set_stylebox("pressed", "Button", _button_style("", 0.9, false))
+	_theme.set_stylebox("disabled", "Button", _button_style("", 1.0, false, true))
+	_theme.set_stylebox("focus", "Button", _focus_style())
+
+
+static func _focus_style() -> StyleBoxFlat:
+	var focus := stylebox("", token_color("focus").to_html(), 4, PuffDesignTokens.radius("sm", 12), false, int(PuffDesignTokens.spacing("md", 16)))
+	focus.bg_color = Color(0, 0, 0, 0)
+	return focus
+
+
+static func _button_style(accent: String, brightness: float, filled: bool, disabled: bool = false) -> StyleBoxFlat:
+	var accent_color := token_color("coral_action") if accent == "" else color(accent)
+	if disabled:
+		var box := stylebox(token_color("surface").to_html(), token_color("border").to_html(), 1, PuffDesignTokens.radius("md", 16), false, int(PuffDesignTokens.spacing("md", 16)))
+		box.content_margin_top += int(PuffDesignTokens.spacing("sm", 12))
+		box.content_margin_bottom += int(PuffDesignTokens.spacing("sm", 12))
+		return box
 	if filled:
 		var bg := accent_color.lightened(0.04) if brightness >= 1.0 else accent_color.darkened(0.08)
-		var box := stylebox(bg.to_html(), "", 0, 18, true, 18)
-		box.content_margin_top = 12
-		box.content_margin_bottom = 12
+		if brightness > 1.0:
+			bg = accent_color.lightened(0.08)
+		var box := stylebox(bg.to_html(), "", 0, PuffDesignTokens.radius("md", 16), true, int(PuffDesignTokens.spacing("md", 16)))
+		box.content_margin_top += int(PuffDesignTokens.spacing("sm", 12))
+		box.content_margin_bottom += int(PuffDesignTokens.spacing("sm", 12))
+		if brightness < 1.0:
+			# 按压时内容下沉、底色变暗，不依赖颜色单独传达状态。
+			box.content_margin_top += int(PuffDesignTokens.spacing("xxs", 4))
+			box.content_margin_bottom = maxi(0, box.content_margin_bottom - int(PuffDesignTokens.spacing("xxs", 4)))
 		return box
-	var box := stylebox(PAPER, accent, 2, 18, false, 16)
-	box.content_margin_top = 10
-	box.content_margin_bottom = 10
+	var box := stylebox(token_color("surface").to_html(), accent_color.darkened(0.12).to_html(), 2, PuffDesignTokens.radius("md", 16), false, int(PuffDesignTokens.spacing("md", 16)))
+	box.content_margin_top += int(PuffDesignTokens.spacing("sm", 12))
+	box.content_margin_bottom += int(PuffDesignTokens.spacing("sm", 12))
+	if brightness > 1.0:
+		box.bg_color = token_color("surface_elevated")
+	elif brightness < 1.0:
+		box.bg_color = token_color("surface_mint")
+		box.content_margin_top += int(PuffDesignTokens.spacing("xxs", 4))
+		box.content_margin_bottom = maxi(0, box.content_margin_bottom - int(PuffDesignTokens.spacing("xxs", 4)))
 	return box
 
 
-static func make_label(text: String, font_size: int = 24, ink: String = INK, bold: bool = false) -> Label:
+static func make_label(text: String, font_size: Variant = "body_md", ink: String = "", bold: bool = false) -> Label:
 	var label := Label.new()
 	label.text = text
-	label.add_theme_font_size_override("font_size", maxi(18, font_size))
+	label.set_meta("puff_font_size", font_size)
+	label.add_theme_font_size_override("font_size", PuffTheme.font_size(font_size))
 	label.add_theme_font_override("font", font_bold() if bold else font())
-	label.add_theme_color_override("font_color", color(ink))
+	label.add_theme_color_override("font_color", token_color("ink") if ink == "" else color(ink))
 	label.add_theme_constant_override("outline_size", 0)
 	label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	return label
 
 
-static func make_rich(text: String, font_size: int = 20, ink: String = INK_SOFT, bold: bool = false) -> RichTextLabel:
+static func make_rich(text: String, font_size: Variant = "body_sm", ink: String = "", bold: bool = false) -> RichTextLabel:
 	var label := RichTextLabel.new()
 	label.bbcode_enabled = true
 	label.text = text
 	label.fit_content = true
 	label.scroll_active = false
-	label.add_theme_font_size_override("normal_font_size", maxi(18, font_size))
+	label.set_meta("puff_font_size", font_size)
+	label.add_theme_font_size_override("normal_font_size", PuffTheme.font_size(font_size))
 	label.add_theme_font_override("normal_font", font_bold() if bold else font())
-	label.add_theme_color_override("default_color", color(ink))
+	label.add_theme_color_override("default_color", token_color("ink_soft") if ink == "" else color(ink))
 	return label
 
 
@@ -131,33 +216,41 @@ static func is_light(hex: String) -> bool:
 
 
 static func text_on(hex: String) -> String:
-	return INK if is_light(hex) else CREAM
+	return token_color("ink").to_html() if is_light(hex) else token_color("surface").to_html()
 
 
-static func make_button(text: String, accent: String = CORAL, filled: bool = true, font_size: int = 24, min_height: float = 58.0) -> Button:
+static func make_button(text: String, accent: String = "", filled: bool = true, font_size: Variant = "button_md", min_height: float = -1.0) -> Button:
 	var button := Button.new()
 	button.text = text
-	button.custom_minimum_size.y = maxf(56.0, min_height)
+	button.set_meta("puff_font_size", font_size)
+	button.custom_minimum_size.y = maxf(PuffDesignTokens.touch_min(), min_height)
 	button.add_theme_font_override("font", font_bold())
-	button.add_theme_font_size_override("font_size", maxi(20, font_size))
-	button.add_theme_color_override("font_color", color(text_on(accent)) if filled else color(INK))
-	button.add_theme_color_override("font_hover_color", color(text_on(accent)) if filled else color(TEAL))
-	button.add_theme_color_override("font_pressed_color", color(text_on(accent)) if filled else color(TEAL))
-	button.add_theme_color_override("font_disabled_color", Color(1, 1, 1, 0.65) if filled else Color(0.35, 0.45, 0.43, 0.7))
+	button.add_theme_font_size_override("font_size", PuffTheme.font_size(font_size, "button_md"))
+	button.add_theme_color_override("font_color", color(text_on(accent)) if filled and accent != "" else token_color("ink"))
+	button.add_theme_color_override("font_hover_color", color(text_on(accent)) if filled and accent != "" else token_color("ink"))
+	button.add_theme_color_override("font_pressed_color", color(text_on(accent)) if filled and accent != "" else token_color("ink"))
+	button.add_theme_color_override("font_focus_color", color(text_on(accent)) if filled and accent != "" else token_color("ink"))
+	button.add_theme_color_override("font_disabled_color", token_color("ink_soft"))
 	button.add_theme_stylebox_override("normal", _button_style(accent, 1.0, filled))
 	button.add_theme_stylebox_override("hover", _button_style(accent, 1.08, filled))
 	button.add_theme_stylebox_override("pressed", _button_style(accent, 0.9, filled))
-	var disabled := _button_style(accent, 1.0, filled)
-	disabled.bg_color = color(accent).darkened(0.15) if filled else color("#ECE6D6")
-	button.add_theme_stylebox_override("disabled", disabled)
-	button.focus_mode = Control.FOCUS_NONE
+	button.add_theme_stylebox_override("disabled", _button_style(accent, 1.0, filled, true))
+	button.add_theme_stylebox_override("focus", _focus_style())
+	var clean_name := text.replace("\n", " ").strip_edges()
+	button.accessibility_name = clean_name
+	button.accessibility_description = "按下“%s”按钮" % clean_name
+	button.focus_mode = Control.FOCUS_ALL
 	button.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
 	return button
 
 
-static func make_panel(bg: String = PAPER, border: String = "#E5D8BE", border_width: int = 1, radius: int = 24, shadow: bool = true) -> PanelContainer:
+static func make_panel(bg: String = "", border: String = "", border_width: int = 1, radius: int = -1, shadow: bool = true) -> PanelContainer:
 	var panel := PanelContainer.new()
-	panel.add_theme_stylebox_override("panel", stylebox(bg, border, border_width, radius, shadow, 0))
+	panel.add_theme_stylebox_override("panel", stylebox(
+		token_color("surface").to_html() if bg == "" else bg,
+		token_color("border").to_html() if border == "" else border,
+		border_width, radius, shadow, 0
+	))
 	return panel
 
 

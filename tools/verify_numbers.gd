@@ -295,6 +295,16 @@ func _verify_tuning_and_simulation() -> void:
 	_check(not is_nan(float(sim_a.player["x"])) and not is_nan(float(sim_a.player["y"])), "玩家坐标出现 NaN")
 	_check(sim_a.enemies.size() == PuffData.level("level_01").get("enemies", []).size(), "模拟生成敌人数不一致")
 	_check(str(sim_a.geometry.zone_at(spawn).get("name", "")) != "", "出生点不在任何区域")
+	var map_root := Node3D.new()
+	root.add_child(map_root)
+	var level_data := PuffData.level("level_01")
+	PuffTopdownMap.build(map_root, level_data, null)
+	var blocker_count := 0
+	for wall in level_data.get("walls", []):
+		if str(wall.get("kind", "")) == "blocker":
+			blocker_count += 1
+	_check(PuffTopdownMap.blocker_visual_count == blocker_count, "隐形碰撞体缺少对应可见表现")
+	map_root.queue_free()
 
 	# 输入方向契约：屏幕向上 = 地图 y-，屏幕向右 = x+；斜向不加速。
 	var dir_sim := PuffRunSim.new(9010, PuffData.default_loadout())

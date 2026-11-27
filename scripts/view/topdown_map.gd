@@ -12,12 +12,14 @@ const MINT := "#7FE3D4"
 const CORAL := "#F06B52"
 const PIPE := "#7A9AA6"
 static var _shadow_mat: StandardMaterial3D
+static var blocker_visual_count := 0
 
 
 static func build(parent: Node3D, level: Dictionary, font: Font) -> Node3D:
 	var root := Node3D.new()
 	root.name = "TopdownMap"
 	parent.add_child(root)
+	blocker_visual_count = 0
 	var width := float(level.get("width", 72.0))
 	var height := float(level.get("height", 52.0))
 	_build_island_base(root, width, height)
@@ -161,6 +163,7 @@ static func _build_wall(root: Node3D, wall: Dictionary) -> void:
 	var h := float(wall.get("height", 1.7))
 	var kind := str(wall.get("kind", "wall"))
 	if kind == "blocker":
+		_step_blocker(root, wall)
 		return
 	var trim := CREAM
 	var body := "#3D5F5B"
@@ -225,6 +228,29 @@ static func _build_wall(root: Node3D, wall: Dictionary) -> void:
 			var px := lerpf(x0, x1, t) if along_x else cx
 			var pz := cz if along_x else lerpf(y0, y1, t)
 			PuffMeshKit.ico(root, Vector3(px, h + 0.15, pz), 0.07, GOLD, 1.2, "WallLight")
+
+
+static func _step_blocker(root: Node3D, wall: Dictionary) -> void:
+	var x0 := float(wall.get("x0", 0.0)); var x1 := float(wall.get("x1", x0))
+	var y0 := float(wall.get("y0", 0.0)); var y1 := float(wall.get("y1", y0))
+	var sx := maxf(0.1, x1 - x0)
+	var sz := maxf(0.1, y1 - y0)
+	var h := maxf(0.2, float(wall.get("height", 1.0)))
+	var blocker := Node3D.new()
+	blocker.name = "BlockerVisual"
+	blocker.position = Vector3((x0 + x1) * 0.5, 0.0, (y0 + y1) * 0.5)
+	blocker.set_meta("collision_size", Vector2(sx, sz))
+	root.add_child(blocker)
+	var body := PuffMeshKit.box(blocker, Vector3(0, h * 0.5, 0), Vector3(sx, h, sz), "#C99A6B", Vector3.ZERO, 0.0, "BlockerBody")
+	body.material_override = PuffMeshKit.material("#C99A6B", 0.0, false, false, "painted")
+	PuffMeshKit.box(blocker, Vector3(0, h + 0.04, 0), Vector3(sx + 0.04, 0.08, sz + 0.04), "#8A6F5B", Vector3.ZERO, 0.0, "BlockerCap")
+	if sx >= sz:
+		for side in [-1.0, 1.0]:
+			PuffMeshKit.box(blocker, Vector3(side * sx * 0.32, h * 0.55, sz * 0.51), Vector3(sx * 0.18, 0.1, 0.025), GOLD, Vector3(0, 0, 18), 0.2, "BlockerStripe")
+	else:
+		PuffMeshKit.box(blocker, Vector3(0, h * 0.5, sz * 0.51), Vector3(sx * 0.16, h * 0.72, 0.025), "#6C8B98", Vector3.ZERO, 0.0, "BlockerStrap")
+		PuffMeshKit.box(blocker, Vector3(sx * 0.2, h * 0.58, sz * 0.52), Vector3(sx * 0.28, h * 0.22, 0.02), "#E7C9A5", Vector3(0, 0, -8), 0.0, "BlockerPatch")
+	blocker_visual_count += 1
 
 
 static func _step_pipe(root: Node3D, wall: Dictionary) -> void:

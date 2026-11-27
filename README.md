@@ -10,10 +10,17 @@
 
 ## 下载
 
-- GitHub Releases：https://github.com/sctale/Puffport/releases/tag/v0.5.1
+- GitHub Releases：https://github.com/sctale/Puffport/releases/tag/v0.6.0
 - SCTale 工坊下载页：https://pocket-workshop-oepevwxacy6.qoder.zone/#puffport
-- 本地最新 APK：`Puffport-v0.5.1.apk`（Android arm64，42.01 MB，versionCode 8，SHA-256 `f6788a9dfa17a98d945a8e46efd1d38f22d8b3795d9e393261299392ba1e9848`）
+- 本地最新 APK：`Puffport-v0.6.0.apk`（Android arm64，42.06 MB，versionCode 9，SHA-256 `6fb78e260d304ac16b1a812555c070d6398acb42467f5d8aafe78969940a0a6c`）
 - 当前 Android 验收状态：x86_64 模拟器已安装、触屏移动/开火/换枪、成功与失败结算走通；arm64 真机触屏待下载者首轮补验。
+
+## v0.6.0：Design Review 全面修复
+
+- 修复隐形碰撞、枪体重复、巨像贴地、返回栈和透明 overdraw。
+- 玩家与机器人动作完整起止；8 枪特效分化并加入完整生命周期。
+- UI 支持键盘焦点、可访问名称、大字模式和减少动画；对比度、字号、触控与选中状态全面提升。
+- 建立正式 `DESIGN.md`、`SCREEN_SPEC.md`、`design.qa.yaml` 与统一 token。
 
 ## v0.5.1：地面手感、大字号 UI 与武器特效
 
@@ -134,25 +141,33 @@ python tools\audio_gen.py
 # keystore.properties
 
 # 一键：导入资产 → 全部门禁 → 导出签名 APK → 校验 → 根目录 Puffport-v<版本>.apk
-powershell -ExecutionPolicy Bypass -File .\tools\build.ps1 -VersionCode 8
+powershell -ExecutionPolicy Bypass -File .\tools\build.ps1 -VersionCode 9
 ```
 
-构建脚本只使用本地流程，**没有 GitHub Actions**。APK 固定命名为 `Puffport-v<version>.apk`，签名证书 `CN=Puffport`，包名 `com.sctale.puffport`。v0.5.1 使用 `-VersionCode 8`。
+构建脚本只使用本地流程，**没有 GitHub Actions**。APK 固定命名为 `Puffport-v<version>.apk`，签名证书 `CN=Puffport`，包名 `com.sctale.puffport`。v0.6.0 使用 `-VersionCode 9`。
 
 ## 测试与门禁
 
 ```powershell
-godot --headless --path . --script res://tools/verify_numbers.gd   # VERIFY_OK 497
+godot --headless --path . --script res://tools/verify_numbers.gd   # VERIFY_OK 498
 godot --headless --path . --script res://tests/sim_headless.gd     # SIM_OK 20 局
 godot --headless --path . --script res://tests/weapons_headless.gd # WEAPONS_OK 8 把
-godot --headless --path . --script res://tests/systems_headless.gd # SYSTEMS_OK 58
-godot --headless --path . --script res://tests/flow_headless.gd    # FLOW_OK 40
-python tools\content_check.py                                     # CONTENT_OK 34
+godot --headless --path . --script res://tests/systems_headless.gd # SYSTEMS_OK 103
+godot --headless --path . --script res://tests/flow_headless.gd    # FLOW_OK 48
+godot --headless --path . --script res://tools/design_audit.gd     # DESIGN_OK 17
+python tools\content_check.py                                     # CONTENT_OK 37
 python tools\shot_check.py                                        # SHOT_OK 15
 godot --headless --path . --script res://tools/art_report.gd      # ART_OK 8
 ```
 
 自动化之外还必须验收：APK 签名 v2/v3、包名、versionCode/name、`arm64-v8a`、无 INTERNET 权限、横屏、首次冷启动与成功/失败一局。固定截图保存在 `docs/shots/`（不进入 Git）。
+
+## 设计系统与无障碍
+
+- 正式设计契约：`DESIGN.md`；页面与状态规范：`SCREEN_SPEC.md`；Design QA 配置：`design.qa.yaml`。
+- 语义色、字号、间距、圆角、材质、动效与触控尺寸统一来自 `data/design_tokens.json`。
+- 支持键盘焦点、可访问名称、大字模式与减少动画；设置随本地存档持久化。
+- 构建前运行 `godot --headless --path . --script res://tools/design_audit.gd`，校验对比度、字号、触控、枪体与碰撞表现。
 
 ## 目录
 

@@ -43,6 +43,10 @@ var gait := 0.0
 var gait_strength := 0.0
 var dash_blend := 0.0
 var recoil := 0.0
+var recoil_age := 1.0
+var recoil_power := 1.0
+var action_charge := 0.0
+var action_reload := 0.0
 var aim_angle := 0.0
 var current_weapon := 0
 var facing := 1
@@ -124,7 +128,7 @@ func _build() -> void:
 	glass.emission_enabled = true
 	glass.emission = Color(MINT)
 	glass.emission_energy_multiplier = 0.32
-	glass.cull_mode = BaseMaterial3D.CULL_DISABLED
+	glass.cull_mode = BaseMaterial3D.CULL_BACK
 	bubble_globe.material_override = glass
 	var bubble_rng := RandomNumberGenerator.new()
 	bubble_rng.seed = 941
@@ -220,7 +224,7 @@ func _build() -> void:
 	shield_mat.emission_enabled = true
 	shield_mat.emission = Color("#9EE7D6")
 	shield_mat.emission_energy_multiplier = 0.25
-	shield_mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+	shield_mat.cull_mode = BaseMaterial3D.CULL_BACK
 	shield_bubble.material_override = shield_mat
 	shield_bubble.visible = false
 	flash_overlay = PuffMeshKit.ico(self, Vector3(0, 0.85, 0), 0.62, "#FFFFFF", 0.0, "FlashOverlay")
@@ -276,6 +280,8 @@ func _refresh_weapon_visibility() -> void:
 func update_from_sim(sim: PuffRunSim, delta: float) -> void:
 	home_mode = false
 	breath_time += delta
+	var reduced := PuffAccessibility.reduced_motion
+	var idle_time := 0.0 if reduced else breath_time
 	var p := sim.player
 	var render_pos := sim.render_position(p)
 	global_position = Vector3(render_pos.x, 0.0, render_pos.y)
@@ -289,63 +295,82 @@ func update_from_sim(sim: PuffRunSim, delta: float) -> void:
 	# 步态相位由逻辑位移推进，低帧率不会跳相位；停止只衰减步幅，不把相位倒转回零。
 	gait = sim.render_scalar(p, "walk_time")
 	gait_strength = lerpf(gait_strength, 1.0 if moving else 0.0, 1.0 - exp(-float(sim.tuning.get("gait_strength_response", 10.0)) * delta))
-	var swing := sin(gait) * 0.6 * gait_strength
+	var swing := sin(gait) * 0.6 * gait_strength if not reduced else 0.0
 	leg_left.rotation.z = swing + 0.04 * (1.0 - gait_strength)
 	leg_right.rotation.z = -swing - 0.04 * (1.0 - gait_strength)
-	var bob := sin(gait * 2.0) * 0.024 * gait_strength
+	var bob := sin(gait * 2.0) * 0.024 * gait_strength if not reduced else 0.0
 	bounce.position.y = bob
 	dash_blend = lerpf(dash_blend, 1.0 if dash_active else 0.0, 1.0 - exp(-float(sim.tuning.get("dash_blend_response", 16.0)) * delta))
+	if last_on_ground and not bool(p.get("on_ground", true)):
+		land_press = 1.0
 	if dash_prev and not dash_active:
 		land_press = 1.0
+	last_on_ground = bool(p.get("on_ground", true))
 	dash_prev = dash_active
 	land_press = maxf(0.0, land_press - delta * float(sim.tuning.get("dash_land_response", 9.0)))
-	var stretch := dash_blend * float(sim.tuning.get("dash_stretch", 0.09))
-	var squash := land_press * float(sim.tuning.get("dash_land_squash", 0.04))
+	var stretch := dash_blend * float(sim.tuning.get("dash_stretch", 0.09)) if not reduced else 0.0
+	var squash := land_press * float(sim.tuning.get("dash_land_squash", 0.04)) if not reduced else 0.0
 	bounce.scale = Vector3(1.0 + stretch + squash, 1.0 - stretch - squash, 1.0 + stretch + squash)
 	visual_root.rotation.y = lerp_angle(visual_root.rotation.y, -face_angle, 1.0 - exp(-float(sim.tuning.get("turn_response", 14.0)) * delta))
 	torso.rotation.x = lerpf(torso.rotation.x, -0.12 * dash_blend - 0.04 * gait_strength, 1.0 - exp(-8.0 * delta))
-	torso.rotation.z = lerpf(torso.rotation.z, sin(gait) * 0.015 * gait_strength, 1.0 - exp(-8.0 * delta))
-	head_group.rotation.z = lerpf(head_group.rotation.z, sin(gait * 2.0 + 0.5) * 0.022, 1.0 - exp(-10.0 * delta))
+	torso.rotation.z = lerpf(torso.rotation.z, sin(gait) * 0.015 * gait_strength if not reduced else 0.0, 1.0 - exp(-8.0 * delta))
+	head_group.rotation.z = lerpf(head_group.rotation.z, sin(gait * 2.0 + 0.5) * 0.022 if not reduced else 0.0, 1.0 - exp(-10.0 * delta))
 	head_group.rotation.y = lerpf(head_group.rotation.y, 0.0, 1.0 - exp(-8.0 * delta))
 	blink_time += delta
 	if near_eye != null:
-		near_eye.scale.y = 0.2 if fmod(blink_time, 4.6) < 0.10 else 1.0
-	antenna.rotation.z = sin(breath_time * 5.2) * 0.08 - gait_strength * 0.1
+		near_eye.scale.y = 0.2 if not reduced and fmod(blink_time, 4.6) < 0.10 else 1.0
+	antenna.rotation.z = (sin(idle_time * 5.2) * 0.08 - gait_strength * 0.1) if not reduced else 0.0
 	for i in scarf.size():
-		var target := -0.1 - float(i) * 0.08 + sin(breath_time * 4.0 - float(i) * 0.7) * 0.05
+		var target := -0.1 - float(i) * 0.08 + (sin(idle_time * 4.0 - float(i) * 0.7) * 0.05 if not reduced else 0.0)
 		if moving:
 			target += (-0.26 - move_ratio * 0.12) * gait_strength
 		scarf[i].rotation.z = lerpf(scarf[i].rotation.z, target, 1.0 - exp(-(5.5 - float(i) * 0.8) * delta))
 	for bubble in inner_bubbles:
 		var node: MeshInstance3D = bubble["node"]
 		var base: Vector3 = bubble["base"]
-		node.position.y = base.y + sin(breath_time * float(bubble["speed"]) + float(bubble["phase"])) * 0.035
-		node.position.x = base.x + cos(breath_time * float(bubble["speed"]) * 0.7 + float(bubble["phase"])) * 0.018
+		node.position.y = base.y + (sin(idle_time * float(bubble["speed"]) + float(bubble["phase"])) * 0.035 if not reduced else 0.0)
+		node.position.x = base.x + (cos(idle_time * float(bubble["speed"]) * 0.7 + float(bubble["phase"])) * 0.018 if not reduced else 0.0)
+
+	# 动作层只读取模拟状态：移动是基础，开火/蓄力/换弹/受击在其上叠加，结束后回到同一基础姿态。
 	aim_angle = 0.0
-	recoil = maxf(0.0, recoil - delta * 6.5)
-	var recoil_offset := sin(recoil * PI) * 0.055
-	# 移动基础姿态 → 冲刺 → 开火后坐依次叠加，动作结束自然回到走路/待机。
+	recoil_age += delta
+	recoil = clampf(1.0 - recoil_age / float(sim.tuning.get("fire_feedback_duration", 0.22)), 0.0, 1.0)
+	var fire_envelope := 0.0
+	if recoil > 0.0 and not reduced:
+		fire_envelope = (1.0 - recoil) / 0.25 if recoil > 0.75 else recoil / 0.75
+	var recoil_offset := fire_envelope * 0.055 * recoil_power
+	var weapon_state: Dictionary = sim.current_weapon_state()
+	var stats: Dictionary = weapon_state.get("stats", {})
+	action_charge = float(weapon_state.get("charge", 0.0)) if float(stats.get("charge", 0.0)) > 0.0 else 0.0
+	var reload_left := float(weapon_state.get("reload_left", 0.0))
+	action_reload = sin(sim.reload_progress() * PI) if reload_left > 0.0 else 0.0
+	if reduced:
+		action_charge = 0.0
+		action_reload = 0.0
 	arm_left.rotation.z = lerpf(arm_left.rotation.z, 1.03 - recoil_offset * 0.25, 1.0 - exp(-12.0 * delta))
 	arm_right.rotation.z = lerpf(arm_right.rotation.z, 1.14 - recoil_offset * 0.45, 1.0 - exp(-12.0 * delta))
-	weapon_pivot.rotation.z = lerpf(weapon_pivot.rotation.z, -recoil_offset * 0.8, 1.0 - exp(-16.0 * delta))
-	weapon_pivot.position = Vector3(0.3 - recoil_offset * 0.7, 0.94, 0.3)
-	backpack.rotation.z = sin(gait * 2.0 + 0.6) * 0.025
+	arm_left.rotation.z += action_reload * 0.34 + action_charge * 0.12
+	arm_right.rotation.z += action_reload * 0.46 - action_charge * 0.18
+	torso.rotation.x += action_reload * 0.08 + action_charge * 0.035
+	weapon_pivot.rotation.z = lerpf(weapon_pivot.rotation.z, -recoil_offset * 0.8 - action_charge * 0.08 + action_reload * 0.24, 1.0 - exp(-16.0 * delta))
+	weapon_pivot.position = Vector3(0.3 - recoil_offset * 0.7 - action_charge * 0.05, 0.94 - action_reload * 0.16 - action_charge * 0.04, 0.3)
+	backpack.rotation.z = sin(gait * 2.0 + 0.6) * 0.025 if not reduced else 0.0
 	if current_weapon != sim.current_weapon:
 		current_weapon = sim.current_weapon
 		_refresh_weapon_visibility()
 	var invuln := float(p["invuln"]) > 0.0
 	shield_bubble.visible = invuln
 	if invuln:
-		var pulse := 1.0 + sin(Time.get_ticks_msec() * 0.018) * 0.035
+		var pulse := 1.0 + (sin(Time.get_ticks_msec() * 0.018) * 0.035 if not reduced else 0.0)
 		shield_bubble.scale = Vector3(pulse, pulse, pulse)
 	var hit_flash := float(p["hit_flash"])
 	flash_overlay.visible = hit_flash > 0.0
 	if hit_flash > 0.0:
-		var hit_press := clampf(hit_flash / 0.18, 0.0, 1.0) * float(sim.tuning.get("hit_squash", 0.05))
+		var hit_press := clampf(hit_flash / 0.18, 0.0, 1.0) * float(sim.tuning.get("hit_squash", 0.05)) if not reduced else 0.0
 		bounce.scale.x *= 1.0 - hit_press
 		bounce.scale.z *= 1.0 - hit_press
 		bounce.scale.y *= 1.0 + hit_press * 0.5
-		flash_overlay.scale = Vector3.ONE * (1.0 + hit_flash * 1.5)
+		flash_overlay.scale = Vector3.ONE if reduced else Vector3.ONE * (1.0 + hit_flash * 1.5)
 		flash_overlay.material_override = PuffMeshKit.material("#FFFFFF", 2.2, true)
 	last_hit_flash = hit_flash
 	shadow.visible = true
@@ -354,8 +379,16 @@ func update_from_sim(sim: PuffRunSim, delta: float) -> void:
 func update_home(delta: float, sim_time: float) -> void:
 	home_mode = true
 	breath_time += delta
+	recoil_age = 1.0
+	recoil = 0.0
+	action_charge = 0.0
+	action_reload = 0.0
+	dash_blend = 0.0
+	land_press = 0.0
+	var reduced := PuffAccessibility.reduced_motion
+	var idle_time := 0.0 if reduced else sim_time
 	visual_root.rotation.y = 0.0
-	var breathe := sin(sim_time * 2.2)
+	var breathe := sin(idle_time * 2.2)
 	bounce.position.y = breathe * 0.016
 	bounce.scale = Vector3(1.0 + breathe * 0.008, 1.0 - breathe * 0.01, 1.0 + breathe * 0.008)
 	leg_left.rotation.z = 0.06 + breathe * 0.01
@@ -363,28 +396,33 @@ func update_home(delta: float, sim_time: float) -> void:
 	arm_left.rotation.z = lerpf(arm_left.rotation.z, 0.08, 1.0 - exp(-6.0 * delta))
 	arm_right.rotation.z = lerpf(arm_right.rotation.z, 0.02, 1.0 - exp(-6.0 * delta))
 	torso.rotation.z = 0.0
+	torso.rotation.x = lerpf(torso.rotation.x, 0.0, 1.0 - exp(-8.0 * delta))
 	head_group.rotation.z = breathe * 0.025
 	head_group.rotation.y = lerpf(head_group.rotation.y, -0.36, 1.0 - exp(-6.0 * delta))
 	blink_time += delta
 	if near_eye != null:
-		near_eye.scale.y = 0.2 if fmod(blink_time, 3.8) < 0.12 else 1.0
-	antenna.rotation.z = sin(sim_time * 2.4) * 0.1
+		near_eye.scale.y = 0.2 if not reduced and fmod(blink_time, 3.8) < 0.12 else 1.0
+	antenna.rotation.z = sin(idle_time * 2.4) * 0.1
 	for i in scarf.size():
-		scarf[i].rotation.z = lerpf(scarf[i].rotation.z, -0.08 - float(i) * 0.05 + sin(sim_time * 1.6 - float(i) * 0.6) * 0.04, 1.0 - exp(-5.0 * delta))
+		scarf[i].rotation.z = lerpf(scarf[i].rotation.z, -0.08 - float(i) * 0.05 + sin(idle_time * 1.6 - float(i) * 0.6) * 0.04, 1.0 - exp(-5.0 * delta))
 	for bubble in inner_bubbles:
 		var node: MeshInstance3D = bubble["node"]
 		var base: Vector3 = bubble["base"]
-		node.position.y = base.y + sin(sim_time * float(bubble["speed"]) + float(bubble["phase"])) * 0.03
+		node.position.y = base.y + sin(idle_time * float(bubble["speed"]) + float(bubble["phase"])) * 0.03
 	backpack.rotation.z = breathe * 0.012
 	aim_angle = -0.05
 	weapon_pivot.rotation.z = lerpf(weapon_pivot.rotation.z, aim_angle, 1.0 - exp(-6.0 * delta))
+	weapon_pivot.position = Vector3(0.3, 0.94, 0.3)
 	shield_bubble.visible = false
 	flash_overlay.visible = false
 	shadow.visible = true
 
 
 func fire_feedback(power: float) -> void:
-	recoil = clampf(recoil + 0.5 + power * 0.08, 0.0, 1.0)
+	# 从零起峰再回收；连续射击也只重置短包络，不瞬间把枪跳到最大后坐。
+	recoil_age = 0.0
+	recoil = 1.0
+	recoil_power = clampf(power, 0.5, 2.0)
 
 
 func get_muzzle_global() -> Vector3:

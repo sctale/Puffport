@@ -8,6 +8,11 @@ var _accent := "#FFF3D6"
 
 
 func setup(weapon: Dictionary) -> void:
+	# 准备页往返会重复装配同一实例；先彻底拆除旧枪体，避免部件与枪口引用叠加。
+	muzzle = null
+	for child in get_children():
+		remove_child(child)
+		child.queue_free()
 	weapon_id = str(weapon.get("id", "rifle"))
 	_color = str(weapon.get("color", "#FFB870"))
 	_accent = str(weapon.get("accent", "#FFF3D6"))

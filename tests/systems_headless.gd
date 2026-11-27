@@ -8,6 +8,10 @@ var errors: Array[String] = []
 
 
 func _init() -> void:
+	call_deferred("_run")
+
+
+func _run() -> void:
 	_test_gate_success()
 	_test_gate_blocked()
 	_test_partner_net()
@@ -23,6 +27,7 @@ func _init() -> void:
 	_test_elite_enemy()
 	_test_ignored_reset()
 	_test_pursuit()
+	_test_visual_regressions()
 	if errors.is_empty():
 		print("SYSTEMS_OK checks=%d" % checks)
 		quit(0)
@@ -441,3 +446,214 @@ func _test_ignored_reset() -> void:
 	sim.player["y"] = 4.0
 	sim._update_loot()
 	_check(not bool(entry["ignored"]), "离开拾取圈后“先放着”没有恢复")
+
+
+func _test_visual_regressions() -> void:
+	_test_weapon_rebuild()
+	_test_player_action_layers()
+	_test_enemy_motion_and_direction()
+	_test_robot_lifecycle()
+	_test_giant_ground_contact()
+	_test_material_semantics()
+
+
+func _test_weapon_rebuild() -> void:
+	var visual := PuffWeaponVisual.new()
+	for weapon in PuffData.weapon_list():
+		var id := str(weapon["id"])
+		visual.setup(weapon)
+		var parts := visual.get_child_count()
+		var first_muzzle := visual.muzzle
+		visual.setup(weapon)
+		_check(visual.get_child_count() == parts and parts > 2, "枪体重建后部件数变化: " + id)
+		_check(visual.muzzle != null and visual.muzzle != first_muzzle, "枪体重建后 muzzle 引用未更新: " + id)
+	visual.free()
+
+
+func _test_player_action_layers() -> void:
+	var loadout := PuffData.default_loadout()
+	loadout["weapons"][0]["id"] = "rail"
+	var sim := PuffRunSim.new(9430, loadout, "range", true)
+	_disable_enemies(sim)
+	var rig := PuffPlayerRig.new()
+	root.add_child(rig)
+	rig.setup_weapons(sim.loadout)
+	sim.interp_alpha = 1.0
+	for i in 40:
+		rig.update_from_sim(sim, 1.0 / 60.0)
+	var base_position := rig.weapon_pivot.position
+	rig.fire_feedback(1.0)
+	rig.update_from_sim(sim, 0.0)
+	_check(rig.recoil > 0.99 and rig.weapon_pivot.position.is_equal_approx(base_position), "开火瞬间直接跳到最大后坐")
+	rig.update_from_sim(sim, 0.055)
+	_check(rig.weapon_pivot.position.x < base_position.x - 0.01, "开火短包络没有起峰")
+	for i in 30:
+		rig.update_from_sim(sim, 1.0 / 60.0)
+	_check(rig.weapon_pivot.position.is_equal_approx(base_position), "开火收尾没有回到移动基础姿态")
+
+	sim.set_fire(true)
+	for i in 12:
+		sim.tick()
+	rig.update_from_sim(sim, 1.0 / 60.0)
+	_check(rig.action_charge > 0.1 and rig.weapon_pivot.position.distance_to(base_position) > 0.01, "穿云蓄力没有姿态层")
+	sim.set_fire(false)
+	sim.tick()
+	for i in 30:
+		rig.update_from_sim(sim, 1.0 / 60.0)
+	_check(rig.action_charge == 0.0 and rig.weapon_pivot.position.is_equal_approx(base_position), "蓄力结束没有回到基础姿态")
+
+	var state: Dictionary = sim.current_weapon_state()
+	state["mag"] = 0
+	state["reserve"] = 10
+	sim.request_reload()
+	for i in 20:
+		sim.tick()
+	rig.update_from_sim(sim, 1.0 / 60.0)
+	_check(rig.action_reload > 0.1 and rig.weapon_pivot.position.y < base_position.y, "换弹没有独立姿态层")
+	for i in 180:
+		sim.tick()
+	for i in 30:
+		rig.update_from_sim(sim, 1.0 / 60.0)
+	_check(rig.action_reload == 0.0 and rig.weapon_pivot.position.is_equal_approx(base_position), "换弹收尾没有回到基础姿态")
+
+	sim.player["hit_flash"] = 0.18
+	rig.update_from_sim(sim, 1.0 / 60.0)
+	_check(rig.bounce.scale.x < 0.99 and rig.bounce.scale.y > 1.0, "玩家受击没有压缩")
+	sim.player["hit_flash"] = 0.0
+	rig.update_from_sim(sim, 1.0 / 60.0)
+	_check(rig.bounce.scale.is_equal_approx(Vector3.ONE), "受击收尾没有恢复体积")
+	sim.request_dash()
+	sim.tick()
+	for i in 8:
+		rig.update_from_sim(sim, 1.0 / 60.0)
+	_check(rig.dash_blend > 0.5 and rig.bounce.scale.y < 1.0, "冲刺没有 blend/拉伸层")
+	for i in 30:
+		sim.tick()
+	for i in 40:
+		rig.update_from_sim(sim, 1.0 / 60.0)
+	_check(rig.dash_blend < 0.01 and rig.bounce.scale.is_equal_approx(Vector3.ONE), "冲刺结束没有回到基础姿态")
+
+	PuffAccessibility.reduced_motion = true
+	rig.update_from_sim(sim, 1.0 / 60.0)
+	var reduced_pose := rig.weapon_pivot.position
+	rig.update_from_sim(sim, 1.0 / 60.0)
+	_check(rig.weapon_pivot.position.is_equal_approx(reduced_pose) and rig.antenna.rotation.z == 0.0, "减少动画仍播放持续动作")
+	PuffAccessibility.reduced_motion = false
+	rig.free()
+
+
+func _test_enemy_motion_and_direction() -> void:
+	var sim := PuffRunSim.new(9431)
+	_disable_enemies(sim)
+	var shooter: Dictionary = {}
+	for enemy in sim.enemies:
+		if str(enemy["behavior"]) == "shooter":
+			shooter = enemy
+			break
+	_check(not shooter.is_empty(), "关卡缺少射击机器人")
+	if shooter.is_empty():
+		return
+	shooter["alive"] = true
+	shooter["health"] = float(shooter["max_health"])
+	shooter["x"] = 24.0
+	shooter["y"] = 16.0
+	shooter["prev_x"] = 24.0
+	shooter["prev_y"] = 16.0
+	shooter["attack_cd"] = 0.0
+	sim.player["x"] = 20.0
+	sim.player["y"] = 16.0
+	sim.player["vx"] = 0.0
+	sim.player["vy"] = 0.0
+	sim.tick()
+	var saw_direction := false
+	for ev in sim.drain_events():
+		if str(ev.get("type", "")) == "enemy_shoot":
+			var dir: Vector2 = ev.get("dir", Vector2.ZERO)
+			_check(dir.x < -0.9 and absf(dir.y) < 0.1, "敌方射击事件没有真实方向")
+			saw_direction = true
+	_check(saw_direction, "射击机器人没有产生 enemy_shoot")
+	shooter["prev_x"] = float(shooter["x"])
+	shooter["prev_y"] = float(shooter["y"])
+	shooter["walk_time"] = 0.0
+	shooter["actual_speed"] = 0.0
+	sim._move_enemy_plane(shooter, Vector2.RIGHT * 0.1)
+	sim._sync_enemy_motion(shooter, 0.1)
+	_check(float(shooter["actual_speed"]) > 0.9 and float(shooter["walk_time"]) > 0.0, "机器人动画没有使用真实位移")
+
+
+func _test_robot_lifecycle() -> void:
+	var sim := PuffRunSim.new(9432, PuffData.default_loadout(), "range", true)
+	var enemy: Dictionary = sim.enemies[0].duplicate(true)
+	enemy["alive"] = true
+	enemy["dying"] = 0.0
+	enemy["actual_speed"] = 1.0
+	enemy["prev_actual_speed"] = 0.0
+	enemy["walk_time"] = 0.5
+	enemy["prev_walk_time"] = 0.0
+	sim.interp_alpha = 1.0
+	var rig := PuffRobotRig.new()
+	root.add_child(rig)
+	rig.setup(enemy)
+	rig.update_from_sim(enemy, 1.0 / 60.0, sim)
+	_check(rig.visible and rig.body_group.position.y > 0.0, "机器人移动没有身体起伏")
+	enemy["hit_flash"] = 0.09
+	rig.update_from_sim(enemy, 1.0 / 60.0, sim)
+	_check(rig.body_group.scale.x > 1.0 and rig.flash.visible, "机器人受击没有压缩/闪光")
+	enemy["hit_flash"] = 0.0
+	enemy["alive"] = false
+	enemy["dying"] = 0.8
+	rig.update_from_sim(enemy, 0.0, sim)
+	var initial_scale := rig.model_root.scale.x
+	_check(rig.visible, "机器人 dying 阶段提前隐藏")
+	enemy["dying"] = 0.4
+	rig.update_from_sim(enemy, 0.1, sim)
+	_check(rig.model_root.scale.x < initial_scale, "机器人击败没有收缩")
+	enemy["dying"] = 0.0
+	rig.update_from_sim(enemy, 0.1, sim)
+	_check(not rig.visible, "机器人击败收尾后没有隐藏")
+	rig.free()
+
+
+func _test_giant_ground_contact() -> void:
+	var sim := PuffRunSim.new(9433)
+	_disable_enemies(sim)
+	sim.pursuit_active = true
+	sim.player["x"] = 20.0
+	sim.player["y"] = 16.0
+	sim.sync_render_position(sim.player)
+	var giant := PuffPursuitGiant.new()
+	root.add_child(giant)
+	giant.visible = true
+	giant.global_position = Vector3(20.0, 2.6, 16.0)
+	_check(absf(giant.ground_root.global_position.y - 0.02) < 0.001, "巨像阴影/探照灯没有贴地")
+	var stopped: Dictionary = sim.player.duplicate(true)
+	stopped["dir"] = Vector2.LEFT
+	stopped["actual_speed"] = 0.0
+	giant.was_active = true
+	giant.update_from_sim(sim, 1.0 / 60.0)
+	_check(giant.ground_root.visible, "远离返航门时不应隐藏巨像地面参照")
+	var gate: Dictionary = sim.level_data.get("return_gate", {})
+	sim.player["x"] = float(gate.get("x", 6.0))
+	sim.player["y"] = float(gate.get("y", 10.0))
+	sim.sync_render_position(sim.player)
+	giant.update_from_sim(sim, 1.0 / 60.0)
+	_check(not giant.ground_root.visible, "巨像贴地光斑压住了返航箭头区域")
+	giant.free()
+
+
+func _test_material_semantics() -> void:
+	var glass := PuffMeshKit.material("#FFFFFF", 0.0, true, false, "glass")
+	_check(glass.cull_mode == BaseMaterial3D.CULL_BACK, "透明玻璃没有恢复背面剔除")
+	_check(is_equal_approx(glass.roughness, float(PuffDesignTokens.material("glass").get("roughness", -1.0))), "材质 preset 没有读取设计 token")
+	var holder := Node3D.new()
+	root.add_child(holder)
+	var semantic_materials: Array[StandardMaterial3D] = [PuffMeshKit.metal("#FFFFFF"), PuffMeshKit.fabric("#FFFFFF"), PuffMeshKit.glass("#FFFFFF")]
+	var nodes: Array[MeshInstance3D] = []
+	for i in semantic_materials.size():
+		var mesh := PuffMeshKit.box(holder, Vector3.ZERO, Vector3.ONE, "#FFFFFF", Vector3.ZERO, 0.0, "Semantic")
+		mesh.material_override = semantic_materials[i]
+		nodes.append(mesh)
+	PuffMeshKit.heroify(holder)
+	for i in nodes.size():
+		_check(nodes[i].material_override == semantic_materials[i], "heroify 覆写了已有材质语义")
+	holder.free()

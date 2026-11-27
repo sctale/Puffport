@@ -1,0 +1,50 @@
+version: 1
+design: DESIGN.md
+screens:
+  home:
+    command: godot --path . -- --shot=home
+    viewport: [1280, 720]
+    artifact: docs/shots/ui_home.png
+  prep:
+    command: godot --path . -- --shot=prep
+    viewport: [1280, 720]
+    artifact: docs/shots/ui_prep.png
+  run:
+    command: godot --path . -- --shot=run
+    viewport: [1280, 720]
+    artifact: docs/shots/ui_run.png
+  bag:
+    command: godot --path . -- --shot=bag
+    viewport: [1280, 720]
+    artifact: docs/shots/ui_bag.png
+  result:
+    command: godot --path . -- --shot=result
+    viewport: [1280, 720]
+    artifact: docs/shots/ui_result.png
+  collection:
+    command: godot --path . -- --shot=collection
+    viewport: [1280, 720]
+    artifact: docs/shots/ui_collection.png
+  info:
+    command: godot --path . -- --shot=info
+    viewport: [1280, 720]
+    artifact: docs/shots/ui_info.png
+  pause:
+    command: godot --path . -- --shot=pause
+    viewport: [1280, 720]
+    artifact: docs/shots/ui_pause.png
+accessibility:
+  mode: manual-godot
+  checks:
+    - keyboard-focus
+    - accessible-names
+    - contrast
+    - touch-target
+    - reduced-motion
+    - large-text
+code:
+  include:
+    - scripts/ui
+    - scripts/view
+    - data/design_tokens.json
+  tokenSource: data/design_tokens.json

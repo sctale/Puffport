@@ -19,6 +19,8 @@ var best_before := 0
 var runtime_seed := 7070
 var shot_name := ""
 var cli_seed := -1
+var cli_large_text := false
+var cli_reduced_motion := false
 var _shot_running := false
 var demo_mode := false
 var demo_quit := false
@@ -32,9 +34,12 @@ var demo_report := 0.0
 
 
 func _ready() -> void:
+	_parse_cli()
 	if OS.has_feature("mobile"):
 		get_viewport().scaling_3d_scale = clampf(float(PuffData.tuning().get("mobile_3d_scale", 0.85)), 0.6, 1.0)
 	save = PuffSaveStore.new()
+	PuffAccessibility.reduced_motion = bool(save.data.get("reduced_motion", false)) or cli_reduced_motion
+	PuffAccessibility.large_text = bool(save.data.get("large_text", false)) or cli_large_text
 	last_loadout = PuffLoadout.new(save.data.get("last_loadout", PuffData.default_loadout())).to_dict()
 	best_before = int(save.data.get("best_score", 0))
 	world = PuffWorldView.new()
@@ -50,7 +55,6 @@ func _ready() -> void:
 	ui.set_sound_enabled(bool(save.data.get("sound_enabled", true)))
 	audio.set_sound_enabled(bool(save.data.get("sound_enabled", true)))
 	_connect_ui()
-	_parse_cli()
 	if shot_name != "":
 		_shot_running = true
 		call_deferred("_run_shot")
@@ -71,7 +75,11 @@ func _connect_ui() -> void:
 	ui.home_requested.connect(open_home)
 	ui.retry_requested.connect(_retry)
 	ui.bag_choice.connect(_resolve_bag)
+	ui.bag_back_requested.connect(_on_bag_back_requested)
 	ui.sound_toggle_requested.connect(_toggle_sound)
+	ui.reduced_motion_changed.connect(_on_reduced_motion_changed)
+	ui.large_text_changed.connect(_on_large_text_changed)
+	ui.exit_run_confirmed.connect(open_home)
 	ui.ui_click_requested.connect(func() -> void: audio.play_ui_click())
 	ui.fire_changed.connect(_on_fire_changed)
 	ui.jump_requested.connect(func() -> void:
@@ -109,6 +117,10 @@ func _parse_cli() -> void:
 			demo_mode = true
 		elif arg == "--demo-quit":
 			demo_quit = true
+		elif arg == "--large-text":
+			cli_large_text = true
+		elif arg == "--reduced-motion":
+			cli_reduced_motion = true
 
 
 func open_home() -> void:
@@ -202,6 +214,22 @@ func _toggle_sound() -> void:
 	save.save_to_disk()
 
 
+func _on_reduced_motion_changed(value: bool) -> void:
+	PuffAccessibility.reduced_motion = value
+	_save_accessibility()
+	ui.refresh_accessibility_ui()
+
+
+func _on_large_text_changed(value: bool) -> void:
+	PuffAccessibility.large_text = value
+	_save_accessibility()
+	ui.refresh_accessibility_ui()
+
+
+func _save_accessibility() -> void:
+	save.set_accessibility(PuffAccessibility.reduced_motion, PuffAccessibility.large_text)
+
+
 func _process(delta: float) -> void:
 	if _shot_running:
 		if world != null:
@@ -288,15 +316,15 @@ func _handle_events(events: Array[Dictionary]) -> void:
 			"rescue":
 				ui.push_toast("豆豆把滑下去的你拉回来了 · -1 护盾", "#FFD166", 2.3)
 			"core_found":
-				ui.push_toast("拿到能量核心！巨像醒了，快回码头", "#8FF5CF", 4.0)
+				ui.push_toast("拿到核心！快回码头", "#8FF5CF", 4.0)
 			"pursuit_start":
-				ui.push_toast("回收巨像醒了！快回左上码头返航门", "#FFC24A", 4.5)
+				ui.push_toast("巨像醒了！沿箭头返航", "#FFC24A", 4.5)
 			"pursuit_low":
-				ui.push_toast("巨像就在身后，别停！", "#F06B52", 2.2)
+				ui.push_toast("巨像逼近，别停！", "#F06B52", 2.2)
 			"gate_blocked":
-				ui.push_toast("返航门需要至少 1 枚能量核心", "#FFD166", 2.8)
+				ui.push_toast("返航需要能量核心", "#FFD166", 2.8)
 			"gate_enter":
-				ui.push_toast("返航门开始工作，站住别动", "#9EE7D6", 1.8)
+				ui.push_toast("站住，正在返航", "#9EE7D6", 1.8)
 			"player_hit":
 				ui.push_toast("护盾抵挡了一次冲击", "#FFD166", 1.0)
 			"tool_empty":
@@ -331,6 +359,14 @@ func _resolve_bag(mode: String) -> void:
 		for entry in dropped:
 			names.append(str(entry.get("name", "物资")))
 		ui.push_toast("背包满，换下了「%s」" % "、".join(names), "#FFD166", 2.0)
+
+
+func _on_bag_back_requested() -> void:
+	if sim == null or not sim.awaiting_choice:
+		return
+	sim.paused = false
+	bag_open = true
+	ui.show_bag_prompt(sim)
 
 
 func _finish_run() -> void:
@@ -431,7 +467,10 @@ func _run_shot() -> void:
 	await get_tree().create_timer(1.0).timeout
 	await RenderingServer.frame_post_draw
 	var image := get_viewport().get_texture().get_image()
-	var path := "res://docs/shots/ui_%s.png" % shot_name
+	var suffix := "_large" if PuffAccessibility.large_text else ""
+	if PuffAccessibility.reduced_motion:
+		suffix += "_reduced"
+	var path := "res://docs/shots/ui_%s%s.png" % [shot_name, suffix]
 	var err := image.save_png(path)
 	print("SHOT_SAVED %s err=%d size=%s" % [path, err, str(image.get_size())])
 	_shot_running = false
@@ -610,21 +649,13 @@ func _notification(what: int) -> void:
 			sim.paused = true
 			ui.open_pause_overlay()
 	elif what == NOTIFICATION_WM_GO_BACK_REQUEST:
-		if state in ["run", "range"]:
-			if state == "range":
-				leave_range()
-			elif sim != null and (sim.awaiting_choice or bag_open):
-				# 满包选择是当前流程的主状态；返回键只重开面板，不能被暂停覆盖。
-				sim.paused = false
-				bag_open = true
-				ui.show_bag_prompt(sim)
-			elif sim != null and sim.paused:
+		if ui != null and ui.handle_system_back():
+			return
+		match state:
+			"home":
+				get_tree().quit()
+			"prep", "result":
 				open_home()
-			else:
-				sim.paused = true
-				ui.open_pause_overlay()
-		elif state in ["result", "prep"]:
-			open_home()
 
 
 func is_shot_mode() -> bool:

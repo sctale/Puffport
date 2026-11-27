@@ -20,6 +20,39 @@ func _run() -> void:
 	if scene.state != "home" or not scene.ui.home_screen.visible:
 		failures += 1
 		push_error("FLOW first screen is not home")
+	checks += 1
+	if scene.ui.home_primary_button.focus_mode == Control.FOCUS_NONE or scene.ui.home_primary_button.accessibility_name.is_empty():
+		failures += 1
+		push_error("FLOW primary action is not keyboard/readscreen accessible")
+	var accessible_buttons := true
+	for node in scene.ui.root.find_children("*", "Button", true, false):
+		var button := node as Button
+		if button.focus_mode == Control.FOCUS_NONE or button.accessibility_name.is_empty() or button.custom_minimum_size.y < PuffDesignTokens.touch_min():
+			accessible_buttons = false
+	checks += 1
+	if not accessible_buttons:
+		failures += 1
+		push_error("FLOW button accessibility or touch target contract failed")
+	scene.ui.home_motion_button.pressed.emit()
+	checks += 1
+	if not PuffAccessibility.reduced_motion or not bool(scene.save.data.get("reduced_motion", false)):
+		failures += 1
+		push_error("FLOW reduced motion setting did not persist")
+	scene.ui.home_motion_button.pressed.emit()
+	scene.ui.home_text_button.pressed.emit()
+	checks += 1
+	if not PuffAccessibility.large_text or not bool(scene.save.data.get("large_text", false)):
+		failures += 1
+		push_error("FLOW large text setting did not persist")
+	scene.ui.home_text_button.pressed.emit()
+	PuffAccessibility.reduced_motion = true
+	var pulse_before: float = scene.ui.run_hud._pulse
+	scene.ui.run_hud._process(0.5)
+	checks += 1
+	if scene.ui.run_hud._pulse != pulse_before:
+		failures += 1
+		push_error("FLOW reduced motion still advances HUD pulse")
+	PuffAccessibility.reduced_motion = false
 	var readable_label := PuffTheme.make_label("测试", 12)
 	var readable_button := PuffTheme.make_button("测试", PuffTheme.TEAL, false, 12, 40)
 	checks += 1
@@ -78,6 +111,25 @@ func _run() -> void:
 		failures += 1
 		push_error("FLOW loot nodes are not grounded near the play plane")
 	var hud: PuffRunHud = scene.ui.run_hud
+	hud._update_accessibility_status()
+	checks += 1
+	if hud.accessibility_name.is_empty() or hud.accessibility_live != AccessibilityServer.LIVE_POLITE:
+		failures += 1
+		push_error("FLOW HUD accessibility status is not exposed")
+	scene.sim.paused = true
+	scene.ui.open_pause_overlay()
+	checks += 1
+	if not scene.ui.handle_system_back() or scene.ui.overlay_host.visible or scene.sim.paused:
+		failures += 1
+		push_error("FLOW back from pause did not resume safely")
+	scene.sim.paused = true
+	scene.ui.open_pause_overlay()
+	scene.ui._home_from_pause()
+	checks += 1
+	if not scene.ui.handle_system_back() or not scene.ui.pause_panel.visible or scene.state != "run":
+		failures += 1
+		push_error("FLOW back from exit confirmation lost the run")
+	scene.ui.handle_system_back()
 	# 主循环必须先推进模拟再插值渲染；角色与相机必须落在同一个位置。
 	hud.move_vector = Vector2.RIGHT
 	scene._process(1.0 / 15.0)
@@ -132,12 +184,12 @@ func _run() -> void:
 	var tracer_z: MeshInstance3D = scene.world.spawn_tracer(Vector2(30.0, 14.0), Vector2(30.0, 20.0), "#FFF3D6", 0.03)
 	await process_frame
 	checks += 1
-	if tracer_z == null or absf(tracer_z.basis.z.normalized().z) < 0.9:
+	if tracer_z == null or absf(tracer_z.global_basis.z.normalized().z) < 0.9:
 		failures += 1
 		push_error("FLOW tracer not oriented along vertical map axis")
 	var tracer_x: MeshInstance3D = scene.world.spawn_tracer(Vector2(30.0, 14.0), Vector2(36.0, 14.0), "#FFF3D6", 0.03)
 	checks += 1
-	if tracer_x == null or absf(tracer_x.basis.z.normalized().x) < 0.9:
+	if tracer_x == null or absf(tracer_x.global_basis.z.normalized().x) < 0.9:
 		failures += 1
 		push_error("FLOW tracer not oriented along horizontal map axis")
 	# 拿到核心后必须点亮返航路线，且路线不是空的。

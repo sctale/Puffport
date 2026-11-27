@@ -186,6 +186,10 @@ func _setup() -> void:
 			"shield_broken": 0.0,
 			"shield_reduction": float(template.get("shield_reduction", 0.0)),
 			"hover": float(template.get("hover", 0.0)),
+			"actual_speed": 0.0,
+			"prev_actual_speed": 0.0,
+			"walk_time": 0.0,
+			"prev_walk_time": 0.0,
 			"anim_phase": float(rng.randf_range(0.0, TAU)),
 			"last_damage": 0,
 			"respawn": 0.0,
@@ -230,6 +234,8 @@ func tick() -> void:
 	for enemy in enemies:
 		enemy["prev_x"] = float(enemy["x"])
 		enemy["prev_y"] = float(enemy["y"])
+		enemy["prev_actual_speed"] = float(enemy.get("actual_speed", 0.0))
+		enemy["prev_walk_time"] = float(enemy.get("walk_time", 0.0))
 	var dt := float(tuning.get("fixed_dt", 0.0166666667))
 	elapsed += dt
 	if not is_range:
@@ -568,6 +574,8 @@ func _update_weapon(dt: float) -> void:
 	if charge_time > 0.0:
 		if fire_held and float(weapon_state["reload_left"]) <= 0.0:
 			weapon_state["charge"] = minf(1.0, float(weapon_state["charge"]) + dt / charge_time)
+			if fire_pressed:
+				events.append({"type": "charge_start", "slot": slot, "weapon": str(stats.get("id", ""))})
 		if fire_released:
 			if float(weapon_state["mag"]) > 0 and float(weapon_state["reload_left"]) <= 0.0:
 				_fire_weapon(weapon_state, slot, maxf(0.25, float(weapon_state["charge"])))
@@ -665,7 +673,7 @@ func _fire_weapon(weapon_state: Dictionary, slot: int, charge_ratio: float) -> v
 				var final_damage := damage * falloff
 				if shielded:
 					final_damage *= 1.0 - float(enemy["shield_reduction"])
-				_damage_enemy(enemy, final_damage, origin + dir * (float(hit["t"]) * range_value), shielded, str(stats.get("id", "")))
+				_damage_enemy(enemy, final_damage, origin + dir * (float(hit["t"]) * range_value), shielded, str(stats.get("id", "")), dir)
 				applied += 1
 				end_t = minf(end_t, float(hit["t"]))
 			if applied == 0:
@@ -708,7 +716,7 @@ func _fire_weapon(weapon_state: Dictionary, slot: int, charge_ratio: float) -> v
 			_try_auto_switch()
 
 
-func _damage_enemy(enemy: Dictionary, amount: float, point: Vector2, shielded: bool, weapon_id: String) -> void:
+func _damage_enemy(enemy: Dictionary, amount: float, point: Vector2, shielded: bool, weapon_id: String, direction: Vector2 = Vector2.ZERO) -> void:
 	if not bool(enemy["alive"]) or float(enemy["dying"]) > 0.0:
 		return
 	enemy["health"] = float(enemy["health"]) - amount
@@ -723,6 +731,7 @@ func _damage_enemy(enemy: Dictionary, amount: float, point: Vector2, shielded: b
 		"shielded": shielded,
 		"core": core_hit,
 		"weapon": weapon_id,
+		"dir": direction,
 		"color": str(enemy["color"])
 	})
 	if float(enemy["health"]) <= 0.0:
@@ -801,11 +810,12 @@ func _detonate_projectile(projectile: Dictionary) -> void:
 			var dist := ep.distance_to(point)
 			if dist <= radius + 0.4 and geometry.has_line_of_sight(point, ep, 0.5):
 				var falloff := clampf(1.0 - dist / maxf(0.1, radius + 0.4), 0.25, 1.0)
-				_damage_enemy(enemy, float(projectile["damage"]) * falloff, ep, false, str(projectile.get("weapon", "launcher")))
+				var hit_dir := (ep - point).normalized() if ep.distance_to(point) > 0.001 else Vector2(float(projectile["vel"].x), float(projectile["vel"].y)).normalized()
+				_damage_enemy(enemy, float(projectile["damage"]) * falloff, ep, false, str(projectile.get("weapon", "launcher")), hit_dir)
 				hit_any = true
 		if hit_any:
 			shots_hit += 1
-		events.append({"type": "explosion", "position": point, "radius": radius, "color": str(projectile["color"])})
+		events.append({"type": "explosion", "position": point, "radius": radius, "color": str(projectile["color"]), "weapon": str(projectile.get("weapon", "launcher"))})
 	else:
 		_damage_player(int(projectile["damage"]), point)
 		events.append({"type": "enemy_splash", "position": point, "color": str(projectile["color"])})
@@ -824,6 +834,7 @@ func _update_enemies(dt: float) -> void:
 		enemy["anim_phase"] = float(enemy["anim_phase"]) + dt * 2.4
 		if float(enemy["dying"]) > 0.0:
 			enemy["dying"] = maxf(0.0, float(enemy["dying"]) - dt)
+			enemy["actual_speed"] = 0.0
 			continue
 		if not bool(enemy["alive"]):
 			if is_range:
@@ -835,12 +846,15 @@ func _update_enemies(dt: float) -> void:
 					enemy["x"] = float(enemy["patrol_center"])
 					enemy["y"] = float(enemy["patrol_center_y"])
 					sync_render_position(enemy)
+					enemy["actual_speed"] = 0.0
+					enemy["walk_time"] = 0.0
 					enemy["shield_broken"] = 0.0
 					events.append({"type": "training_reset", "enemy": str(enemy["id"])})
 			continue
 		if is_range:
 			enemy["facing"] = -1
 			enemy["face_angle"] = PI * 0.5
+			enemy["actual_speed"] = 0.0
 			continue
 		var ep := Vector2(float(enemy["x"]), float(enemy["y"]))
 		var pp := Vector2(float(player["x"]), float(player["y"]))
@@ -869,6 +883,14 @@ func _update_enemies(dt: float) -> void:
 					_enemy_flyer(enemy, dt, to_player, distance)
 		else:
 			_enemy_patrol(enemy, dt)
+		_sync_enemy_motion(enemy, dt)
+
+
+func _sync_enemy_motion(enemy: Dictionary, dt: float) -> void:
+	# 动画速度取碰撞后的真实位移；贴墙、被推开和急停都不会误播走路。
+	var moved := Vector2(float(enemy["x"]) - float(enemy["prev_x"]), float(enemy["y"]) - float(enemy["prev_y"]))
+	enemy["actual_speed"] = moved.length() / maxf(0.001, dt)
+	enemy["walk_time"] = float(enemy.get("walk_time", 0.0)) + moved.length() * float(tuning.get("gait_distance_scale", 1.85))
 
 
 func _move_enemy_plane(enemy: Dictionary, delta: Vector2) -> Vector2:
@@ -930,7 +952,7 @@ func _enemy_shooter(enemy: Dictionary, dt: float, to_player: Vector2, distance: 
 		})
 		_next_projectile_uid += 1
 		enemy["attack_cd"] = float(enemy["attack_interval"])
-		events.append({"type": "enemy_shoot", "position": start, "color": str(enemy["color"]), "enemy": str(enemy["id"])})
+		events.append({"type": "enemy_shoot", "position": start, "dir": shot_dir, "color": str(enemy["color"]), "enemy": str(enemy["id"])})
 
 
 func _enemy_flyer(enemy: Dictionary, dt: float, to_player: Vector2, distance: float) -> void:
@@ -960,7 +982,7 @@ func _enemy_flyer(enemy: Dictionary, dt: float, to_player: Vector2, distance: fl
 		})
 		_next_projectile_uid += 1
 		enemy["attack_cd"] = float(enemy["attack_interval"])
-		events.append({"type": "enemy_shoot", "position": start, "color": str(enemy["color"]), "enemy": str(enemy["id"])})
+		events.append({"type": "enemy_shoot", "position": start, "dir": shot_dir, "color": str(enemy["color"]), "enemy": str(enemy["id"])})
 
 
 func _enemy_patrol(enemy: Dictionary, dt: float) -> void:

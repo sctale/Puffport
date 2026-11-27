@@ -18,4 +18,11 @@
 - 验证命令：`godot --headless --path . --script res://tools/art_report.gd`。
 - 固定截图：`godot --path . -- --shot=<screen>`，输出到 `docs/shots/`。
 
+## 设计例外
+
+- UI 使用 `data/design_tokens.json` 的语义 token；3D 场景共享同一语义色，但受光照影响允许登记后的材质色差。
+- 字号钳制、大字模式、减少动画、触控最小尺寸和焦点样式是全局规则，不再由页面单独覆盖。
+- 碰撞坐标、地图几何、角色附件枢轴和图标归一化属于领域数值，不做机械 token 化。
+- 局部接触影、透明壳层和 VFX 时长必须服从性能预算；例外需在 SPEC 中登记并复审。
+
 所有资产以 CC BY 4.0 许可发布，详见根目录 `LICENSE-ASSETS.md` 与 `assets/LICENSE-MANIFEST.md`。

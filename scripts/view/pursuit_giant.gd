@@ -15,6 +15,9 @@ var body_root: Node3D
 var claw: Node3D
 var beacon: Node3D
 var eye_glow: MeshInstance3D
+var ground_root: Node3D
+var follow_dir := Vector2.RIGHT
+var search_disc: MeshInstance3D
 var jets: Array[MeshInstance3D] = []
 var bob_time := 0.0
 var was_active := false
@@ -85,16 +88,21 @@ func _build() -> void:
 	# 底部吊网
 	for i in 3:
 		PuffMeshKit.box(body_root, Vector3(-0.65 + i * 0.65, -1.28, 0.7), Vector3(0.05, 0.5, 0.05), TEAL_DARK, Vector3(0, 0, 8 - i * 8), 0.0, "NetRope")
-	# 地面阴影与探照灯，给俯视镜头一个“巨大”的参照
-	var shadow := PuffMeshKit.shadow_blob(self, Vector3(0, -1.75, 0), 2.2)
-	shadow.scale = Vector3(2.0, 1.0, 1.4)
-	var light := PuffMeshKit.cylinder(self, Vector3(0, -1.7, 0), 1.25, 0.02, GOLD, 18, Vector3.ZERO, 0.0, "SearchDisc")
+	# 地面元素不随漂浮身体升降；根 y=2.6 时局部 -2.58 正好贴地。
+	ground_root = Node3D.new()
+	ground_root.name = "GroundContact"
+	ground_root.position.y = -2.58
+	add_child(ground_root)
+	var shadow := PuffMeshKit.shadow_blob(ground_root, Vector3(0, 0.01, 0), 2.0)
+	shadow.scale = Vector3(2.0, 1.0, 1.3)
+	search_disc = PuffMeshKit.cylinder(ground_root, Vector3(0, 0.02, 0), 1.25, 0.012, GOLD, 18, Vector3.ZERO, 0.0, "SearchDisc")
 	var light_mat := StandardMaterial3D.new()
 	light_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	light_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	light_mat.albedo_color = Color(1.0, 0.78, 0.25, 0.13)
-	light_mat.cull_mode = BaseMaterial3D.CULL_DISABLED
-	light.material_override = light_mat
+	light_mat.albedo_color = Color(1.0, 0.78, 0.25, 0.10)
+	light_mat.cull_mode = BaseMaterial3D.CULL_BACK
+	search_disc.material_override = light_mat
+	search_disc.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	PuffMeshKit.heroify(self)
 
 
@@ -102,7 +110,9 @@ static func follow_offset(player: Dictionary) -> Vector2:
 	var raw_dir: Variant = player.get("dir", Vector2.RIGHT)
 	var dir := raw_dir as Vector2 if raw_dir is Vector2 else Vector2(float(player.get("facing", 1.0)), 0.0)
 	if float(player.get("actual_speed", 0.0)) > 0.2:
-		dir = Vector2(float(player.get("vx", 0.0)), float(player.get("vy", 0.0))).normalized()
+		var velocity := Vector2(float(player.get("vx", 0.0)), float(player.get("vy", 0.0)))
+		if velocity.length_squared() > 0.001:
+			dir = velocity.normalized()
 	if dir.length_squared() < 0.001:
 		dir = Vector2(float(player.get("facing", 1.0)), 0.0)
 	return -dir.normalized() * 3.0 + Vector2(-dir.y, dir.x) * 2.0
@@ -115,21 +125,37 @@ func update_from_sim(sim: PuffRunSim, delta: float) -> void:
 		was_active = false
 		return
 	bob_time += delta
+	var reduced := PuffAccessibility.reduced_motion
 	var player_pos := sim.render_position(sim.player)
-	var offset := follow_offset(sim.player)
+	var desired_dir: Vector2 = sim.player.get("dir", Vector2.RIGHT)
+	if float(sim.player.get("actual_speed", 0.0)) > 0.2:
+		var velocity := Vector2(float(sim.player["vx"]), float(sim.player["vy"]))
+		if velocity.length_squared() > 0.001:
+			desired_dir = velocity.normalized()
+	if desired_dir.length_squared() < 0.001:
+		desired_dir = follow_dir
+	# 方向本身也连续插值；停下时保留最后方向，不会在左右偏移之间跳变。
+	follow_dir = follow_dir.lerp(desired_dir.normalized(), 1.0 if reduced else 1.0 - exp(-3.0 * delta)).normalized()
+	var offset := follow_offset({"dir": follow_dir, "actual_speed": 1.0})
 	var target := Vector3(player_pos.x + offset.x, 2.6, player_pos.y + offset.y)
 	if not was_active:
 		global_position = target + Vector3(-0.8, 1.2, 1.0)
+		follow_dir = desired_dir.normalized()
 		scale = Vector3.ONE * 1.3
 		was_active = true
-	var speed := 1.0 - exp(-3.4 * delta)
+	var speed := 1.0 if reduced else 1.0 - exp(-3.4 * delta)
 	global_position = global_position.lerp(target, speed)
-	body_root.position.y = sin(bob_time * 2.2) * 0.14
-	body_root.rotation.z = sin(bob_time * 1.6) * 0.025
-	beacon.rotation.y += delta * 2.8
-	claw.rotation.z = -0.08 + sin(bob_time * 2.8) * 0.18
-	var pulse := 1.0 + sin(bob_time * 5.0) * 0.12
+	body_root.position.y = sin(bob_time * 2.2) * 0.14 if not reduced else 0.0
+	body_root.rotation.z = sin(bob_time * 1.6) * 0.025 if not reduced else 0.0
+	if not reduced:
+		beacon.rotation.y += delta * 2.8
+		claw.rotation.z = -0.08 + sin(bob_time * 2.8) * 0.18
+	var pulse := 1.0 + (sin(bob_time * 5.0) * 0.12 if not reduced else 0.0)
 	eye_glow.scale = Vector3.ONE * pulse
 	for i in jets.size():
-		var length := 0.8 + 0.25 * sin(bob_time * 9.0 + i * 1.7)
+		var length := 0.8 + (0.25 * sin(bob_time * 9.0 + i * 1.7) if not reduced else 0.0)
 		jets[i].scale = Vector3(1.0, length, 1.0)
+	# 接近返航门时收起贴地光斑，给金色返航箭头留出完整可读性。
+	var gate: Dictionary = sim.level_data.get("return_gate", {})
+	var gate_pos := Vector2(float(gate.get("x", 0.0)), float(gate.get("y", 0.0)))
+	ground_root.visible = player_pos.distance_to(gate_pos) > float(sim.tuning.get("pursuit_gate_ground_clear", 7.0))

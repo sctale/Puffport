@@ -1,0 +1,80 @@
+{
+  "colors": {
+    "canvas": "#FFF9E9",
+    "surface": "#FFF9E9",
+    "surface_elevated": "#FFFCF2",
+    "surface_mint": "#EAF7F1",
+    "ink": "#173C3A",
+    "ink_soft": "#365B57",
+    "primary": "#2E7D7A",
+    "on_primary": "#FFF9E9",
+    "mint": "#9EE7D6",
+    "coral_action": "#F28C7A",
+    "coral_text": "#A94738",
+    "gold_action": "#FFD166",
+    "gold_text": "#7A5112",
+    "danger": "#A63D32",
+    "success": "#1F6F5F",
+    "warning": "#7A5112",
+    "border": "#D8C9AC",
+    "border_strong": "#9BBDB2",
+    "focus": "#FFD166",
+    "overlay": "#102E2C"
+  },
+  "typography": {
+    "display_lg": 56,
+    "heading_lg": 40,
+    "heading_md": 32,
+    "body_lg": 28,
+    "body_md": 24,
+    "body_sm": 22,
+    "caption": 20,
+    "button_lg": 30,
+    "button_md": 24,
+    "button_sm": 22,
+    "hud_lg": 28,
+    "hud_md": 24,
+    "hud_sm": 22
+  },
+  "spacing": {
+    "xxs": 4,
+    "xs": 8,
+    "sm": 12,
+    "md": 16,
+    "lg": 24,
+    "xl": 32,
+    "xxl": 48
+  },
+  "rounded": {
+    "none": 0,
+    "xs": 8,
+    "sm": 12,
+    "md": 16,
+    "lg": 24,
+    "xl": 32,
+    "full": 999
+  },
+  "elevation": {
+    "shadow_color": "#102E2C",
+    "shadow_alpha": 0.18,
+    "shadow_size": 8,
+    "shadow_offset_y": 4
+  },
+  "touch": {
+    "min_design": 68,
+    "min_dp": 48
+  },
+  "motion": {
+    "quick": 0.08,
+    "standard": 0.16,
+    "slow": 0.28,
+    "reduced": false
+  },
+  "materials": {
+    "painted": { "roughness": 0.7, "metallic": 0.12, "specular": 0.3 },
+    "metal": { "roughness": 0.52, "metallic": 0.34, "specular": 0.42 },
+    "fabric": { "roughness": 0.94, "metallic": 0.0, "specular": 0.12 },
+    "glass": { "roughness": 0.2, "metallic": 0.08, "specular": 0.55 },
+    "rubber": { "roughness": 0.9, "metallic": 0.0, "specular": 0.1 }
+  }
+}

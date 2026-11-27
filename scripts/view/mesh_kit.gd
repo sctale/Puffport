@@ -28,31 +28,17 @@ static func material(hex: String, emission: float = 0.0, transparent: bool = fal
 	var mat := StandardMaterial3D.new()
 	var col := color_of(hex)
 	mat.albedo_color = col
-	match family:
-		"metal":
-			mat.roughness = 0.52
-			mat.metallic = 0.34
-			mat.metallic_specular = 0.42
-		"fabric":
-			mat.roughness = 0.94
-			mat.metallic = 0.0
-			mat.metallic_specular = 0.12
-		"glass":
-			mat.roughness = 0.2
-			mat.metallic = 0.08
-			mat.metallic_specular = 0.55
-		"rubber":
-			mat.roughness = 0.9
-			mat.metallic = 0.0
-			mat.metallic_specular = 0.1
-		_:
-			mat.roughness = 0.7
-			mat.metallic = 0.12
-			mat.metallic_specular = 0.3
+	# 材质参数以设计 token 为单一来源，family 同时供 heroify 保留语义。
+	var preset: Dictionary = PuffDesignTokens.material(family)
+	mat.roughness = float(preset.get("roughness", 0.7))
+	mat.metallic = float(preset.get("metallic", 0.12))
+	mat.metallic_specular = float(preset.get("specular", 0.3))
+	mat.set_meta("family", family)
 	if transparent:
 		mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 		mat.albedo_color.a = col.a if col.a < 1.0 else 0.55
-		mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+		# 封闭透明壳只画外侧，避免玻璃正反面重复叠加。
+		mat.cull_mode = BaseMaterial3D.CULL_BACK
 	if emission > 0.0:
 		mat.emission_enabled = true
 		mat.emission = col
@@ -77,7 +63,7 @@ static func fabric(hex: String, emission: float = 0.0) -> StandardMaterial3D:
 
 
 static func glass(hex: String, emission: float = 0.0) -> StandardMaterial3D:
-	return material(hex, emission, false, false, "glass")
+	return material(hex, emission, true, false, "glass")
 
 
 static func rubber(hex: String, emission: float = 0.0) -> StandardMaterial3D:
@@ -372,6 +358,9 @@ static func heroify(root: Node) -> void:
 		if original.transparency != BaseMaterial3D.TRANSPARENCY_DISABLED:
 			continue
 		if original.cull_mode == BaseMaterial3D.CULL_DISABLED:
+			continue
+		# 已有材质语义直接保留，不能把金属、织物、玻璃统一改成塑料英雄材质。
+		if str(original.get_meta("family", "painted")) != "painted":
 			continue
 		var hex := str(original.get_meta("base_hex", "#FFFFFF"))
 		var energy := 0.0

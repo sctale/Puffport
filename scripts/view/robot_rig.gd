@@ -183,9 +183,11 @@ func _build_health_bar(hex: String) -> void:
 
 func update_from_sim(enemy: Dictionary, delta: float, sim: PuffRunSim) -> void:
 	bob_time += delta
+	var reduced := PuffAccessibility.reduced_motion
 	var alive := bool(enemy["alive"])
 	var dying := float(enemy["dying"]) > 0.0
-	visible = alive and not dying
+	# 击败时先播放收缩/旋转，碎片延后爆开，最后再隐藏整个机器人。
+	visible = alive or dying
 	if not visible:
 		return
 	var hover_height := float(enemy.get("hover", 0.0)) if str(enemy.get("behavior", "charger")) == "flyer" else 0.0
@@ -198,37 +200,63 @@ func update_from_sim(enemy: Dictionary, delta: float, sim: PuffRunSim) -> void:
 	if shadow != null:
 		shadow.position.y = -hover_height + 0.018
 	var stun := float(enemy["stun"]) > 0.0
-	var threat := bool(enemy.get("threat", false)) and float(enemy["attack_cd"]) < 0.38
+	var windup := clampf(1.0 - float(enemy["attack_cd"]) / float(sim.tuning.get("enemy_attack_windup", 0.38)), 0.0, 1.0)
+	var threat := bool(enemy.get("threat", false)) and windup > 0.0
 	if alert_ring != null:
-		alert_ring.visible = threat and not stun
+		alert_ring.visible = threat and not stun and not dying
 		if threat:
-			var pulse := 1.0 + sin(bob_time * 14.0) * 0.12
+			var pulse := 1.0 + (sin(bob_time * 14.0) * 0.12 if not reduced else 0.0)
 			alert_ring.scale = Vector3(pulse, 1.0, pulse)
-	var hover_bob := sin(bob_time * 3.1 + float(enemy["anim_phase"])) * 0.05
+	var speed := sim.render_scalar(enemy, "actual_speed")
+	var base_speed := maxf(0.1, float(enemy.get("speed", 1.0)))
+	var move_ratio := clampf(speed / base_speed, 0.0, 1.0)
+	var walk_phase := sim.render_scalar(enemy, "walk_time")
+	var travel := Vector2(float(enemy["x"]) - float(enemy.get("prev_x", enemy["x"])), float(enemy["y"]) - float(enemy.get("prev_y", enemy["y"])))
+	var side_velocity := -travel.x * sin(face_angle) + travel.y * cos(face_angle)
+	var hover_bob := sin(walk_phase * 2.0 + float(enemy["anim_phase"])) * 0.05 * move_ratio if not reduced else 0.0
 	if str(enemy["behavior"]) == "flyer":
 		body_group.position.y = 0.08 + hover_bob
 		shadow.position.y = -float(enemy["height"]) * 0.5 + 0.02
-		if rotor != null:
-			rotor.rotation.y += delta * 9.0
+		if rotor != null and not reduced and not dying:
+			rotor.rotation.y += delta * 9.0 * (0.35 + move_ratio)
 	else:
-		body_group.position.y = absf(sin(bob_time * 5.0)) * 0.015
+		body_group.position.y = absf(sin(walk_phase * 2.0)) * 0.045 * move_ratio if not reduced else 0.0
+	var move_tilt := -clampf(side_velocity / maxf(0.01, base_speed), -1.0, 1.0) * 0.09 * move_ratio if not reduced else 0.0
+	var attack_lean := -windup * 0.18 if threat and not reduced else 0.0
+	var hit_flash := float(enemy["hit_flash"])
+	var hit_press := clampf(hit_flash / 0.09, 0.0, 1.0) * 0.08 if not reduced else 0.0
+	body_group.scale = Vector3(1.0 + hit_press, 1.0 - hit_press, 1.0 + hit_press)
 	if stun:
 		stun_bubble.visible = true
 		stun_z.visible = true
-		body_group.rotation.z = sin(bob_time * 2.2) * 0.08
-		stun_bubble.scale = Vector3.ONE * (1.0 + sin(bob_time * 3.0) * 0.05)
+		body_group.rotation.z = (sin(bob_time * 2.2) * 0.08 if not reduced else 0.0) + move_tilt
+		stun_bubble.scale = Vector3.ONE * (1.0 + (sin(bob_time * 3.0) * 0.05 if not reduced else 0.0))
 	else:
 		stun_bubble.visible = false
 		stun_z.visible = false
-		body_group.rotation.z = 0.0
-	var hit_flash := float(enemy["hit_flash"]) > 0.0
-	flash.visible = hit_flash
-	if hit_flash:
-		flash.scale = Vector3.ONE * (1.0 + float(enemy["hit_flash"]) * 4.0)
+		body_group.rotation.z = lerpf(body_group.rotation.z, move_tilt + attack_lean, 1.0 - exp(-12.0 * delta))
+	body_group.rotation.x = lerpf(body_group.rotation.x, windup * 0.08 if threat and not reduced else 0.0, 1.0 - exp(-12.0 * delta))
+	flash.visible = hit_flash > 0.0
+	if hit_flash > 0.0:
+		flash.scale = Vector3.ONE * (1.0 + hit_flash * 4.0)
+	health_root.visible = not dying and float(enemy["health"]) < float(enemy["max_health"])
+	stun_bubble.visible = stun_bubble.visible and not dying
+	stun_z.visible = stun_z.visible and not dying
+	alert_ring.visible = alert_ring.visible and not dying
+	if dying:
+		var death_duration := maxf(0.01, float(sim.tuning.get("enemy_death_duration", 0.8)))
+		var progress := 1.0 if reduced else clampf(1.0 - float(enemy["dying"]) / death_duration, 0.0, 1.0)
+		var collapse := 1.0 - progress * 0.72
+		model_root.scale = Vector3.ONE * (1.08 * maxf(0.08, collapse))
+		model_root.rotation.y += delta * (0.0 if reduced else 7.0) * (1.0 - progress * 0.5)
+		body_group.rotation.z += delta * (0.0 if reduced else 4.0)
+		shadow.scale = Vector3.ONE * maxf(0.25, collapse)
+	else:
+		model_root.scale = Vector3.ONE * 1.08
+		shadow.scale = Vector3.ONE
 	var hp := float(enemy["health"])
 	var max_hp := float(enemy["max_health"])
 	var ratio := clampf(hp / maxf(0.001, max_hp), 0.0, 1.0)
-	health_root.visible = ratio < 0.999
 	health_fill.scale.x = ratio
 	health_fill.position.x = -health_width * 0.5 * (1.0 - ratio)
 	bar_fill_mat.albedo_color = PuffMeshKit.color_of("#FFD166" if elite else str(enemy["color"]))
