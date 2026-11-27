@@ -20,6 +20,14 @@ func _run() -> void:
 	if scene.state != "home" or not scene.ui.home_screen.visible:
 		failures += 1
 		push_error("FLOW first screen is not home")
+	var readable_label := PuffTheme.make_label("测试", 12)
+	var readable_button := PuffTheme.make_button("测试", PuffTheme.TEAL, false, 12, 40)
+	checks += 1
+	if readable_label.get_theme_font_size("font_size") < 18 or readable_button.get_theme_font_size("font_size") < 20 or readable_button.custom_minimum_size.y < 56.0:
+		failures += 1
+		push_error("FLOW child-readable UI minimum sizes not enforced")
+	readable_label.free()
+	readable_button.free()
 
 	scene.open_prep()
 	await process_frame

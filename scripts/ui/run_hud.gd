@@ -362,7 +362,7 @@ func _draw() -> void:
 func _update_layout() -> void:
 	_pause_radius = 32.0
 	_pause_center = Vector2(size.x - _safe.right - 46.0, _safe.top + 46.0)
-	_range_back_rect = Rect2(_safe.left + 24.0, _safe.top + 22.0, 154.0, 44.0)
+	_range_back_rect = Rect2(_safe.left + 24.0, _safe.top + 22.0, 174.0, 52.0)
 	var layout := _button_layout()
 	weapon_icon.size = Vector2(134, 38)
 	if range_mode:
@@ -373,7 +373,7 @@ func _update_layout() -> void:
 
 
 func _draw_timer() -> void:
-	var rect := Rect2(_safe.left + 24.0, _safe.top + 20.0, 176.0, 62.0)
+	var rect := Rect2(_safe.left + 24.0, _safe.top + 20.0, 190.0, 70.0)
 	var low := sim.time_left <= 30.0
 	draw_style_box(_style_coral if low else _style_dark, rect)
 	var pulse := 1.0 + sin(_pulse * 4.0) * 0.04 if low else 1.0
@@ -383,17 +383,17 @@ func _draw_timer() -> void:
 	]), Color("#FFF3D6"))
 	var time_color := Color("#FFF3D6")
 	draw_string(font_bold, Vector2(rect.position.x + 53.0, rect.position.y + 41.0), PuffTheme.format_time(sim.time_left), HORIZONTAL_ALIGNMENT_LEFT, -1, 36, time_color)
-	draw_string(font, Vector2(rect.position.x + 55.0, rect.position.y + 58.0), "返航倒计时", HORIZONTAL_ALIGNMENT_LEFT, -1, 17, Color(0.88, 0.95, 0.9, 0.88))
+	draw_string(font, Vector2(rect.position.x + 55.0, rect.position.y + 62.0), "返航倒计时", HORIZONTAL_ALIGNMENT_LEFT, -1, 20, Color(0.9, 0.97, 0.92, 0.95))
 
 
 func _draw_shields() -> void:
 	var count := int(sim.tuning.get("shields", 6))
 	var current := int(sim.player["shields"])
-	var total_width := count * 36.0
+	var total_width := count * 40.0
 	var start_x := size.x * 0.5 - total_width * 0.5
-	var y: float = float(_safe.get("top", 0.0)) + 42.0
+	var y: float = float(_safe.get("top", 0.0)) + 46.0
 	for i in count:
-		var center := Vector2(start_x + i * 36.0 + 16.0, y)
+		var center := Vector2(start_x + i * 40.0 + 17.0, y)
 		var filled := i < current
 		draw_circle(center, 13.0, Color(0.08, 0.19, 0.18, 0.35))
 		if filled:
@@ -427,10 +427,10 @@ func _draw_shields() -> void:
 		var delta := core_pos - Vector2(float(sim.player["x"]), float(sim.player["y"]))
 		objective = "%s 核心 %d 米 %s" % ["②" if has_any_loot else "①", int(round(delta.length())), _map_arrow(delta)]
 		next_step = ("第 2 步 · 右下回收塔最里间" if has_any_loot else "第 1 步 · 推摇杆，靠近发光物资")
-	var chip_rect := Rect2(size.x * 0.5 - 160.0, y + 26.0, 320.0, 50.0)
+	var chip_rect := Rect2(size.x * 0.5 - 190.0, y + 28.0, 380.0, 64.0)
 	draw_style_box(_style_objective, chip_rect)
-	draw_string(font_bold, Vector2(chip_rect.position.x + 16.0, chip_rect.position.y + 23.0), objective, HORIZONTAL_ALIGNMENT_LEFT, 288.0, 18, Color(0.87, 0.96, 0.9, 0.98))
-	draw_string(font, Vector2(chip_rect.position.x + 16.0, chip_rect.position.y + 42.0), next_step, HORIZONTAL_ALIGNMENT_LEFT, 288.0, 15, Color(0.76, 0.92, 0.86, 0.96))
+	draw_string(font_bold, Vector2(chip_rect.position.x + 18.0, chip_rect.position.y + 28.0), objective, HORIZONTAL_ALIGNMENT_LEFT, 344.0, 22, Color(0.9, 0.97, 0.92, 1.0))
+	draw_string(font, Vector2(chip_rect.position.x + 18.0, chip_rect.position.y + 52.0), next_step, HORIZONTAL_ALIGNMENT_LEFT, 344.0, 18, Color(0.8, 0.94, 0.88, 0.98))
 	if has_core and sim.gate_inside:
 		var gp := sim.gate_hold / maxf(0.001, float(sim.tuning.get("extract_hold", 2.5)))
 		draw_rect(Rect2(chip_rect.position.x + 12.0, chip_rect.end.y + 4.0, chip_rect.size.x - 24.0, 4.0), Color(1, 1, 1, 0.12))
@@ -440,8 +440,8 @@ func _draw_shields() -> void:
 func _draw_minimap() -> void:
 	var map_w := float(sim.level_data.get("width", 72.0))
 	var map_h := float(sim.level_data.get("height", 52.0))
-	var pw := 186.0
-	var ph := 142.0
+	var pw := 210.0
+	var ph := 160.0
 	var px := size.x - float(_safe.get("right", 0.0)) - pw - 24.0
 	var py := float(_safe.get("top", 0.0)) + 88.0
 	draw_style_box(_style_map, Rect2(px, py, pw, ph))
@@ -513,7 +513,7 @@ func _draw_minimap() -> void:
 	draw_circle(player_screen, 4.6, Color(0.08, 0.18, 0.17, 0.9))
 	draw_circle(player_screen, 3.3, Color("#FFF3D6"))
 	var zone := sim.geometry.zone_at(pv)
-	draw_string(font_bold, Vector2(px + 12.0, py + 21.0), str(zone.get("name", "回收港")), HORIZONTAL_ALIGNMENT_LEFT, -1, 16, Color(0.91, 0.97, 0.88, 0.98))
+	draw_string(font_bold, Vector2(px + 12.0, py + 26.0), str(zone.get("name", "回收港")), HORIZONTAL_ALIGNMENT_LEFT, -1, 20, Color(0.94, 0.99, 0.91, 1.0))
 	draw_rect(Rect2(px + 10.0, py + ph - 8.0, pw - 20.0, 2.0), Color(1, 1, 1, 0.08))
 
 
@@ -526,7 +526,7 @@ func _draw_pursuit() -> void:
 	if urgent:
 		_style_pursuit_urgent.border_color = Color("#FFC24A").lerp(Color("#F06B52"), pulse * 0.55)
 	if pursuit_alert > 0.0:
-		var rect := Rect2(size.x * 0.5 - 184.0, float(_safe.get("top", 0.0)) + 124.0, 368.0, 58.0)
+		var rect := Rect2(size.x * 0.5 - 205.0, float(_safe.get("top", 0.0)) + 130.0, 410.0, 66.0)
 		draw_style_box(bg, rect)
 		var icon_center := Vector2(rect.position.x + 27.0, rect.position.y + 26.0)
 		draw_colored_polygon(PackedVector2Array([
@@ -535,22 +535,22 @@ func _draw_pursuit() -> void:
 		]), Color("#FFC24A"))
 		draw_string(font_bold, icon_center + Vector2(-4.0, 7.0), "!", HORIZONTAL_ALIGNMENT_LEFT, -1, 18, Color("#3B2A20"))
 		draw_string(font_bold, Vector2(rect.position.x + 50.0, rect.position.y + 25.0), "回收巨像醒了", HORIZONTAL_ALIGNMENT_LEFT, -1, 20, Color("#FFE8B8"))
-		draw_string(font, Vector2(rect.position.x + 50.0, rect.position.y + 45.0), "跟箭头回左上码头 · 别停", HORIZONTAL_ALIGNMENT_LEFT, -1, 14, Color(0.94, 0.9, 0.78, 0.9))
+		draw_string(font, Vector2(rect.position.x + 50.0, rect.position.y + 50.0), "跟箭头回左上码头 · 别停", HORIZONTAL_ALIGNMENT_LEFT, -1, 18, Color(0.96, 0.93, 0.82, 0.96))
 		draw_string(font_bold, Vector2(rect.position.x + rect.size.x - 104.0, rect.position.y + 30.0), PuffTheme.format_time(float(sim.pursuit_time)), HORIZONTAL_ALIGNMENT_RIGHT, 80.0, 20, Color("#FFF3D6") if not urgent else Color("#FFB08B"))
 		var bar := Rect2(rect.position.x + 16.0, rect.end.y - 8.0, rect.size.x - 32.0, 4.0)
 		draw_rect(bar, Color(1, 1, 1, 0.16))
 		var progress := clampf(float(sim.pursuit_time) / maxf(0.001, float(sim.pursuit_duration)), 0.0, 1.0)
 		draw_rect(Rect2(bar.position, Vector2(bar.size.x * progress, bar.size.y)), Color("#FFC24A") if not urgent else Color("#FF8E6B"))
 	else:
-		var compact := Rect2(size.x * 0.5 - 118.0, float(_safe.get("top", 0.0)) + 124.0, 236.0, 38.0)
+		var compact := Rect2(size.x * 0.5 - 140.0, float(_safe.get("top", 0.0)) + 130.0, 280.0, 44.0)
 		draw_style_box(bg, compact)
 		var icon_center := Vector2(compact.position.x + 20.0, compact.position.y + 17.0)
 		draw_colored_polygon(PackedVector2Array([
 			icon_center + Vector2(0, -8), icon_center + Vector2(8, 0),
 			icon_center + Vector2(0, 8), icon_center + Vector2(-8, 0)
 		]), Color("#FFC24A"))
-		draw_string(font_bold, Vector2(compact.position.x + 38.0, compact.position.y + 24.0), "巨像追来了", HORIZONTAL_ALIGNMENT_LEFT, -1, 17, Color("#FFE8B8"))
-		draw_string(font_bold, Vector2(compact.end.x - 86.0, compact.position.y + 24.0), PuffTheme.format_time(float(sim.pursuit_time)), HORIZONTAL_ALIGNMENT_RIGHT, 72.0, 18, Color("#FFF3D6") if not urgent else Color("#FFB08B"))
+		draw_string(font_bold, Vector2(compact.position.x + 38.0, compact.position.y + 28.0), "巨像追来了", HORIZONTAL_ALIGNMENT_LEFT, -1, 20, Color("#FFE8B8"))
+		draw_string(font_bold, Vector2(compact.end.x - 92.0, compact.position.y + 28.0), PuffTheme.format_time(float(sim.pursuit_time)), HORIZONTAL_ALIGNMENT_RIGHT, 76.0, 20, Color("#FFF3D6") if not urgent else Color("#FFB08B"))
 		var bar := Rect2(compact.position.x + 12.0, compact.end.y - 6.0, compact.size.x - 24.0, 3.0)
 		draw_rect(bar, Color(1, 1, 1, 0.16))
 		var progress := clampf(float(sim.pursuit_time) / maxf(0.001, float(sim.pursuit_duration)), 0.0, 1.0)
@@ -569,15 +569,15 @@ func _map_arrow(delta: Vector2) -> String:
 
 func _draw_inventory() -> void:
 	var start := Vector2(float(_safe.get("left", 0.0)) + 26.0, float(_safe.get("top", 0.0)) + 104.0)
-	var slot_w := 31.0
+	var slot_w := 34.0
 	var gap := 4.0
-	var group_gap := 13.0
-	var slots_y := start.y + 18.0
-	draw_style_box(_style_bag, Rect2(start.x - 10.0, start.y - 17.0, 349.0, 72.0))
-	draw_string(font_bold, start, "背包 %d/%d" % [sim.inventory.used_slots(), sim.inventory.capacity], HORIZONTAL_ALIGNMENT_LEFT, -1, 17, Color(0.96, 1.0, 0.94, 1.0))
+	var group_gap := 16.0
+	var slots_y := start.y + 22.0
+	draw_style_box(_style_bag, Rect2(start.x - 10.0, start.y - 19.0, 390.0, 82.0))
+	draw_string(font_bold, start, "背包 %d/%d" % [sim.inventory.used_slots(), sim.inventory.capacity], HORIZONTAL_ALIGNMENT_LEFT, -1, 20, Color(0.96, 1.0, 0.94, 1.0))
 	_draw_inventory_group(sim.inventory, Vector2(start.x, slots_y), 6, slot_w, gap)
 	var partner_x := start.x + 6 * (slot_w + gap) + group_gap
-	draw_string(font_bold, Vector2(partner_x, start.y), "豆豆 %d/%d" % [sim.partner_inventory.used_slots(), sim.partner_inventory.capacity], HORIZONTAL_ALIGNMENT_LEFT, -1, 17, Color(0.96, 1.0, 0.94, 1.0))
+	draw_string(font_bold, Vector2(partner_x, start.y), "豆豆 %d/%d" % [sim.partner_inventory.used_slots(), sim.partner_inventory.capacity], HORIZONTAL_ALIGNMENT_LEFT, -1, 20, Color(0.96, 1.0, 0.94, 1.0))
 	_draw_inventory_group(sim.partner_inventory, Vector2(partner_x, slots_y), 2, slot_w, gap)
 
 
@@ -609,9 +609,9 @@ func _item_slot_style(color: Color) -> StyleBoxFlat:
 func _draw_weapon_panel() -> void:
 	var panel: Rect2
 	if range_mode:
-		panel = Rect2(size.x - float(_safe.get("right", 0.0)) - 430.0, float(_safe.get("top", 0.0)) + 20.0, 400.0, 144.0)
+		panel = Rect2(size.x - float(_safe.get("right", 0.0)) - 450.0, float(_safe.get("top", 0.0)) + 20.0, 420.0, 158.0)
 	else:
-		panel = Rect2(size.x - float(_safe.get("right", 0.0)) - 374.0, size.y - float(_safe.get("bottom", 0.0)) - 366.0, 350.0, 128.0)
+		panel = Rect2(size.x - float(_safe.get("right", 0.0)) - 404.0, size.y - float(_safe.get("bottom", 0.0)) - 390.0, 380.0, 150.0)
 	draw_style_box(_style_dark, panel)
 	var state := sim.current_weapon_state()
 	var stats: Dictionary = sim.current_stats()
@@ -621,12 +621,12 @@ func _draw_weapon_panel() -> void:
 	var low_ammo := not range_mode and mag <= maxi(1, int(ceil(float(mag_size) * 0.2)))
 	var ammo := "%d / %s" % [mag, "∞" if reserve < 0 else str(reserve)]
 	var ammo_color := PuffTheme.color("#FFD166") if not low_ammo else PuffTheme.color("#FF8E6B")
-	draw_string(font_bold, panel.position + Vector2(16, 31), str(stats.get("name", "")), HORIZONTAL_ALIGNMENT_LEFT, 230, 26, Color("#FFF3D6"))
-	draw_string(font, panel.position + Vector2(16, 53), str(stats.get("class", "")), HORIZONTAL_ALIGNMENT_LEFT, -1, 17, Color(0.74, 0.88, 0.84, 0.92))
-	draw_string(font_bold, panel.position + Vector2(panel.size.x - 172, 33), ammo, HORIZONTAL_ALIGNMENT_RIGHT, 156, 26, ammo_color)
-	weapon_icon.position = Vector2(panel.position.x + 16.0, panel.position.y + 60.0)
-	weapon_icon.size = Vector2(168, 46)
-	var bar := Rect2(panel.position.x + 196.0, panel.position.y + 70.0, 138.0, 8.0)
+	draw_string(font_bold, panel.position + Vector2(16, 34), str(stats.get("name", "")), HORIZONTAL_ALIGNMENT_LEFT, 240, 28, Color("#FFF3D6"))
+	draw_string(font, panel.position + Vector2(16, 59), str(stats.get("class", "")), HORIZONTAL_ALIGNMENT_LEFT, -1, 20, Color(0.78, 0.92, 0.87, 0.96))
+	draw_string(font_bold, panel.position + Vector2(panel.size.x - 184, 36), ammo, HORIZONTAL_ALIGNMENT_RIGHT, 168, 28, ammo_color)
+	weapon_icon.position = Vector2(panel.position.x + 16.0, panel.position.y + 66.0)
+	weapon_icon.size = Vector2(180, 50)
+	var bar := Rect2(panel.position.x + 210.0, panel.position.y + 76.0, 150.0, 9.0)
 	draw_rect(bar, Color(1, 1, 1, 0.15))
 	var fill_ratio := clampf(float(mag) / float(mag_size), 0.0, 1.0)
 	var fill_color := PuffTheme.color("#FFD166") if not low_ammo else PuffTheme.color("#F06B52")
@@ -634,27 +634,27 @@ func _draw_weapon_panel() -> void:
 		fill_ratio = sim.reload_progress()
 		fill_color = PuffTheme.color("#FFB870")
 		draw_rect(Rect2(bar.position, Vector2(bar.size.x * fill_ratio, bar.size.y)), fill_color)
-		draw_string(font_bold, panel.position + Vector2(196, 98), "换弹中", HORIZONTAL_ALIGNMENT_LEFT, -1, 16, Color(0.95, 0.9, 0.76))
+		draw_string(font_bold, panel.position + Vector2(210, 108), "换弹中", HORIZONTAL_ALIGNMENT_LEFT, -1, 18, Color(0.97, 0.93, 0.8))
 	elif sim.charge_ratio() > 0.01:
 		fill_ratio = sim.charge_ratio()
 		fill_color = PuffTheme.color("#FFF3D6")
 		draw_rect(Rect2(bar.position, Vector2(bar.size.x * fill_ratio, bar.size.y)), fill_color)
-		draw_string(font_bold, panel.position + Vector2(196, 98), "蓄力 %d%%" % int(fill_ratio * 100.0), HORIZONTAL_ALIGNMENT_LEFT, -1, 16, Color("#FFF3D6"))
+		draw_string(font_bold, panel.position + Vector2(210, 108), "蓄力 %d%%" % int(fill_ratio * 100.0), HORIZONTAL_ALIGNMENT_LEFT, -1, 18, Color("#FFF3D6"))
 	else:
 		draw_rect(Rect2(bar.position, Vector2(bar.size.x * fill_ratio, bar.size.y)), fill_color)
 		var status := "弹药不足 · 自动换弹" if low_ammo else "空仓自动换弹"
-		draw_string(font, panel.position + Vector2(196, 98), status, HORIZONTAL_ALIGNMENT_LEFT, 148, 15, Color(0.94, 0.8, 0.65) if low_ammo else Color(0.72, 0.83, 0.8))
+		draw_string(font, panel.position + Vector2(210, 108), status, HORIZONTAL_ALIGNMENT_LEFT, 154, 18, Color(0.96, 0.84, 0.7) if low_ammo else Color(0.78, 0.89, 0.85))
 	if not range_mode:
 		var other: Dictionary = sim.weapon_states[1 - sim.current_weapon]["stats"]
-		draw_string(font, panel.position + Vector2(16, 120), "副 · " + str(other.get("name", "")), HORIZONTAL_ALIGNMENT_LEFT, 318, 16, Color(0.82, 0.9, 0.85))
+		draw_string(font, panel.position + Vector2(16, 138), "副 · " + str(other.get("name", "")), HORIZONTAL_ALIGNMENT_LEFT, 348, 18, Color(0.86, 0.94, 0.89))
 	else:
-		draw_string(font, panel.position + Vector2(16, 120), "试射弹药无限 · 不消耗物资", HORIZONTAL_ALIGNMENT_LEFT, -1, 16, Color(0.82, 0.9, 0.85))
+		draw_string(font, panel.position + Vector2(16, 138), "试射弹药无限 · 不消耗物资", HORIZONTAL_ALIGNMENT_LEFT, -1, 18, Color(0.86, 0.94, 0.89))
 
 
 func _draw_pause_or_back() -> void:
 	if range_mode:
 		draw_style_box(_style_cream, _range_back_rect)
-		draw_string(font_bold, _range_back_rect.position + Vector2(18, 28), "‹  返回准备", HORIZONTAL_ALIGNMENT_LEFT, -1, 18, PuffTheme.color(PuffTheme.INK))
+		draw_string(font_bold, _range_back_rect.position + Vector2(18, 32), "‹  返回准备", HORIZONTAL_ALIGNMENT_LEFT, -1, 20, PuffTheme.color(PuffTheme.INK))
 		return
 	draw_circle(_pause_center, _pause_radius + 5.0, Color(0.07, 0.17, 0.16, 0.28))
 	draw_circle(_pause_center, _pause_radius, Color(0.07, 0.17, 0.16, 0.86))
@@ -699,8 +699,8 @@ func _draw_joystick() -> void:
 		draw_colored_polygon(PackedVector2Array([center + dir * 6.0, center - dir * 3.0 + perp * 5.0, center - dir * 3.0 - perp * 5.0]), Color(0.85, 0.98, 0.9, 0.45))
 	if not joy_active:
 		var hint_pos := base + Vector2(-radius * 0.72, -radius - 16.0)
-		draw_string(font_bold, hint_pos + Vector2(1, 1), "上下左右移动", HORIZONTAL_ALIGNMENT_LEFT, -1, 15, Color(0.04, 0.11, 0.10, 0.55))
-		draw_string(font_bold, hint_pos, "上下左右移动", HORIZONTAL_ALIGNMENT_LEFT, -1, 15, Color(0.96, 1.0, 0.94, 0.9))
+		draw_string(font_bold, hint_pos + Vector2(1, 1), "上下左右移动", HORIZONTAL_ALIGNMENT_LEFT, -1, 18, Color(0.04, 0.11, 0.10, 0.6))
+		draw_string(font_bold, hint_pos, "上下左右移动", HORIZONTAL_ALIGNMENT_LEFT, -1, 18, Color(0.98, 1.0, 0.94, 0.96))
 
 
 func _draw_buttons() -> void:
@@ -738,8 +738,8 @@ func _draw_buttons() -> void:
 		draw_arc(layout["tool"], layout["tool_r"] + 6.0, -PI * 0.5, -PI * 0.5 + TAU * (1.0 - tool_cd), 32, Color(1, 1, 1, 0.55), 3.0)
 		var cd_text := "%.1fs" % sim.tool_cooldown
 		var cd_pos: Vector2 = layout["tool"] + Vector2(-18.0, layout["tool_r"] + 20.0)
-		draw_string(font_bold, cd_pos + Vector2(1, 1), cd_text, HORIZONTAL_ALIGNMENT_LEFT, -1, 13, Color(0.04, 0.11, 0.10, 0.55))
-		draw_string(font_bold, cd_pos, cd_text, HORIZONTAL_ALIGNMENT_LEFT, -1, 13, Color(0.96, 1.0, 0.94, 0.9))
+		draw_string(font_bold, cd_pos + Vector2(1, 1), cd_text, HORIZONTAL_ALIGNMENT_LEFT, -1, 17, Color(0.04, 0.11, 0.10, 0.6))
+		draw_string(font_bold, cd_pos, cd_text, HORIZONTAL_ALIGNMENT_LEFT, -1, 17, Color(0.98, 1.0, 0.94, 0.96))
 
 
 func _draw_round_button(center: Vector2, radius: float, fill: Color, text: String, font_size: int, ink: Color, pressed: bool) -> void:
@@ -790,4 +790,4 @@ func _draw_range_hint() -> void:
 	var width := font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, 16).x + 42.0
 	var pos := Vector2(size.x * 0.5 - width * 0.5, _safe.top + 24.0)
 	draw_style_box(_style_dark, Rect2(pos, Vector2(width, 38.0)))
-	draw_string(font, pos + Vector2(21, 26), text, HORIZONTAL_ALIGNMENT_LEFT, -1, 17, Color("#FFF3D6"))
+	draw_string(font, pos + Vector2(21, 28), text, HORIZONTAL_ALIGNMENT_LEFT, -1, 20, Color("#FFF3D6"))

@@ -389,8 +389,15 @@ func _update_player(dt: float) -> void:
 	if move_ratio > 0.12:
 		player["dir"] = move
 		player["facing"] = 1 if move.x >= 0.0 else -1
-	player["vx"] = move.x * speed
-	player["vy"] = move.y * speed
+	var target_velocity := move * speed
+	var current_velocity := Vector2(float(player["vx"]), float(player["vy"]))
+	var response := float(tuning.get("move_acceleration", 38.0))
+	if move_ratio <= 0.01:
+		response = float(tuning.get("move_deceleration", 52.0))
+	elif current_velocity.dot(target_velocity) < 0.0:
+		response = float(tuning.get("move_turn_acceleration", 46.0))
+	player["vx"] = move_toward(float(player["vx"]), target_velocity.x, response * dt)
+	player["vy"] = move_toward(float(player["vy"]), target_velocity.y, response * dt)
 	var dash_time := float(player["dash_time"])
 	if dash_time > 0.0:
 		var dash_dir: Vector2 = player["dash_dir"]
@@ -715,6 +722,7 @@ func _damage_enemy(enemy: Dictionary, amount: float, point: Vector2, shielded: b
 		"damage": int(round(amount)),
 		"shielded": shielded,
 		"core": core_hit,
+		"weapon": weapon_id,
 		"color": str(enemy["color"])
 	})
 	if float(enemy["health"]) <= 0.0:

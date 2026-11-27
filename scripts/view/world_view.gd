@@ -1088,8 +1088,10 @@ func _create_projectile_node(projectile: Dictionary, pool_key: String = "") -> N
 	var color := str(projectile.get("color", "#FFD166"))
 	if str(projectile.get("owner", "player")) == "player":
 		if str(projectile.get("kind", "")) == "grenade":
-			PuffMeshKit.sphere(root, Vector3.ZERO, 0.14, color, 8, 4, 1.2, "Grenade")
-			PuffMeshKit.cylinder(root, Vector3(0, -0.16, 0), 0.1, 0.03, "#3A3E52", 8, Vector3.ZERO, 0.0, "GrenadeFin")
+			PuffMeshKit.sphere(root, Vector3.ZERO, 0.16, color, 8, 4, 1.4, "WhaleGrenade")
+			PuffMeshKit.cone(root, Vector3(-0.2, 0, 0), 0.12, 0.22, color, 7, Vector3(0, 0, 90), 0.8, "WhaleTail")
+			PuffMeshKit.cylinder(root, Vector3(0.02, 0, 0), 0.22, 0.035, "#FFF3D6", 12, Vector3(0, 0, 90), 1.2, "WhaleRing")
+			PuffMeshKit.box(root, Vector3(0, -0.16, 0), Vector3(0.22, 0.03, 0.08), "#3A3E52", Vector3.ZERO, 0.0, "GrenadeFin")
 		else:
 			PuffMeshKit.ico(root, Vector3.ZERO, 0.08, color, 2.2, "Projectile")
 	else:
@@ -1297,23 +1299,25 @@ func handle_event(ev: Dictionary) -> void:
 			var vib := float(ev.get("recoil", 1.0))
 			shake_camera(0.015 + vib * 0.008)
 			var weapon_id := str(ev.get("weapon", ""))
+			var weapon_data: Dictionary = PuffData.weapons().get(weapon_id, {})
+			var vfx_style := str(weapon_data.get("vfx", "line"))
+			var tracer_width := float(weapon_data.get("tracer_width", 0.028))
 			for trace in ev.get("traces", []):
 				var from := Vector2(trace["from"])
 				var to := Vector2(trace["to"])
-				if weapon_id == "rail":
-					_spawn_chain_trace(from, to, str(ev.get("color", GOLD)))
-				else:
-					spawn_tracer(from, to, str(ev.get("color", GOLD)), 0.045 if weapon_id == "shotgun" else 0.028)
-			_spawn_player_muzzle(str(ev.get("color", GOLD)))
+				_spawn_weapon_trace(from, to, str(ev.get("color", GOLD)), vfx_style, tracer_width)
+			_spawn_player_muzzle(str(ev.get("color", GOLD)), weapon_id, float(weapon_data.get("muzzle_scale", 1.0)))
 			if player_rig != null:
 				player_rig.fire_feedback(vib)
 		"launch":
 			shake_camera(0.025)
-			_spawn_player_muzzle(str(ev.get("color", SKY_BLUE)))
+			var weapon_id := str(ev.get("weapon", "launcher"))
+			var weapon_data: Dictionary = PuffData.weapons().get(weapon_id, {})
+			_spawn_player_muzzle(str(ev.get("color", SKY_BLUE)), weapon_id, float(weapon_data.get("muzzle_scale", 1.2)))
 			if player_rig != null:
 				player_rig.fire_feedback(2.0)
 		"hit":
-			_spawn_hit_burst(Vector2(ev["position"]), str(ev.get("color", GOLD)), bool(ev.get("shielded", false)), bool(ev.get("core", false)))
+			_spawn_hit_burst(Vector2(ev["position"]), str(ev.get("color", GOLD)), bool(ev.get("shielded", false)), bool(ev.get("core", false)), str(ev.get("weapon", "")))
 			shake_camera(0.008)
 		"enemy_down":
 			_spawn_enemy_fragments(Vector2(ev["position"]), str(ev.get("color", CORAL)), str(ev.get("accent", GOLD)))
@@ -1339,6 +1343,8 @@ func handle_event(ev: Dictionary) -> void:
 		"giant_stomp":
 			shake_camera(0.055)
 			_spawn_giant_stomp(Vector2(float(ev.get("x", 0.0)), float(ev.get("y", 0.2))))
+		"footstep":
+			_spawn_footstep_puff(Vector2(float(ev.get("position", Vector2.ZERO).x), float(ev.get("position", Vector2.ZERO).y)))
 		"dash":
 			shake_camera(0.018)
 			_spawn_dash_trail(Vector2(float(ev.get("x", 0.0)), float(ev.get("y", 0.0))), Vector2(ev.get("dir", Vector2.RIGHT)))
@@ -1435,6 +1441,23 @@ func _spawn_core_ceremony(pos: Vector2) -> void:
 	cleanup.tween_callback(root.queue_free)
 
 
+func _spawn_footstep_puff(pos: Vector2) -> void:
+	if fx_root == null:
+		return
+	var root := Node3D.new()
+	root.name = "FootstepDust"
+	root.position = Vector3(pos.x, 0.04, pos.y)
+	fx_root.add_child(root)
+	for i in 2:
+		var puff := PuffMeshKit.ico(root, Vector3((float(i) - 0.5) * 0.18, 0.02, 0.0), 0.055, "#E7C9A5", 0.0, "Dust")
+		puff.material_override = PuffMeshKit.material("#E7C9A5", 0.0, true)
+		var tw := create_tween().set_parallel(true)
+		tw.tween_property(puff, "position:y", 0.16, 0.22)
+		tw.tween_property(puff, "scale", Vector3(2.4, 1.2, 2.4), 0.22)
+		tw.chain().tween_property(puff, "scale", Vector3(0.01, 0.01, 0.01), 0.16)
+		tw.chain().tween_callback(root.queue_free)
+
+
 func _spawn_dash_trail(pos: Vector2, dir: Vector2) -> void:
 	if fx_root == null:
 		return
@@ -1503,9 +1526,59 @@ func spawn_tracer(from: Vector2, to: Vector2, hex: String, thickness: float = 0.
 		return null
 	node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	var tween := create_tween()
-	tween.tween_property(node, "scale", Vector3(0.08, 0.15, 0.15), 0.13)
+	# 只收细厚度，保留弹道长度，避免拖尾被缩成一个小点。
+	tween.tween_property(node, "scale", Vector3(0.18, 0.18, 1.0), 0.16)
 	tween.tween_callback(node.queue_free)
 	return node
+
+
+func _spawn_weapon_trace(from: Vector2, to: Vector2, hex: String, style: String, width: float) -> void:
+	if style == "rail":
+		_spawn_chain_trace(from, to, hex)
+		return
+	spawn_tracer(from, to, hex, width)
+	match style:
+		"dew":
+			_spawn_tracer_accent(to, hex, "drop")
+		"needle":
+			_spawn_tracer_accent(to, hex, "cross")
+		"feather":
+			var dir := (to - from).normalized()
+			var side := Vector2(-dir.y, dir.x)
+			spawn_tracer(to - dir * 0.9 + side * 0.16, to + side * 0.16, hex, width * 0.45)
+			spawn_tracer(to - dir * 0.9 - side * 0.16, to - side * 0.16, hex, width * 0.45)
+		"lance":
+			_spawn_tracer_accent(to, hex, "ring")
+		"pod":
+			_spawn_tracer_accent(from.lerp(to, 0.55), hex, "dot")
+		"fan":
+			_spawn_tracer_accent(to, hex, "spark")
+
+
+func _spawn_tracer_accent(pos: Vector2, hex: String, kind: String) -> void:
+	if fx_root == null:
+		return
+	var root := Node3D.new()
+	root.position = Vector3(pos.x, 0.64, pos.y)
+	fx_root.add_child(root)
+	match kind:
+		"drop":
+			var drop := PuffMeshKit.sphere(root, Vector3.ZERO, 0.07, hex, 7, 4, 1.8, "DewDrop")
+			drop.scale = Vector3(0.7, 1.5, 0.7)
+		"cross":
+			PuffMeshKit.box(root, Vector3.ZERO, Vector3(0.28, 0.025, 0.025), hex, Vector3.ZERO, 2.0, "NeedleCrossA")
+			PuffMeshKit.box(root, Vector3.ZERO, Vector3(0.025, 0.025, 0.28), hex, Vector3.ZERO, 2.0, "NeedleCrossB")
+		"ring":
+			PuffMeshKit.cylinder(root, Vector3.ZERO, 0.16, 0.02, hex, 16, Vector3.ZERO, 1.4, "LanceRing")
+		"dot":
+			PuffMeshKit.ico(root, Vector3.ZERO, 0.06, hex, 1.8, "PodDot")
+		"spark":
+			PuffMeshKit.ico(root, Vector3.ZERO, 0.055, hex, 1.6, "FanSpark")
+	root.scale = Vector3.ONE * 0.35
+	var tween := create_tween()
+	tween.tween_property(root, "scale", Vector3.ONE * 1.4, 0.08)
+	tween.tween_property(root, "scale", Vector3.ONE * 0.01, 0.12)
+	tween.tween_callback(root.queue_free)
 
 
 func _spawn_chain_trace(from: Vector2, to: Vector2, hex: String) -> void:
@@ -1516,7 +1589,7 @@ func _spawn_chain_trace(from: Vector2, to: Vector2, hex: String) -> void:
 	fx_root.add_child(root)
 	var delta := Vector3(to.x - from.x, 0.0, to.y - from.y)
 	for i in 5:
-		var node := PuffMeshKit.ico(root, delta * (float(i) / 4.0), 0.055 - i * 0.005, hex, 2.2, "ChainLink")
+		var node := PuffMeshKit.ico(root, delta * (float(i) / 4.0), 0.075 - i * 0.006, hex, 2.8, "ChainLink")
 		node.scale = Vector3(1.8, 0.55, 0.55)
 		var tween := create_tween()
 		tween.tween_interval(0.05 + i * 0.025)
@@ -1526,36 +1599,99 @@ func _spawn_chain_trace(from: Vector2, to: Vector2, hex: String) -> void:
 	cleanup.tween_callback(root.queue_free)
 
 
-func _spawn_player_muzzle(hex: String) -> void:
+func _spawn_player_muzzle(hex: String, weapon_id: String = "", scale_value: float = 1.0) -> void:
 	if player_rig == null or fx_root == null:
 		return
-	var pos := player_rig.get_muzzle_global()
-	var node := PuffMeshKit.ico(fx_root, pos, 0.1, hex, 0.0, "MuzzleFlash")
-	node.material_override = PuffMeshKit.material(hex, 3.5, true)
-	node.scale = Vector3.ONE * 0.32
+	var data: Dictionary = PuffData.weapons().get(weapon_id, {})
+	var style := str(data.get("vfx", "line"))
+	var root := Node3D.new()
+	root.name = "MuzzleFlash"
+	root.position = player_rig.get_muzzle_global()
+	root.rotation.y = player_rig.visual_root.rotation.y
+	fx_root.add_child(root)
+	match style:
+		"dew":
+			PuffMeshKit.ico(root, Vector3(0.12, 0, 0), 0.09, hex, 2.8, "DewFlash")
+			PuffMeshKit.cone(root, Vector3(0.22, 0, 0), 0.06, 0.22, hex, 6, Vector3(0, 0, -90), 2.2, "DewTip")
+		"needle":
+			PuffMeshKit.box(root, Vector3(0.16, 0, 0), Vector3(0.36, 0.035, 0.035), hex, Vector3.ZERO, 3.0, "NeedleFlash")
+			PuffMeshKit.box(root, Vector3(0.12, 0, 0), Vector3(0.03, 0.22, 0.03), hex, Vector3.ZERO, 2.4, "NeedleCross")
+		"feather":
+			var leaf_a := PuffMeshKit.ico(root, Vector3(0.16, 0.04, 0), 0.12, hex, 2.4, "FeatherA")
+			leaf_a.scale = Vector3(1.8, 0.28, 0.65)
+			leaf_a.rotation.z = 0.35
+			var leaf_b := PuffMeshKit.ico(root, Vector3(0.16, -0.04, 0), 0.12, hex, 2.4, "FeatherB")
+			leaf_b.scale = Vector3(1.8, 0.28, 0.65)
+			leaf_b.rotation.z = -0.35
+		"fan":
+			PuffMeshKit.cone(root, Vector3(0.18, 0, 0), 0.18, 0.38, hex, 7, Vector3(0, 0, -90), 2.6, "FanFlash")
+			PuffMeshKit.cylinder(root, Vector3(0.05, 0, 0), 0.2, 0.03, hex, 12, Vector3(0, 0, 90), 1.8, "FanRing")
+		"lance":
+			PuffMeshKit.box(root, Vector3(0.24, 0, 0), Vector3(0.52, 0.045, 0.045), hex, Vector3.ZERO, 3.2, "LanceFlash")
+			PuffMeshKit.cylinder(root, Vector3(0.46, 0, 0), 0.12, 0.025, hex, 12, Vector3(0, 0, 90), 2.2, "LanceMuzzleRing")
+		"pod":
+			PuffMeshKit.ico(root, Vector3(0.12, 0, 0), 0.11, hex, 2.8, "PodFlashA")
+			PuffMeshKit.ico(root, Vector3(0.28, 0, 0), 0.07, hex, 2.2, "PodFlashB")
+		"whale":
+			PuffMeshKit.cylinder(root, Vector3(0.1, 0, 0), 0.22, 0.08, hex, 12, Vector3(0, 0, 90), 2.4, "WhaleRing")
+			PuffMeshKit.ico(root, Vector3(0.18, 0, 0), 0.13, hex, 2.8, "WhaleFlash")
+		"rail":
+			for i in 3:
+				PuffMeshKit.box(root, Vector3(0.1 + i * 0.12, (i - 1) * 0.06, 0), Vector3(0.16, 0.025, 0.025), hex, Vector3(0, 0, (i - 1) * 22), 3.0, "RailArc")
+		_:
+			PuffMeshKit.ico(root, Vector3(0.12, 0, 0), 0.1, hex, 2.8, "MuzzleFlash")
+	root.scale = Vector3.ONE * (0.25 * scale_value)
 	var tween := create_tween()
-	tween.tween_property(node, "scale", Vector3(2.4, 2.4, 2.4), 0.06)
-	tween.tween_property(node, "scale", Vector3(0.01, 0.01, 0.01), 0.09)
-	tween.tween_callback(node.queue_free)
+	tween.tween_property(root, "scale", Vector3.ONE * (1.6 * scale_value), 0.06)
+	tween.tween_property(root, "scale", Vector3.ONE * 0.01, 0.1)
+	tween.tween_callback(root.queue_free)
 
 
-func _spawn_hit_burst(pos: Vector2, hex: String, shielded: bool, core: bool) -> void:
+func _spawn_hit_burst(pos: Vector2, hex: String, shielded: bool, core: bool, weapon_id: String = "") -> void:
 	if fx_root == null:
 		return
+	var data: Dictionary = PuffData.weapons().get(weapon_id, {})
+	var style := str(data.get("vfx", "line"))
 	var root := Node3D.new()
 	root.position = Vector3(pos.x, 0.55, pos.y)
 	fx_root.add_child(root)
-	var count := 6 if not core else 9
+	var count := 6
+	match style:
+		"dew": count = 4
+		"needle": count = 3
+		"feather": count = 7
+		"fan": count = 10
+		"lance": count = 5
+		"pod": count = 5
+		"rail": count = 8
+	if core:
+		count = 9
 	for i in count:
 		var angle := TAU * float(i) / float(count) + vfx_rng.randf_range(-0.2, 0.2)
 		var speed := vfx_rng.randf_range(0.5, 1.4) * (1.3 if core else 1.0)
-		var shard := PuffMeshKit.ico(root, Vector3.ZERO, vfx_rng.randf_range(0.035, 0.075), GOLD if core else hex, 1.1 if core else 0.4, "Spark")
+		var shard: MeshInstance3D
+		if style == "fan":
+			shard = PuffMeshKit.box(root, Vector3.ZERO, Vector3(0.07, 0.07, 0.05), GOLD if core else hex, Vector3.ZERO, 0.8, "FanShard")
+		else:
+			shard = PuffMeshKit.ico(root, Vector3.ZERO, vfx_rng.randf_range(0.035, 0.075), GOLD if core else hex, 1.1 if core else 0.4, "Spark")
 		var target := Vector3(cos(angle) * speed, sin(angle) * speed, vfx_rng.randf_range(-0.2, 0.2))
 		var tween := create_tween()
 		tween.set_parallel(true)
 		tween.tween_property(shard, "position", target, 0.28)
 		tween.tween_property(shard, "scale", Vector3(0.01, 0.01, 0.01), 0.28)
-		tween.chain().tween_callback(root.queue_free)
+	if style in ["feather", "lance", "rail"] or core:
+		var ring := PuffMeshKit.cylinder(root, Vector3.ZERO, 0.22, 0.02, GOLD if core else hex, 16, Vector3.ZERO, 1.4, "HitRing")
+		var ring_tween := create_tween()
+		ring_tween.tween_property(ring, "scale", Vector3(2.8, 2.8, 1.0), 0.24)
+		ring_tween.tween_property(ring, "scale", Vector3(0.01, 0.01, 0.01), 0.1)
+	if style == "rail":
+		for i in 3:
+			var arc := PuffMeshKit.ico(root, Vector3((float(i) - 1.0) * 0.18, 0.1 * (i % 2), 0), 0.045, hex, 2.4, "HitArc")
+			var arc_tween := create_tween()
+			arc_tween.tween_property(arc, "scale", Vector3(0.01, 0.01, 0.01), 0.2)
+	var cleanup := create_tween()
+	cleanup.tween_interval(0.36)
+	cleanup.tween_callback(root.queue_free)
 	if shielded:
 		var ring := PuffMeshKit.cylinder(root, Vector3.ZERO, 0.28, 0.02, MINT, 12, Vector3.ZERO, 0.0, "ShieldHit")
 		var tween2 := create_tween()

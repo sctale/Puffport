@@ -433,7 +433,7 @@ func _build_prep() -> void:
 	prep_mode_chip.size_flags_horizontal = Control.SIZE_SHRINK_END
 	left_title_row.add_child(prep_mode_chip)
 	left.add_child(left_title_row)
-	var left_hint := _label("点武器卡装到当前槽位 · 8 把全部开放 · 任选 2 把", 15, PuffTheme.INK_SOFT, false)
+	var left_hint := _label("点武器卡，装入当前槽位", 18, PuffTheme.INK_SOFT, false)
 	left.add_child(left_hint)
 	prep_grid = GridContainer.new()
 	prep_grid.columns = 4
@@ -448,7 +448,7 @@ func _build_prep() -> void:
 		card.pressed.connect(_select_weapon.bind(weapon_id))
 		prep_cards.append(card)
 	left.add_child(_spacer(2))
-	left.add_child(_label("手枪自带无限备弹；枪械与模块都能在靶场里试射。", 14, PuffTheme.INK_SOFT, false))
+	left.add_child(_label("手枪备弹无限；枪械和模块可在靶场试射。", 18, PuffTheme.INK_SOFT, false))
 	left.add_child(_spacer(4))
 	var hero_card := PanelContainer.new()
 	hero_card.add_theme_stylebox_override("panel", PuffTheme.stylebox("#FFF8E9", "#E2D4B9", 1, 16, false, 0))
@@ -554,7 +554,7 @@ func _build_prep() -> void:
 	var goal_margin := MarginContainer.new()
 	puff_margins(goal_margin, 12, 7, 12, 7)
 	goal_card.add_child(goal_margin)
-	var goal_label := _label("本局目标：右下回收塔拿核心，再回左上码头。失败只保普通物资，核心要亲自带回。", 13, PuffTheme.INK_SOFT, false)
+	var goal_label := _label("拿核心后回左上码头；失败只保普通物资。", 18, PuffTheme.INK_SOFT, false)
 	goal_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	goal_margin.add_child(goal_label)
 	right_box.add_child(_expander())
@@ -579,22 +579,20 @@ func _build_prep() -> void:
 
 
 func _make_module_button(module: Dictionary) -> Button:
-	var button := PuffTheme.make_button("", PuffTheme.TEAL, false, 13, 56)
+	var button := PuffTheme.make_button("", PuffTheme.TEAL, false, 20, 76)
 	button.text = "%s\n%s" % [str(module.get("name", "")), _short_module_text(str(module.get("id", "")))]
 	button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	button.alignment = HORIZONTAL_ALIGNMENT_CENTER
 	button.autowrap_mode = TextServer.AUTOWRAP_ARBITRARY
-	button.add_theme_font_size_override("font_size", 13)
 	return button
 
 
 func _make_tool_button(tool: Dictionary) -> Button:
-	var button := PuffTheme.make_button("", PuffTheme.TEAL, false, 13, 60)
+	var button := PuffTheme.make_button("", PuffTheme.TEAL, false, 20, 80)
 	button.text = "%s\n%s" % [str(tool.get("name", "")), _short_tool_text(str(tool.get("id", "")))]
 	button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	button.alignment = HORIZONTAL_ALIGNMENT_CENTER
 	button.autowrap_mode = TextServer.AUTOWRAP_ARBITRARY
-	button.add_theme_font_size_override("font_size", 13)
 	return button
 
 
@@ -726,13 +724,7 @@ func _refresh_prep() -> void:
 		_style_chip(entry["button"], selected, str(tool.get("color", PuffTheme.TEAL)))
 	var a: Dictionary = weapons.get(primary, {})
 	var b: Dictionary = weapons.get(secondary, {})
-	var compare_loadout := PuffLoadout.new(current_loadout)
-	var a_eff := compare_loadout.effective_weapon(0)
-	var b_eff := compare_loadout.effective_weapon(1)
-	prep_hint_label.text = "主 %s 伤%.1f 弹%d ｜ 副 %s 伤%.1f 弹%d · 试射不消耗时间" % [
-		str(a.get("name", "")), float(a_eff.get("damage", 0.0)) * float(a_eff.get("pellets", 1)), int(a_eff.get("mag", 0)),
-		str(b.get("name", "")), float(b_eff.get("damage", 0.0)) * float(b_eff.get("pellets", 1)), int(b_eff.get("mag", 0))
-	]
+	prep_hint_label.text = "主 %s ｜ 副 %s · 试射不耗时" % [str(a.get("name", "")), str(b.get("name", ""))]
 
 
 func _style_tab(button: Button, selected: bool) -> void:
@@ -830,7 +822,7 @@ func _on_sound_pressed() -> void:
 
 
 func _build_pause_panel() -> void:
-	pause_panel = _make_overlay_panel(Vector2(520, 480), "#FFF8E8")
+	pause_panel = _make_overlay_panel(Vector2(560, 520), "#FFF8E8")
 	var margin := MarginContainer.new()
 	puff_margins(margin, 30, 26, 30, 26)
 	pause_panel.add_child(margin)
@@ -871,7 +863,7 @@ func _home_from_pause() -> void:
 
 
 func _build_bag_panel() -> void:
-	bag_panel = _make_overlay_panel(Vector2(700, 580), "#FFF8E8")
+	bag_panel = _make_overlay_panel(Vector2(780, 660), "#FFF8E8")
 	var margin := MarginContainer.new()
 	puff_margins(margin, 30, 24, 30, 24)
 	bag_panel.add_child(margin)
@@ -1029,7 +1021,7 @@ func _bag_pick(mode: String) -> void:
 
 
 func _build_info_panel() -> void:
-	info_panel = _make_overlay_panel(Vector2(900, 600), "#FFF8E8")
+	info_panel = _make_overlay_panel(Vector2(1040, 680), "#FFF8E8")
 	var margin := MarginContainer.new()
 	puff_margins(margin, 30, 24, 30, 24)
 	info_panel.add_child(margin)
@@ -1083,7 +1075,7 @@ func show_info() -> void:
 
 
 func _build_result_panel() -> void:
-	result_panel = _make_overlay_panel(Vector2(920, 600), "#FFF8E8")
+	result_panel = _make_overlay_panel(Vector2(1020, 680), "#FFF8E8")
 	var margin := MarginContainer.new()
 	puff_margins(margin, 28, 24, 28, 22)
 	result_panel.add_child(margin)
@@ -1328,7 +1320,7 @@ func _result_item(item: Dictionary) -> PanelContainer:
 
 
 func _build_collection_panel() -> void:
-	collection_panel = _make_overlay_panel(Vector2(920, 600), "#FFF8E8")
+	collection_panel = _make_overlay_panel(Vector2(1020, 680), "#FFF8E8")
 	var margin := MarginContainer.new()
 	puff_margins(margin, 28, 20, 28, 18)
 	collection_panel.add_child(margin)

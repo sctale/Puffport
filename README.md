@@ -10,10 +10,17 @@
 
 ## 下载
 
-- GitHub Releases：https://github.com/sctale/Puffport/releases/tag/v0.5.0
+- GitHub Releases：https://github.com/sctale/Puffport/releases/tag/v0.5.1
 - SCTale 工坊下载页：https://pocket-workshop-oepevwxacy6.qoder.zone/#puffport
-- 本地最新 APK：`Puffport-v0.5.0.apk`（Android arm64，42.01 MB，versionCode 7，SHA-256 `7f1b5e43691d1f0e85fb3efeb85126a26f41deaf4f212cccff998fda08c43198`）
+- 本地最新 APK：`Puffport-v0.5.1.apk`（Android arm64，42.01 MB，versionCode 8，SHA-256 `f6788a9dfa17a98d945a8e46efd1d38f22d8b3795d9e393261299392ba1e9848`）
 - 当前 Android 验收状态：x86_64 模拟器已安装、触屏移动/开火/换枪、成功与失败结算走通；arm64 真机触屏待下载者首轮补验。
+
+## v0.5.1：地面手感、大字号 UI 与武器特效
+
+- 移动加入渐进加速、快速减速和转向加速度，基础速度略降，减少漂浮感。
+- UI 标签最小 18px、按钮最小 20px；HUD 与准备/满包/结算/图鉴面板全面放大。
+- 8 把枪拥有独立枪口、拖尾与命中特效，弹道形状不再只换颜色。
+- 新增脚下尘土、脚步声和完整长度弹道显示。
 
 ## v0.5.0：全面精修
 
@@ -127,19 +134,19 @@ python tools\audio_gen.py
 # keystore.properties
 
 # 一键：导入资产 → 全部门禁 → 导出签名 APK → 校验 → 根目录 Puffport-v<版本>.apk
-powershell -ExecutionPolicy Bypass -File .\tools\build.ps1 -VersionCode 7
+powershell -ExecutionPolicy Bypass -File .\tools\build.ps1 -VersionCode 8
 ```
 
-构建脚本只使用本地流程，**没有 GitHub Actions**。APK 固定命名为 `Puffport-v<version>.apk`，签名证书 `CN=Puffport`，包名 `com.sctale.puffport`。v0.5.0 使用 `-VersionCode 7`。
+构建脚本只使用本地流程，**没有 GitHub Actions**。APK 固定命名为 `Puffport-v<version>.apk`，签名证书 `CN=Puffport`，包名 `com.sctale.puffport`。v0.5.1 使用 `-VersionCode 8`。
 
 ## 测试与门禁
 
 ```powershell
-godot --headless --path . --script res://tools/verify_numbers.gd   # VERIFY_OK 470
+godot --headless --path . --script res://tools/verify_numbers.gd   # VERIFY_OK 497
 godot --headless --path . --script res://tests/sim_headless.gd     # SIM_OK 20 局
 godot --headless --path . --script res://tests/weapons_headless.gd # WEAPONS_OK 8 把
-godot --headless --path . --script res://tests/systems_headless.gd # SYSTEMS_OK 54
-godot --headless --path . --script res://tests/flow_headless.gd    # FLOW_OK 39
+godot --headless --path . --script res://tests/systems_headless.gd # SYSTEMS_OK 58
+godot --headless --path . --script res://tests/flow_headless.gd    # FLOW_OK 40
 python tools\content_check.py                                     # CONTENT_OK 34
 python tools\shot_check.py                                        # SHOT_OK 15
 godot --headless --path . --script res://tools/art_report.gd      # ART_OK 8

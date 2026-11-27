@@ -23,6 +23,9 @@
       "charge": 0.0,
       "recoil": 0.5,
       "sfx": "pistol",
+      "vfx": "dew",
+      "tracer_width": 0.03,
+      "muzzle_scale": 0.8,
       "desc": "半自动、准星稳，备弹无限。"
     },
     {
@@ -48,6 +51,9 @@
       "charge": 0.0,
       "recoil": 1.6,
       "sfx": "smg",
+      "vfx": "needle",
+      "tracer_width": 0.02,
+      "muzzle_scale": 0.65,
       "desc": "高射速、近距最强，移动时扩散。"
     },
     {
@@ -73,6 +79,9 @@
       "charge": 0.0,
       "recoil": 2.2,
       "sfx": "rifle",
+      "vfx": "feather",
+      "tracer_width": 0.04,
+      "muzzle_scale": 1.0,
       "desc": "均衡的自动步枪，打中距和移动目标。"
     },
     {
@@ -98,6 +107,9 @@
       "charge": 0.0,
       "recoil": 4.8,
       "sfx": "shotgun",
+      "vfx": "fan",
+      "tracer_width": 0.06,
+      "muzzle_scale": 1.35,
       "desc": "六颗弹丸，一枪能把贴脸的机器人打散。"
     },
     {
@@ -123,6 +135,9 @@
       "charge": 0.0,
       "recoil": 2.8,
       "sfx": "marksman",
+      "vfx": "lance",
+      "tracer_width": 0.07,
+      "muzzle_scale": 1.1,
       "desc": "远距点射，命中能量核心会闪出金色光环。"
     },
     {
@@ -148,6 +163,9 @@
       "charge": 0.0,
       "recoil": 1.2,
       "sfx": "lmg",
+      "vfx": "pod",
+      "tracer_width": 0.05,
+      "muzzle_scale": 1.15,
       "desc": "大弹匣持续输出，换弹时间长。"
     },
     {
@@ -173,6 +191,9 @@
       "charge": 0.0,
       "recoil": 3.8,
       "sfx": "launcher",
+      "vfx": "whale",
+      "tracer_width": 0.0,
+      "muzzle_scale": 1.5,
       "desc": "抛物线弹道，碰到就炸开彩色零件。"
     },
     {
@@ -198,6 +219,9 @@
       "charge": 0.55,
       "recoil": 3.2,
       "sfx": "rail",
+      "vfx": "rail",
+      "tracer_width": 0.08,
+      "muzzle_scale": 1.3,
       "desc": "按住蓄力，松手贯穿一条线上的敌人。"
     }
   ]

@@ -1,7 +1,10 @@
 {
   "run_time": 240.0,
   "level_length": 240.0,
-  "move_speed": 5.6,
+  "move_speed": 5.2,
+  "move_acceleration": 38.0,
+  "move_deceleration": 52.0,
+  "move_turn_acceleration": 46.0,
   "jump_velocity": 9.0,
   "gravity": 30.0,
   "coyote_time": 0.12,

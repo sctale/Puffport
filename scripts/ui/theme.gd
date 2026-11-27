@@ -74,13 +74,13 @@ static func apply_theme(control: Control) -> void:
 	if _theme == null:
 		_theme = Theme.new()
 		_theme.default_font = font()
-		_theme.default_font_size = 22
+		_theme.default_font_size = 24
 		_theme.set_color("font_color", "Label", color(INK))
 		_theme.set_color("font_color", "Button", color(INK))
 		_theme.set_font("font", "Button", font())
 		_theme.set_font("font", "Label", font())
-		_theme.set_font_size("font_size", "Button", 22)
-		_theme.set_font_size("font_size", "Label", 22)
+		_theme.set_font_size("font_size", "Button", 24)
+		_theme.set_font_size("font_size", "Label", 24)
 		_theme.set_stylebox("normal", "Button", _button_style(TEAL, 1.0, false))
 		_theme.set_stylebox("hover", "Button", _button_style(TEAL, 1.08, false))
 		_theme.set_stylebox("pressed", "Button", _button_style(TEAL, 0.9, false))
@@ -102,10 +102,10 @@ static func _button_style(accent: String, brightness: float, filled: bool) -> St
 	return box
 
 
-static func make_label(text: String, font_size: int = 22, ink: String = INK, bold: bool = false) -> Label:
+static func make_label(text: String, font_size: int = 24, ink: String = INK, bold: bool = false) -> Label:
 	var label := Label.new()
 	label.text = text
-	label.add_theme_font_size_override("font_size", font_size)
+	label.add_theme_font_size_override("font_size", maxi(18, font_size))
 	label.add_theme_font_override("font", font_bold() if bold else font())
 	label.add_theme_color_override("font_color", color(ink))
 	label.add_theme_constant_override("outline_size", 0)
@@ -119,7 +119,7 @@ static func make_rich(text: String, font_size: int = 20, ink: String = INK_SOFT,
 	label.text = text
 	label.fit_content = true
 	label.scroll_active = false
-	label.add_theme_font_size_override("normal_font_size", font_size)
+	label.add_theme_font_size_override("normal_font_size", maxi(18, font_size))
 	label.add_theme_font_override("normal_font", font_bold() if bold else font())
 	label.add_theme_color_override("default_color", color(ink))
 	return label
@@ -137,9 +137,9 @@ static func text_on(hex: String) -> String:
 static func make_button(text: String, accent: String = CORAL, filled: bool = true, font_size: int = 24, min_height: float = 58.0) -> Button:
 	var button := Button.new()
 	button.text = text
-	button.custom_minimum_size.y = min_height
+	button.custom_minimum_size.y = maxf(56.0, min_height)
 	button.add_theme_font_override("font", font_bold())
-	button.add_theme_font_size_override("font_size", font_size)
+	button.add_theme_font_size_override("font_size", maxi(20, font_size))
 	button.add_theme_color_override("font_color", color(text_on(accent)) if filled else color(INK))
 	button.add_theme_color_override("font_hover_color", color(text_on(accent)) if filled else color(TEAL))
 	button.add_theme_color_override("font_pressed_color", color(text_on(accent)) if filled else color(TEAL))

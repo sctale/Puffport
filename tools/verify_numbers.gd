@@ -46,6 +46,9 @@ func _verify_weapons() -> void:
 		_check(int(weapon.get("mag", 0)) > 0, "武器弹匣为空: " + id)
 		_check(float(weapon.get("reload", 0.0)) > 0.0, "武器换弹时间无效: " + id)
 		_check(not str(weapon.get("sfx", "")).is_empty(), "武器缺少音效键: " + id)
+		_check(not str(weapon.get("vfx", "")).is_empty(), "武器缺少 VFX 风格: " + id)
+		_check(float(weapon.get("tracer_width", -1.0)) >= 0.0, "武器拖尾宽度无效: " + id)
+		_check(float(weapon.get("muzzle_scale", 0.0)) > 0.0, "武器枪口缩放无效: " + id)
 		var dps := float(weapon.get("damage", 0.0)) * float(weapon.get("pellets", 1)) / maxf(0.035, float(weapon.get("fire_interval", 0.1)))
 		_check(dps >= 30.0 and dps <= 115.0, "武器 DPS 超出儿童向区间: %s %.1f" % [id, dps])
 		if int(weapon.get("reserve", 0)) >= 0:
@@ -249,6 +252,9 @@ func _reachable(geometry: PuffLevelGeometry, from: Vector2, to: Vector2, step: f
 func _verify_tuning_and_simulation() -> void:
 	var tuning := PuffData.tuning()
 	_check(float(tuning.get("move_speed", 0.0)) >= 4.5, "移动速度过低")
+	_check(float(tuning.get("move_acceleration", 0.0)) > 0.0, "移动加速度无效")
+	_check(float(tuning.get("move_deceleration", 0.0)) > 0.0, "移动减速度无效")
+	_check(float(tuning.get("move_turn_acceleration", 0.0)) > 0.0, "移动转向加速度无效")
 	_check(float(tuning.get("player_depth", 0.0)) >= 0.4, "玩家地面占用深度过小")
 	_check(float(tuning.get("dash_speed", 0.0)) > float(tuning.get("move_speed", 0.0)), "冲刺速度应高于移动速度")
 	_check(float(tuning.get("dash_cooldown", 0.0)) > 0.0, "冲刺冷却无效")
@@ -323,10 +329,13 @@ func _verify_tuning_and_simulation() -> void:
 	# 15fps 渲染：每帧跨 4 个逻辑步，位置也必须连续、等距，不能整步跳。
 	var low_fps := PuffRunSim.new(9012, PuffData.default_loadout(), "range", true)
 	low_fps.set_move_vec(Vector2.RIGHT)
+	for i in 12:
+		low_fps.tick()
+	low_fps.interp_alpha = 0.0
 	var frame_acc := 0.0
 	var frame_dt := 1.0 / 15.0
 	var step_dt := float(tuning.get("fixed_dt", 0.0))
-	var previous_render_x := float(low_fps.player["x"])
+	var previous_render_x := low_fps.render_position(low_fps.player).x
 	var expected_frame_step := float(tuning.get("move_speed", 0.0)) * frame_dt
 	for frame_index in 6:
 		frame_acc += frame_dt

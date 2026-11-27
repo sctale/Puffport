@@ -16,6 +16,7 @@ func _init() -> void:
 	_test_navigation_around_wall()
 	_test_aim_directions()
 	_test_movement_animation_state()
+	_test_grounded_movement()
 	_test_pending_pickup()
 	_test_repair_keeps_when_full()
 	_test_emergency_ammo()
@@ -306,6 +307,27 @@ func _test_movement_animation_state() -> void:
 	sim.tick()
 	_check(is_equal_approx(float(sim.player["actual_speed"]), 0.0), "松开输入后实际速度没有归零")
 	_check(is_equal_approx(float(sim.player["walk_time"]), stopped_walk), "停止时步态相位被重置")
+
+
+func _test_grounded_movement() -> void:
+	var sim := PuffRunSim.new(9421, PuffData.default_loadout(), "range", true)
+	_disable_enemies(sim)
+	var max_speed := float(sim.tuning.get("move_speed", 5.2))
+	sim.set_move_vec(Vector2.RIGHT)
+	sim.tick()
+	var first_speed := Vector2(float(sim.player["vx"]), float(sim.player["vy"])).length()
+	_check(first_speed > 0.0 and first_speed < max_speed, "移动没有渐进起步")
+	for i in 10:
+		sim.tick()
+	var run_speed := Vector2(float(sim.player["vx"]), float(sim.player["vy"])).length()
+	_check(absf(run_speed - max_speed) < 0.05, "移动没有达到稳定速度")
+	sim.set_move_vec(Vector2.ZERO)
+	sim.tick()
+	var stop_speed := Vector2(float(sim.player["vx"]), float(sim.player["vy"])).length()
+	_check(stop_speed < run_speed and stop_speed > 0.0, "松开输入后移动没有平滑减速")
+	for i in 10:
+		sim.tick()
+	_check(Vector2(float(sim.player["vx"]), float(sim.player["vy"])).length() < 0.01, "松开输入后移动没有及时停下")
 
 
 func _test_pending_pickup() -> void:

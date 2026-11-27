@@ -23,7 +23,7 @@ func set_data(caption_text: String, value_ratio: float, color_value: String) -> 
 
 func _draw() -> void:
 	var f: Font = font if font != null else PuffTheme.font()
-	draw_string(f, Vector2(0, 12), caption, HORIZONTAL_ALIGNMENT_LEFT, -1, 13, Color(0.2, 0.35, 0.33, 0.78))
+	draw_string(f, Vector2(0, 14), caption, HORIZONTAL_ALIGNMENT_LEFT, -1, 18, Color(0.2, 0.35, 0.33, 0.88))
 	var bar := Rect2(38, 4, maxf(10, size.x - 38), 7)
 	draw_style_box(PuffTheme.stylebox("E7DDC7", "", 0, 4, false, 0), bar)
 	var fill_rect := Rect2(bar.position, Vector2(bar.size.x * value, bar.size.y))
