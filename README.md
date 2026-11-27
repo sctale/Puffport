@@ -10,10 +10,26 @@
 
 ## 下载
 
-- GitHub Releases：https://github.com/sctale/Puffport/releases/tag/v0.4.0
+- GitHub Releases：https://github.com/sctale/Puffport/releases/tag/v0.5.0
 - SCTale 工坊下载页：https://pocket-workshop-oepevwxacy6.qoder.zone/#puffport
-- v0.4.0 APK：`Puffport-v0.4.0.apk`（Android arm64，41.27 MB，versionCode 5，SHA-256 `461ee80ad3a915bf2b7d3c7bc1616d185085eeb670c721f7672087eb54957e3d`）
+- 本地最新 APK：`Puffport-v0.5.0.apk`（Android arm64，42.01 MB，versionCode 7，SHA-256 `7f1b5e43691d1f0e85fb3efeb85126a26f41deaf4f212cccff998fda08c43198`）
 - 当前 Android 验收状态：x86_64 模拟器已安装、触屏移动/开火/换枪、成功与失败结算走通；arm64 真机触屏待下载者首轮补验。
+
+## v0.5.0：全面精修
+
+- 修复物资高度、满包返回卡死、巨像追逐方向、隔墙爆炸/控制、敌人追墙发呆、命中率超过 100% 等 correctness 问题。
+- 重做材质与光照语言，强化主角剪影、港口修补细节和 8 把枪的功能轮廓。
+- 准备页改为渐进披露，当前武器独立展示；HUD 信息层级与次要字号提升。
+- 加入 projectile 对象池、静态 MultiMesh 合批、颜色量化、脚步音效和追逐音乐强度过渡。
+- 运行预算：1,072 网格节点、1,753 实例、53,016 tris、308 materials；两轮看图打磨与 15fps 录屏验收完成。
+
+## v0.4.1：移动与动作连续性优化
+
+- 参照萌兽峡谷加入 60Hz 固定模拟的渲染插值，玩家、豆豆、机器人和相机使用连续位置，低帧率不再整步跳动。
+- 主循环先推进模拟再更新画面；俯视相机与玩家共用同一插值坐标，不增加二次平滑。
+- 步态按实际位移推进，贴墙不原地跑步；停止时平滑收步，转身走最短角度。
+- 冲刺拉伸、落地收招与开火后坐连续叠加；基础移动速度、斜向速度、自动瞄准和碰撞规则不变。
+- 新增 15fps 位移连续性、相机同步、暂停/重开和贴墙动画回归。
 
 ## v0.4.0：五轮全量打磨
 
@@ -111,22 +127,22 @@ python tools\audio_gen.py
 # keystore.properties
 
 # 一键：导入资产 → 全部门禁 → 导出签名 APK → 校验 → 根目录 Puffport-v<版本>.apk
-powershell -ExecutionPolicy Bypass -File .\tools\build.ps1 -VersionCode 5
+powershell -ExecutionPolicy Bypass -File .\tools\build.ps1 -VersionCode 7
 ```
 
-构建脚本只使用本地流程，**没有 GitHub Actions**。APK 固定命名为 `Puffport-v<version>.apk`，签名证书 `CN=Puffport`，包名 `com.sctale.puffport`。v0.4.0 使用 `-VersionCode 5`。
+构建脚本只使用本地流程，**没有 GitHub Actions**。APK 固定命名为 `Puffport-v<version>.apk`，签名证书 `CN=Puffport`，包名 `com.sctale.puffport`。v0.5.0 使用 `-VersionCode 7`。
 
 ## 测试与门禁
 
 ```powershell
-godot --headless --path . --script res://tools/verify_numbers.gd   # VERIFY_OK 452
+godot --headless --path . --script res://tools/verify_numbers.gd   # VERIFY_OK 470
 godot --headless --path . --script res://tests/sim_headless.gd     # SIM_OK 20 局
 godot --headless --path . --script res://tests/weapons_headless.gd # WEAPONS_OK 8 把
-godot --headless --path . --script res://tests/systems_headless.gd # SYSTEMS_OK 44
-godot --headless --path . --script res://tests/flow_headless.gd    # FLOW_OK 30
+godot --headless --path . --script res://tests/systems_headless.gd # SYSTEMS_OK 54
+godot --headless --path . --script res://tests/flow_headless.gd    # FLOW_OK 39
 python tools\content_check.py                                     # CONTENT_OK 34
 python tools\shot_check.py                                        # SHOT_OK 15
-godot --headless --path . --script res://tools/art_report.gd      # ART_OK 5
+godot --headless --path . --script res://tools/art_report.gd      # ART_OK 8
 ```
 
 自动化之外还必须验收：APK 签名 v2/v3、包名、versionCode/name、`arm64-v8a`、无 INTERNET 权限、横屏、首次冷启动与成功/失败一局。固定截图保存在 `docs/shots/`（不进入 Git）。

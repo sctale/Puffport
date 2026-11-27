@@ -262,6 +262,16 @@ func _verify_tuning_and_simulation() -> void:
 	_check(float(tuning.get("emergency_ammo_delay", 0.0)) > 0.0, "应急弹药延迟无效")
 	_check(float(tuning.get("emergency_ammo_ratio", 0.0)) > 0.0, "应急弹药比例无效")
 	_check(float(tuning.get("elite_health_mult", 0.0)) > 1.0, "精英敌人加成无效")
+	_check(float(tuning.get("fixed_dt", 0.0)) > 0.0 and float(tuning.get("fixed_dt", 0.0)) <= 0.05, "固定步长无效")
+	_check(float(tuning.get("turn_response", 0.0)) > 0.0, "转身响应参数无效")
+	_check(float(tuning.get("unit_turn_response", 0.0)) > 0.0, "单位转身响应参数无效")
+	_check(float(tuning.get("gait_distance_scale", 0.0)) > 0.0, "步态距离参数无效")
+	_check(float(tuning.get("gait_strength_response", 0.0)) > 0.0, "步幅响应参数无效")
+	_check(float(tuning.get("dash_blend_response", 0.0)) > 0.0, "冲刺融合参数无效")
+	_check(float(tuning.get("dash_land_response", 0.0)) > 0.0, "冲刺收招参数无效")
+	_check(float(tuning.get("move_anim_min_speed", -1.0)) >= 0.0, "移动动画速度阈值无效")
+	_check(float(tuning.get("dash_stretch", -1.0)) >= 0.0 and float(tuning.get("dash_stretch", 1.0)) < 0.3, "冲刺拉伸参数越界")
+	_check(float(tuning.get("dash_land_squash", -1.0)) >= 0.0 and float(tuning.get("dash_land_squash", 1.0)) < 0.2, "冲刺收招压缩参数越界")
 
 	var sim_a := PuffRunSim.new(9001, PuffData.default_loadout())
 	var sim_b := PuffRunSim.new(9001, PuffData.default_loadout())
@@ -296,6 +306,40 @@ func _verify_tuning_and_simulation() -> void:
 		dir_sim.tick()
 	var right_pos := Vector2(float(dir_sim.player["x"]), float(dir_sim.player["y"]))
 	_check(right_pos.x > up_pos.x + 0.2, "向右输入没有让玩家向地图 x+ 移动")
+
+	# 渲染插值契约：alpha=0/0.5/1 分别是前位置/中点/后位置。
+	var interp_sim := PuffRunSim.new(9011, PuffData.default_loadout(), "range", true)
+	interp_sim.set_move_vec(Vector2.RIGHT)
+	interp_sim.tick()
+	var interp_prev := Vector2(float(interp_sim.player["prev_x"]), float(interp_sim.player["prev_y"]))
+	var interp_now := Vector2(float(interp_sim.player["x"]), float(interp_sim.player["y"]))
+	interp_sim.interp_alpha = 0.0
+	_check(interp_sim.render_position(interp_sim.player).is_equal_approx(interp_prev), "插值 alpha=0 没有回到前位置")
+	interp_sim.interp_alpha = 0.5
+	_check(interp_sim.render_position(interp_sim.player).is_equal_approx(interp_prev.lerp(interp_now, 0.5)), "插值 alpha=0.5 不在中点")
+	interp_sim.interp_alpha = 1.0
+	_check(interp_sim.render_position(interp_sim.player).is_equal_approx(interp_now), "插值 alpha=1 没有到后位置")
+
+	# 15fps 渲染：每帧跨 4 个逻辑步，位置也必须连续、等距，不能整步跳。
+	var low_fps := PuffRunSim.new(9012, PuffData.default_loadout(), "range", true)
+	low_fps.set_move_vec(Vector2.RIGHT)
+	var frame_acc := 0.0
+	var frame_dt := 1.0 / 15.0
+	var step_dt := float(tuning.get("fixed_dt", 0.0))
+	var previous_render_x := float(low_fps.player["x"])
+	var expected_frame_step := float(tuning.get("move_speed", 0.0)) * frame_dt
+	for frame_index in 6:
+		frame_acc += frame_dt
+		var steps := 0
+		while frame_acc >= step_dt and steps < 6:
+			frame_acc -= step_dt
+			steps += 1
+			low_fps.tick()
+		low_fps.interp_alpha = clampf(frame_acc / step_dt, 0.0, 1.0)
+		var render_x := low_fps.render_position(low_fps.player).x
+		if frame_index > 0:
+			_check(absf((render_x - previous_render_x) - expected_frame_step) < 0.005, "15fps 下渲染位移不连续或不等距")
+		previous_render_x = render_x
 
 	# 背包容量
 	var inv := PuffInventory.new(6)

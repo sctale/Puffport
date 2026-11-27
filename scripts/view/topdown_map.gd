@@ -271,6 +271,8 @@ static func _build_prop(root: Node3D, prop: Dictionary, font: Font) -> void:
 		"crate":
 			PuffMeshKit.box(root, Vector3(x, 0.48, y), Vector3(0.9, 0.96, 0.9), "#C99A6B", Vector3(0, 12, 0), 0.0, "Crate")
 			PuffMeshKit.box(root, Vector3(x, 0.48, y), Vector3(0.94, 0.08, 0.94), "#8A6F5B", Vector3.ZERO, 0.0, "CrateBand")
+			PuffMeshKit.box(root, Vector3(x - 0.18, 0.56, y + 0.46), Vector3(0.26, 0.2, 0.025), "#E7C9A5", Vector3(0, 0, -8), 0.0, "CratePatch")
+			PuffMeshKit.box(root, Vector3(x + 0.18, 0.56, y + 0.46), Vector3(0.05, 0.34, 0.03), "#6C8B98", Vector3.ZERO, 0.0, "CrateStrap")
 			PuffMeshKit.ico(root, Vector3(x + 0.2, 0.96, y), 0.12, MINT, 0.2, "CrateSticker")
 		"planter":
 			PuffMeshKit.box(root, Vector3(x, 0.25, y), Vector3(1.15, 0.5, 1.0), "#B87D5C", Vector3.ZERO, 0.0, "Pot")

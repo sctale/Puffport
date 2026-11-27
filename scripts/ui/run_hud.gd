@@ -430,7 +430,7 @@ func _draw_shields() -> void:
 	var chip_rect := Rect2(size.x * 0.5 - 160.0, y + 26.0, 320.0, 50.0)
 	draw_style_box(_style_objective, chip_rect)
 	draw_string(font_bold, Vector2(chip_rect.position.x + 16.0, chip_rect.position.y + 23.0), objective, HORIZONTAL_ALIGNMENT_LEFT, 288.0, 18, Color(0.87, 0.96, 0.9, 0.98))
-	draw_string(font, Vector2(chip_rect.position.x + 16.0, chip_rect.position.y + 42.0), next_step, HORIZONTAL_ALIGNMENT_LEFT, 288.0, 13, Color(0.72, 0.9, 0.84, 0.92))
+	draw_string(font, Vector2(chip_rect.position.x + 16.0, chip_rect.position.y + 42.0), next_step, HORIZONTAL_ALIGNMENT_LEFT, 288.0, 15, Color(0.76, 0.92, 0.86, 0.96))
 	if has_core and sim.gate_inside:
 		var gp := sim.gate_hold / maxf(0.001, float(sim.tuning.get("extract_hold", 2.5)))
 		draw_rect(Rect2(chip_rect.position.x + 12.0, chip_rect.end.y + 4.0, chip_rect.size.x - 24.0, 4.0), Color(1, 1, 1, 0.12))
@@ -490,7 +490,25 @@ func _draw_minimap() -> void:
 	var pv := Vector2(float(sim.player["x"]), float(sim.player["y"]))
 	var player_screen := Vector2(ox + pv.x * sc, oy + pv.y * sc)
 	if has_core:
-		draw_line(player_screen, gate_screen, Color(0.62, 0.95, 0.86, 0.55), 2.0, true)
+		# 返航线沿真实可达路线绘制，不能直接穿墙误导孩子。
+		var route: Array[Vector2] = sim.geometry.bot_route_gate
+		var route_index := 0
+		var best_distance := INF
+		for i in route.size():
+			var route_point := route[i]
+			var distance := pv.distance_to(route_point)
+			if distance < best_distance and sim.geometry.has_line_of_sight(pv, route_point, 0.2):
+				best_distance = distance
+				route_index = i
+		var previous_screen := player_screen
+		if route_index < route.size():
+			for i in range(route_index, route.size()):
+				var route_point := route[i]
+				var route_screen := Vector2(ox + route_point.x * sc, oy + route_point.y * sc)
+				draw_line(previous_screen, route_screen, Color(0.62, 0.95, 0.86, 0.55), 2.0, true)
+				previous_screen = route_screen
+		else:
+			draw_line(player_screen, gate_screen, Color(0.62, 0.95, 0.86, 0.55), 2.0, true)
 		draw_circle(gate_screen, 6.8, Color(0.55, 1.0, 0.85, 0.18))
 	draw_circle(player_screen, 4.6, Color(0.08, 0.18, 0.17, 0.9))
 	draw_circle(player_screen, 3.3, Color("#FFF3D6"))

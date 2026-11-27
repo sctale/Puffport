@@ -1,0 +1,48 @@
+{
+  "project": "Puffport",
+  "version": "0.4.1",
+  "date": "2026-11-27",
+  "art_report": {
+    "home_meshes": 485,
+    "home_tris": 11874,
+    "run_meshes": 1685,
+    "run_tris": 52184,
+    "materials": 358
+  },
+  "gates": {
+    "verify": 470,
+    "sim_runs": 20,
+    "systems": 49,
+    "weapons": 8,
+    "flow": 35,
+    "content": 34,
+    "shots": 15,
+    "art": 5
+  },
+  "palette_from_screenshots": [
+    "#F0F0E0",
+    "#E09040",
+    "#A0A070",
+    "#103030",
+    "#90A070",
+    "#E0F0E0",
+    "#F0C060"
+  ],
+  "review_scores": {
+    "overall": 7.8,
+    "concept": 8.6,
+    "hierarchy": 7.8,
+    "craft": 7.0,
+    "functionality": 8.4,
+    "originality": 8.1
+  },
+  "screenshots": [
+    "docs/shots/ui_home.png",
+    "docs/shots/ui_prep.png",
+    "docs/shots/ui_run.png",
+    "docs/shots/ui_combat.png",
+    "docs/shots/ui_tower.png",
+    "docs/shots/device_v0.4.1_run.png"
+  ],
+  "spec": "specs/SPEC-0007-visual-and-experience-polish.md"
+}

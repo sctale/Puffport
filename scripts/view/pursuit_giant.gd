@@ -87,7 +87,7 @@ func _build() -> void:
 		PuffMeshKit.box(body_root, Vector3(-0.65 + i * 0.65, -1.28, 0.7), Vector3(0.05, 0.5, 0.05), TEAL_DARK, Vector3(0, 0, 8 - i * 8), 0.0, "NetRope")
 	# 地面阴影与探照灯，给俯视镜头一个“巨大”的参照
 	var shadow := PuffMeshKit.shadow_blob(self, Vector3(0, -1.75, 0), 2.2)
-	shadow.scale = Vector3(1.7, 1.0, 1.2)
+	shadow.scale = Vector3(2.0, 1.0, 1.4)
 	var light := PuffMeshKit.cylinder(self, Vector3(0, -1.7, 0), 1.25, 0.02, GOLD, 18, Vector3.ZERO, 0.0, "SearchDisc")
 	var light_mat := StandardMaterial3D.new()
 	light_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
@@ -98,6 +98,16 @@ func _build() -> void:
 	PuffMeshKit.heroify(self)
 
 
+static func follow_offset(player: Dictionary) -> Vector2:
+	var raw_dir: Variant = player.get("dir", Vector2.RIGHT)
+	var dir := raw_dir as Vector2 if raw_dir is Vector2 else Vector2(float(player.get("facing", 1.0)), 0.0)
+	if float(player.get("actual_speed", 0.0)) > 0.2:
+		dir = Vector2(float(player.get("vx", 0.0)), float(player.get("vy", 0.0))).normalized()
+	if dir.length_squared() < 0.001:
+		dir = Vector2(float(player.get("facing", 1.0)), 0.0)
+	return -dir.normalized() * 3.0 + Vector2(-dir.y, dir.x) * 2.0
+
+
 func update_from_sim(sim: PuffRunSim, delta: float) -> void:
 	var active := sim.pursuit_active and sim.state == "playing"
 	visible = active
@@ -105,10 +115,12 @@ func update_from_sim(sim: PuffRunSim, delta: float) -> void:
 		was_active = false
 		return
 	bob_time += delta
-	var target := Vector3(float(sim.player["x"]) - 5.4, 2.6, float(sim.player["y"]) - 0.8)
+	var player_pos := sim.render_position(sim.player)
+	var offset := follow_offset(sim.player)
+	var target := Vector3(player_pos.x + offset.x, 2.6, player_pos.y + offset.y)
 	if not was_active:
-		global_position = target + Vector3(-2.0, 1.5, 1.5)
-		scale = Vector3.ONE * 1.16
+		global_position = target + Vector3(-0.8, 1.2, 1.0)
+		scale = Vector3.ONE * 1.3
 		was_active = true
 	var speed := 1.0 - exp(-3.4 * delta)
 	global_position = global_position.lerp(target, speed)

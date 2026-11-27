@@ -43,6 +43,9 @@ var prep_title_label: Label
 var prep_slot_tabs: Array[Button] = []
 var prep_summary_label: Label
 var prep_stats_label: Label
+var prep_weapon_icon: PuffWeaponIcon
+var prep_details_box: VBoxContainer
+var prep_details_button: Button
 var prep_role_label: Label
 var prep_desc_label: Label
 var prep_hint_label: Label
@@ -487,40 +490,54 @@ func _build_prep() -> void:
 		prep_slot_tabs.append(tab)
 	prep_summary_label = _label("", 16, PuffTheme.INK_SOFT, false)
 	right_box.add_child(prep_summary_label)
-	right_box.add_child(_spacer(1))
-	right_box.add_child(_label("瞄具模块（可选）", 16, PuffTheme.INK, true))
+	var icon_card := PanelContainer.new()
+	icon_card.add_theme_stylebox_override("panel", PuffTheme.stylebox("#EAF7F1", "#CFE4D4", 1, 18, false, 10))
+	right_box.add_child(icon_card)
+	prep_weapon_icon = PuffWeaponIcon.new()
+	prep_weapon_icon.custom_minimum_size = Vector2(300, 104)
+	prep_weapon_icon.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	icon_card.add_child(prep_weapon_icon)
+	prep_details_button = PuffTheme.make_button("改装与工具", PuffTheme.TEAL, false, 18, 46)
+	prep_details_button.pressed.connect(func() -> void:
+		prep_details_box.visible = not prep_details_box.visible
+		prep_details_button.text = "收起改装" if prep_details_box.visible else "改装与工具"
+	)
+	right_box.add_child(prep_details_button)
+	prep_details_box = VBoxContainer.new()
+	prep_details_box.add_theme_constant_override("separation", 5)
+	prep_details_box.visible = false
+	right_box.add_child(prep_details_box)
+	prep_details_box.add_child(_label("瞄具模块（可选）", 16, PuffTheme.INK, true))
 	var optic_row := HBoxContainer.new()
 	optic_row.add_theme_constant_override("separation", 6)
-	right_box.add_child(optic_row)
+	prep_details_box.add_child(optic_row)
 	for module in PuffData.module_list():
 		if str(module.get("slot", "")) != "optic":
 			continue
 		var button := _make_module_button(module)
 		optic_row.add_child(button)
 		prep_module_buttons.append({"button": button, "module": module})
-	right_box.add_child(_label("机件模块（可选）", 16, PuffTheme.INK, true))
+	prep_details_box.add_child(_label("机件模块（可选）", 16, PuffTheme.INK, true))
 	var part_row := HBoxContainer.new()
 	part_row.add_theme_constant_override("separation", 6)
-	right_box.add_child(part_row)
+	prep_details_box.add_child(part_row)
 	for module in PuffData.module_list():
 		if str(module.get("slot", "")) != "part":
 			continue
 		var button := _make_module_button(module)
 		part_row.add_child(button)
 		prep_module_buttons.append({"button": button, "module": module})
-	right_box.add_child(_spacer(2))
-	right_box.add_child(_label("随身工具（3 选 1）", 16, PuffTheme.INK, true))
+	prep_details_box.add_child(_label("随身工具（3 选 1）", 16, PuffTheme.INK, true))
 	var tool_row := HBoxContainer.new()
 	tool_row.add_theme_constant_override("separation", 6)
-	right_box.add_child(tool_row)
+	prep_details_box.add_child(tool_row)
 	for tool in PuffData.tool_list():
 		var button := _make_tool_button(tool)
 		tool_row.add_child(button)
 		prep_tool_buttons.append({"button": button, "tool": tool})
-	right_box.add_child(_spacer(3))
 	var stats_card := PanelContainer.new()
 	stats_card.add_theme_stylebox_override("panel", PuffTheme.stylebox("#FFF8E9", "#E2D4B9", 1, 14, false, 0))
-	right_box.add_child(stats_card)
+	prep_details_box.add_child(stats_card)
 	var stats_margin := MarginContainer.new()
 	puff_margins(stats_margin, 12, 8, 12, 8)
 	stats_card.add_child(stats_margin)
@@ -677,6 +694,8 @@ func _refresh_prep() -> void:
 	var weapons := PuffData.weapons()
 	var active_weapon := str(current_loadout["weapons"][prep_active_slot]["id"])
 	var wdata: Dictionary = weapons.get(active_weapon, {})
+	if prep_weapon_icon != null:
+		prep_weapon_icon.set_weapon(wdata)
 	for i in prep_slot_tabs.size():
 		var id := primary if i == 0 else secondary
 		var w: Dictionary = weapons.get(id, {})
@@ -1230,7 +1249,7 @@ func show_result(result: Dictionary, best_before: int = 0) -> void:
 	if not collection.is_empty():
 		collection_suffix = "图鉴 %d/%d" % [int(collection.get("found", 0)), int(collection.get("total", 0))]
 	result_stats.text = collection_suffix if collection_suffix != "" else "本局分数计入港口记录。"
-	result_new_label.visible = success and int(collection.get("new", 0)) > 0
+	result_new_label.visible = int(collection.get("new", 0)) > 0
 	result_new_label.text = "NEW · 新发现 %d 种" % int(collection.get("new", 0))
 	if success:
 		_spawn_result_confetti()

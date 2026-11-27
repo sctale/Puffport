@@ -171,6 +171,8 @@ func _stop_simulation() -> void:
 	bag_open = false
 	result_delay = -1.0
 	accumulator = 0.0
+	if audio != null:
+		audio.set_music_intensity(0.0)
 	ui.hide_overlay_only()
 
 
@@ -201,52 +203,57 @@ func _toggle_sound() -> void:
 
 
 func _process(delta: float) -> void:
+	if _shot_running:
+		if world != null:
+			world.update_view(delta)
+		return
+	if state in ["run", "range"] and sim != null:
+		if state == "range":
+			sim.is_range = true
+		var music_intensity := 1.0 if sim.pursuit_active else (0.35 if sim.inventory.has_core() or sim.partner_inventory.has_core() else 0.0)
+		audio.set_music_intensity(music_intensity)
+		# 只有界面输入处于活动状态时才接受摇杆。
+		if demo_mode and state == "run" and not sim.paused:
+			_demo_control()
+		if not sim.paused and not sim.awaiting_choice:
+			if demo_mode:
+				sim.set_move_vec(demo_move_vec)
+			else:
+				sim.set_move_vec(ui.run_hud.move_vector)
+			accumulator = minf(accumulator + delta, STEP * 6.0)
+			var steps := 0
+			while accumulator >= STEP and steps < 6:
+				accumulator -= STEP
+				steps += 1
+				sim.tick()
+				var events := sim.drain_events()
+				if not events.is_empty():
+					_handle_events(events)
+				if sim.awaiting_choice or sim.state != "playing":
+					break
+		# 先完成本帧模拟，再用余量在前后逻辑位置之间插值，避免先画旧状态。
+		sim.interp_alpha = 1.0 if sim.paused or sim.awaiting_choice else clampf(accumulator / STEP, 0.0, 1.0)
+		if sim.awaiting_choice and not bag_open:
+			if demo_mode:
+				var auto_mode := "partner" if sim.can_partner_take_pending() else ("swap" if sim.can_swap_pending() else "drop")
+				var auto_dropped: Array[Dictionary] = sim.resolve_pending(auto_mode)
+				if not auto_dropped.is_empty():
+					print("DEMO_BAG dropped=%d mode=%s" % [auto_dropped.size(), auto_mode])
+				_handle_events(sim.drain_events())
+				bag_open = false
+			else:
+				bag_open = true
+				ui.show_bag_prompt(sim)
+		if sim.state != "playing":
+			ui.set_hud_enabled(false)
+			sim.set_fire(false)
+			if result_delay < 0.0:
+				result_delay = 0.95
+			result_delay -= delta
+			if result_delay <= 0.0 and state == "run":
+				_finish_run()
 	if world != null:
 		world.update_view(delta)
-	if _shot_running:
-		return
-	if state not in ["run", "range"] or sim == null:
-		return
-	if state == "range":
-		sim.is_range = true
-	# 只有界面输入处于活动状态时才接受摇杆。
-	if demo_mode and state == "run" and sim != null and not sim.paused:
-		_demo_control()
-	if not sim.paused and not sim.awaiting_choice:
-		if demo_mode:
-			sim.set_move_vec(demo_move_vec)
-		else:
-			sim.set_move_vec(ui.run_hud.move_vector)
-		accumulator = minf(accumulator + delta, STEP * 6.0)
-		var steps := 0
-		while accumulator >= STEP and steps < 6:
-			accumulator -= STEP
-			steps += 1
-			sim.tick()
-			var events := sim.drain_events()
-			if not events.is_empty():
-				_handle_events(events)
-			if sim.awaiting_choice or sim.state != "playing":
-				break
-	if sim.awaiting_choice and not bag_open:
-		if demo_mode:
-			var auto_mode := "partner" if sim.can_partner_take_pending() else ("swap" if sim.can_swap_pending() else "drop")
-			var auto_dropped: Array[Dictionary] = sim.resolve_pending(auto_mode)
-			if not auto_dropped.is_empty():
-				print("DEMO_BAG dropped=%d mode=%s" % [auto_dropped.size(), auto_mode])
-			_handle_events(sim.drain_events())
-			bag_open = false
-		else:
-			bag_open = true
-			ui.show_bag_prompt(sim)
-	if sim.state != "playing" and state in ["run", "range"]:
-		ui.set_hud_enabled(false)
-		sim.set_fire(false)
-		if result_delay < 0.0:
-			result_delay = 0.95
-		result_delay -= delta
-		if result_delay <= 0.0 and state == "run":
-			_finish_run()
 
 
 func _handle_events(events: Array[Dictionary]) -> void:
@@ -365,6 +372,7 @@ func _shot_keyart() -> void:
 	run_sim.player["y"] = 14.0
 	run_sim.player["last_safe"] = Vector2(10.0, 14.0)
 	run_sim.player["on_ground"] = true
+	run_sim.sync_render_position(run_sim.player)
 	run_sim._update_aim()
 	sim = run_sim
 	state = "run"
@@ -437,6 +445,7 @@ func _shot_chase() -> void:
 	run_sim.player["y"] = 24.0
 	run_sim.player["last_safe"] = Vector2(56.0, 24.0)
 	run_sim.player["on_ground"] = true
+	run_sim.sync_render_position(run_sim.player)
 	run_sim.inventory.add_item(PuffData.items()["core"], "shot_core")
 	run_sim._start_pursuit()
 	run_sim.pursuit_time = 31.0
@@ -455,6 +464,7 @@ func _shot_at(map_pos: Vector2, seed_value: int) -> void:
 	run_sim.player["y"] = map_pos.y
 	run_sim.player["last_safe"] = map_pos
 	run_sim.player["on_ground"] = true
+	run_sim.sync_render_position(run_sim.player)
 	run_sim._update_aim()
 	sim = run_sim
 	state = "run"
@@ -470,6 +480,7 @@ func _shot_combat() -> void:
 	run_sim.player["y"] = 14.0
 	run_sim.player["last_safe"] = Vector2(30.0, 14.0)
 	run_sim.player["on_ground"] = true
+	run_sim.sync_render_position(run_sim.player)
 	run_sim.inventory.add_item(PuffData.items()["star_seed"], "shot_star")
 	run_sim.inventory.add_item(PuffData.items()["gear_flower"], "shot_gear")
 	for enemy in run_sim.enemies:
@@ -498,6 +509,8 @@ func _shot_combat() -> void:
 				enemy["patrol_center"] = 33.0
 				enemy["patrol_center_y"] = 10.0
 				enemy["patrol_range"] = 0.0
+	for enemy in run_sim.enemies:
+		run_sim.sync_render_position(enemy)
 	run_sim._update_aim()
 	sim = run_sim
 	state = "run"
@@ -513,6 +526,7 @@ func _shot_bag() -> void:
 	run_sim.player["y"] = 14.0
 	run_sim.player["last_safe"] = Vector2(30.0, 14.0)
 	run_sim.player["on_ground"] = true
+	run_sim.sync_render_position(run_sim.player)
 	for id in ["star_seed", "gear_flower", "glass_shard", "spring_ball", "bubble_gum", "magnet_fish"]:
 		run_sim.inventory.add_item(PuffData.items()[id], "shot_" + id)
 	run_sim.partner_inventory.add_item(PuffData.items()["bubble_gum"], "shot_partner")
@@ -535,6 +549,7 @@ func _shot_return() -> void:
 	run_sim.player["y"] = 35.5
 	run_sim.player["last_safe"] = Vector2(55.0, 35.5)
 	run_sim.player["on_ground"] = true
+	run_sim.sync_render_position(run_sim.player)
 	run_sim.inventory.add_item(PuffData.items()["core"], "shot_return_core")
 	run_sim._start_pursuit()
 	run_sim._update_aim()
@@ -553,6 +568,7 @@ func _shot_result(success: bool) -> void:
 	run_sim.player["y"] = 14.0
 	run_sim.player["last_safe"] = Vector2(30.0, 14.0)
 	run_sim.player["on_ground"] = true
+	run_sim.sync_render_position(run_sim.player)
 	sim = run_sim
 	state = "run"
 	range_mode = false
@@ -597,6 +613,11 @@ func _notification(what: int) -> void:
 		if state in ["run", "range"]:
 			if state == "range":
 				leave_range()
+			elif sim != null and (sim.awaiting_choice or bag_open):
+				# 满包选择是当前流程的主状态；返回键只重开面板，不能被暂停覆盖。
+				sim.paused = false
+				bag_open = true
+				ui.show_bag_prompt(sim)
 			elif sim != null and sim.paused:
 				open_home()
 			else:

@@ -45,6 +45,7 @@ func _draw() -> void:
 			_outlined_rect(Rect2(84, 45, 15, 21), metal, ink, 2)
 			_outlined_rect(Rect2(100, 15, 22, 6), metal, ink, 2)
 			_canister(Vector2(52, 31), 7.0, acc, ink)
+			draw_colored_polygon(PackedVector2Array([Vector2(24, 31), Vector2(12, 23), Vector2(10, 39), Vector2(24, 40)]), ink)
 			_muzzle(Vector2(163, 32), acc)
 		"rifle":
 			_outlined_rect(Rect2(16, 29, 44, 17), body, ink, 3)
@@ -55,6 +56,8 @@ func _draw() -> void:
 			_outlined_rect(Rect2(86, 12, 36, 7), metal, ink, 2)
 			_outlined_rect(Rect2(94, 9, 14, 5), acc, ink, 2)
 			_canister(Vector2(46, 33), 7.0, acc, ink)
+			draw_colored_polygon(PackedVector2Array([Vector2(18, 33), Vector2(7, 23), Vector2(12, 45), Vector2(30, 42)]), body)
+			draw_line(Vector2(19, 25), Vector2(34, 18), ink, 3)
 			_muzzle(Vector2(187, 32), acc)
 		"shotgun":
 			_outlined_rect(Rect2(16, 28, 42, 18), body, ink, 3)
@@ -75,7 +78,9 @@ func _draw() -> void:
 			_outlined_rect(Rect2(94, 43, 13, 19), metal, ink, 2)
 			_grip(Vector2(66, 42), Vector2(82, 42), Vector2(78, 62), Vector2(62, 59), metal, ink)
 			_canister(Vector2(42, 34), 6.0, acc, ink)
-			_muzzle(Vector2(194, 32), acc)
+			_outlined_rect(Rect2(184, 26, 14, 13), metal, ink, 2)
+			draw_line(Vector2(188, 29), Vector2(194, 29), acc, 2)
+			_muzzle(Vector2(199, 32), acc)
 		"lmg":
 			_outlined_rect(Rect2(14, 27, 36, 20), body, ink, 3)
 			_outlined_rect(Rect2(46, 19, 98, 31), body, ink, 3)
@@ -87,6 +92,8 @@ func _draw() -> void:
 			draw_line(Vector2(64, 46), Vector2(62, 64), ink, 3)
 			draw_line(Vector2(166, 47), Vector2(168, 63), ink, 4)
 			_outlined_rect(Rect2(126, 13, 24, 6), acc, ink, 2)
+			for belt_x in [112.0, 124.0, 136.0]:
+				_outlined_circle(Vector2(belt_x, 49), 4.0, acc, ink, 1.0)
 			_muzzle(Vector2(187, 32), acc)
 		"launcher":
 			_outlined_rect(Rect2(20, 28, 34, 18), body, ink, 3)
@@ -97,6 +104,8 @@ func _draw() -> void:
 			_outlined_circle(Vector2(82, 52), 9.0, acc, ink, 2.0)
 			_outlined_rect(Rect2(76, 11, 28, 7), acc, ink, 2)
 			_grip(Vector2(60, 42), Vector2(78, 42), Vector2(74, 62), Vector2(56, 59), metal, ink)
+			draw_colored_polygon(PackedVector2Array([Vector2(145, 20), Vector2(133, 8), Vector2(151, 15)]), acc)
+			draw_colored_polygon(PackedVector2Array([Vector2(151, 49), Vector2(139, 62), Vector2(157, 53)]), acc)
 			_muzzle(Vector2(175, 4), acc)
 		"rail":
 			_outlined_rect(Rect2(20, 30, 30, 16), body, ink, 3)

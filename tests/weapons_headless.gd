@@ -22,7 +22,7 @@ func _init() -> void:
 		for tick in 40:
 			sim.tick()
 		sim.drain_events()
-		var ok := sim.shots_fired > 0 and sim.shots_hit > 0
+		var ok := sim.shots_fired > 0 and sim.shots_hit > 0 and sim.shots_hit <= sim.shots_fired
 		print("WEAPON %-9s shots=%d hits=%d ammo=%d" % [
 			id, sim.shots_fired, sim.shots_hit, int(sim.current_weapon_state()["mag"])
 		])

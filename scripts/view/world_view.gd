@@ -35,6 +35,7 @@ var enemy_rigs: Dictionary = {}
 var loot_nodes: Dictionary = {}
 var ammo_nodes: Dictionary = {}
 var projectile_nodes: Dictionary = {}
+var projectile_pool: Dictionary = {}
 var gate_root: Node3D
 var gate_portal_mat: StandardMaterial3D
 var gate_beam_mat: StandardMaterial3D
@@ -77,10 +78,10 @@ func _build_environment() -> void:
 	env.background_mode = Environment.BG_SKY
 	var sky := Sky.new()
 	sky_mat = ProceduralSkyMaterial.new()
-	sky_mat.sky_top_color = Color("#F7A97B")
-	sky_mat.sky_horizon_color = Color("#FFD2A8")
-	sky_mat.ground_horizon_color = Color("#FFD2A8")
-	sky_mat.ground_bottom_color = Color("#6FA7B5")
+	sky_mat.sky_top_color = Color("#F6B98E")
+	sky_mat.sky_horizon_color = Color("#FFE0BC")
+	sky_mat.ground_horizon_color = Color("#FFE0BC")
+	sky_mat.ground_bottom_color = Color("#75B8B5")
 	sky_mat.sky_curve = 0.18
 	sky_mat.ground_curve = 0.08
 	sky_mat.sun_angle_max = 14.0
@@ -89,19 +90,19 @@ func _build_environment() -> void:
 	env.sky = sky
 	env.background_energy_multiplier = 1.0
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_SKY
-	env.ambient_light_color = Color("#FFE3C7")
-	env.ambient_light_energy = 0.46
+	env.ambient_light_color = Color("#FFF0D8")
+	env.ambient_light_energy = 0.5
 	env.reflected_light_source = Environment.REFLECTION_SOURCE_SKY
 	env.tonemap_mode = Environment.TONE_MAPPER_FILMIC
 	env.tonemap_exposure = 0.94
 	env.adjustment_enabled = true
-	env.adjustment_saturation = 1.12
-	env.adjustment_contrast = 1.04
+	env.adjustment_saturation = 1.18
+	env.adjustment_contrast = 1.08
 	env.adjustment_brightness = 1.01
 	env.fog_enabled = true
-	env.fog_light_color = Color("#FFC8A8")
-	env.fog_light_energy = 0.38
-	env.fog_density = 0.0026
+	env.fog_light_color = Color("#E8D5B8")
+	env.fog_light_energy = 0.28
+	env.fog_density = 0.0016
 	env.fog_aerial_perspective = 0.35
 	env.fog_sky_affect = 0.15
 	world_env.environment = env
@@ -110,8 +111,8 @@ func _build_environment() -> void:
 	sun_light = DirectionalLight3D.new()
 	sun_light.name = "SunLight"
 	sun_light.rotation_degrees = Vector3(-44, -32, 0)
-	sun_light.light_color = Color("#FFD8B0")
-	sun_light.light_energy = 1.16
+	sun_light.light_color = Color("#FFE2BE")
+	sun_light.light_energy = 1.05
 	sun_light.shadow_enabled = false
 	add_child(sun_light)
 
@@ -119,9 +120,17 @@ func _build_environment() -> void:
 	fill_light.name = "FillLight"
 	fill_light.rotation_degrees = Vector3(22, 148, 0)
 	fill_light.light_color = Color("#9EE7D6")
-	fill_light.light_energy = 0.24
+	fill_light.light_energy = 0.34
 	fill_light.shadow_enabled = false
 	add_child(fill_light)
+
+	var rim_light := DirectionalLight3D.new()
+	rim_light.name = "RimLight"
+	rim_light.rotation_degrees = Vector3(-18, 135, 0)
+	rim_light.light_color = Color("#FFF3D6")
+	rim_light.light_energy = 0.16
+	rim_light.shadow_enabled = false
+	add_child(rim_light)
 
 	camera = Camera3D.new()
 	camera.name = "Camera3D"
@@ -169,6 +178,7 @@ func _reset_scene() -> void:
 	loot_nodes.clear()
 	ammo_nodes.clear()
 	projectile_nodes.clear()
+	projectile_pool.clear()
 	gate_root = null
 	core_beam = null
 	return_path_root = null
@@ -216,6 +226,7 @@ func start_run(run_sim: PuffRunSim, is_range: bool = false) -> void:
 	sim_prev_y = float(sim.player["y"])
 	_build_topdown_backdrop()
 	PuffTopdownMap.build(level_root, sim.level_data, ui_font)
+	PuffMeshKit.batch_static_meshes(level_root)
 	_build_topdown_gate()
 	_build_core_plinth()
 	_spawn_run_entities()
@@ -1034,19 +1045,44 @@ func _sync_projectiles() -> void:
 		active[uid] = true
 		var node: Node3D = projectile_nodes.get(uid)
 		if node == null or not is_instance_valid(node):
-			node = _create_projectile_node(projectile)
+			node = _acquire_projectile_node(projectile)
 			projectile_nodes[uid] = node
-		node.position = Vector3(float(projectile["pos"].x), 0.62, float(projectile["pos"].y))
+		var height := 0.62
+		if str(projectile.get("kind", "")) == "grenade":
+			var duration := maxf(0.01, float(projectile.get("duration", 0.5)))
+			var progress := clampf(float(projectile.get("age", 0.0)) / duration, 0.0, 1.0)
+			height += sin(progress * PI) * 1.1
+		node.position = Vector3(float(projectile["pos"].x), height, float(projectile["pos"].y))
 		node.rotation.y += 0.18
 	for uid in projectile_nodes.keys():
 		if not active.has(uid):
 			var old = projectile_nodes[uid]
 			if is_instance_valid(old):
-				old.queue_free()
+				old.visible = false
+				var pool_key := str(old.get_meta("pool_key", ""))
+				if not projectile_pool.has(pool_key):
+					projectile_pool[pool_key] = []
+				(projectile_pool[pool_key] as Array).append(old)
 			projectile_nodes.erase(uid)
 
 
-func _create_projectile_node(projectile: Dictionary) -> Node3D:
+func _projectile_pool_key(projectile: Dictionary) -> String:
+	return "%s|%s|%s" % [str(projectile.get("owner", "player")), str(projectile.get("kind", "")), str(projectile.get("color", ""))]
+
+
+func _acquire_projectile_node(projectile: Dictionary) -> Node3D:
+	var pool_key := _projectile_pool_key(projectile)
+	if projectile_pool.has(pool_key):
+		var pool: Array = projectile_pool[pool_key]
+		while not pool.is_empty():
+			var reused := pool.pop_back() as Node3D
+			if is_instance_valid(reused):
+				reused.visible = true
+				return reused
+	return _create_projectile_node(projectile, pool_key)
+
+
+func _create_projectile_node(projectile: Dictionary, pool_key: String = "") -> Node3D:
 	var root := Node3D.new()
 	entity_root.add_child(root)
 	var color := str(projectile.get("color", "#FFD166"))
@@ -1060,6 +1096,7 @@ func _create_projectile_node(projectile: Dictionary) -> Node3D:
 		PuffMeshKit.sphere(root, Vector3.ZERO, 0.12, color, 7, 4, 1.4, "EnemyOrb")
 		PuffMeshKit.ico(root, Vector3.ZERO, 0.19, color, 0.35, "EnemyOrbHalo")
 	root.position = Vector3(float(projectile["pos"].x), 0.62, float(projectile["pos"].y))
+	root.set_meta("pool_key", pool_key)
 	return root
 
 
@@ -1148,7 +1185,7 @@ func _update_run_views(delta: float) -> void:
 	for enemy in sim.enemies:
 		var id := str(enemy["id"])
 		if enemy_rigs.has(id):
-			(enemy_rigs[id] as PuffRobotRig).update_from_sim(enemy, delta)
+			(enemy_rigs[id] as PuffRobotRig).update_from_sim(enemy, delta, sim)
 	for item_id in loot_nodes.keys():
 		var data: Dictionary = loot_nodes[item_id]
 		var entry: Dictionary = data["entry"]
@@ -1157,7 +1194,7 @@ func _update_run_views(delta: float) -> void:
 			continue
 		root.visible = bool(entry.get("alive", true)) and not bool(entry.get("ignored", false))
 		if root.visible:
-			root.position.y = float(entry["y"]) + sin(world_time * 2.8 + float(entry["x"])) * 0.06
+			root.position.y = 0.02 + sin(world_time * 2.8 + float(entry["x"])) * 0.06
 	_sync_ammo_drops()
 	_sync_projectiles()
 	var has_core: bool = sim.inventory.has_core() or sim.partner_inventory.has_core()
@@ -1177,16 +1214,17 @@ func _update_run_views(delta: float) -> void:
 		if gate_beam_mat != null:
 			gate_beam_mat.emission_energy_multiplier = 0.3 + gate_progress * 1.2 + (0.9 if sim.pursuit_active else 0.0)
 		gate_root.rotation.z = sin(world_time * 1.8) * 0.003
-	# 相机跟随地图平面
+	# 相机与玩家共用同一个插值位置，不再二次阻尼，避免角色在屏幕里前后滑动。
 	var map_w := float(sim.level_data.get("width", 72.0))
 	var map_h := float(sim.level_data.get("height", 52.0))
-	cam_target_x = clampf(float(sim.player["x"]), 10.0, map_w - 10.0)
-	cam_target_y = clampf(float(sim.player["y"]), 8.0, map_h - 8.0)
-	if absf(float(sim.player["x"]) - sim_prev_x) > 9.0 or absf(float(sim.player["y"]) - sim_prev_y) > 9.0:
+	var player_render_pos := sim.render_position(sim.player)
+	cam_target_x = clampf(player_render_pos.x, 10.0, map_w - 10.0)
+	cam_target_y = clampf(player_render_pos.y, 8.0, map_h - 8.0)
+	if player_render_pos.distance_to(Vector2(sim_prev_x, sim_prev_y)) > 9.0:
 		cam_x = cam_target_x
 		cam_y = cam_target_y
-	sim_prev_x = float(sim.player["x"])
-	sim_prev_y = float(sim.player["y"])
+	sim_prev_x = player_render_pos.x
+	sim_prev_y = player_render_pos.y
 
 
 func _update_rotators(delta: float) -> void:
@@ -1258,8 +1296,14 @@ func handle_event(ev: Dictionary) -> void:
 		"shot":
 			var vib := float(ev.get("recoil", 1.0))
 			shake_camera(0.015 + vib * 0.008)
+			var weapon_id := str(ev.get("weapon", ""))
 			for trace in ev.get("traces", []):
-				spawn_tracer(Vector2(trace["from"]), Vector2(trace["to"]), str(ev.get("color", GOLD)), 0.028)
+				var from := Vector2(trace["from"])
+				var to := Vector2(trace["to"])
+				if weapon_id == "rail":
+					_spawn_chain_trace(from, to, str(ev.get("color", GOLD)))
+				else:
+					spawn_tracer(from, to, str(ev.get("color", GOLD)), 0.045 if weapon_id == "shotgun" else 0.028)
 			_spawn_player_muzzle(str(ev.get("color", GOLD)))
 			if player_rig != null:
 				player_rig.fire_feedback(vib)
@@ -1462,6 +1506,24 @@ func spawn_tracer(from: Vector2, to: Vector2, hex: String, thickness: float = 0.
 	tween.tween_property(node, "scale", Vector3(0.08, 0.15, 0.15), 0.13)
 	tween.tween_callback(node.queue_free)
 	return node
+
+
+func _spawn_chain_trace(from: Vector2, to: Vector2, hex: String) -> void:
+	if fx_root == null:
+		return
+	var root := Node3D.new()
+	root.position = Vector3(from.x, 0.64, from.y)
+	fx_root.add_child(root)
+	var delta := Vector3(to.x - from.x, 0.0, to.y - from.y)
+	for i in 5:
+		var node := PuffMeshKit.ico(root, delta * (float(i) / 4.0), 0.055 - i * 0.005, hex, 2.2, "ChainLink")
+		node.scale = Vector3(1.8, 0.55, 0.55)
+		var tween := create_tween()
+		tween.tween_interval(0.05 + i * 0.025)
+		tween.tween_property(node, "scale", Vector3(0.01, 0.01, 0.01), 0.12)
+	var cleanup := create_tween()
+	cleanup.tween_interval(0.32)
+	cleanup.tween_callback(root.queue_free)
 
 
 func _spawn_player_muzzle(hex: String) -> void:

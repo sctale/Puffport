@@ -58,10 +58,13 @@ func _build() -> void:
 func update_from_sim(sim: PuffRunSim, delta: float) -> void:
 	bob_time += delta
 	var p := sim.partner
-	global_position = Vector3(float(p["x"]), 0.86 + sin(bob_time * 3.2) * 0.06, float(p["y"]))
-	var to_player := Vector2(float(sim.player["x"]) - float(p["x"]), float(sim.player["y"]) - float(p["y"]))
+	var render_pos := sim.render_position(p)
+	var player_pos := sim.render_position(sim.player)
+	global_position = Vector3(render_pos.x, 0.86 + sin(bob_time * 3.2) * 0.06, render_pos.y)
+	var to_player := player_pos - render_pos
 	if to_player.length_squared() > 0.01:
-		body.rotation.y = -atan2(to_player.y, to_player.x)
+		var turn := 1.0 - exp(-float(sim.tuning.get("unit_turn_response", 10.0)) * delta)
+		body.rotation.y = lerp_angle(body.rotation.y, -atan2(to_player.y, to_player.x), turn)
 	ring.rotation.x += delta * 0.7
 	ring.rotation.y += delta * 0.35
 	glow.scale = Vector3.ONE * (1.0 + sin(bob_time * 4.5) * 0.08)

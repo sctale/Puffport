@@ -36,6 +36,16 @@ func _run() -> void:
 		failures += 1
 		push_error("FLOW module/tool chips count mismatch")
 	checks += 1
+	if scene.ui.prep_details_box.visible:
+		failures += 1
+		push_error("FLOW prep details should start collapsed")
+	scene.ui.prep_details_button.pressed.emit()
+	checks += 1
+	if not scene.ui.prep_details_box.visible:
+		failures += 1
+		push_error("FLOW prep details toggle did not open")
+	scene.ui.prep_details_button.pressed.emit()
+	checks += 1
 	if str(scene.ui.current_loadout["weapons"][0]["id"]) == str(scene.ui.current_loadout["weapons"][1]["id"]):
 		failures += 1
 		push_error("FLOW primary and secondary duplicated")
@@ -50,7 +60,41 @@ func _run() -> void:
 	if not scene.ui.run_hud.enabled or scene.ui.run_hud.range_mode:
 		failures += 1
 		push_error("FLOW run HUD input state wrong")
+	checks += 1
+	var loot_height_ok: bool = not scene.world.loot_nodes.is_empty()
+	for data in scene.world.loot_nodes.values():
+		var root: Node3D = data["root"]
+		if root.position.y < -0.1 or root.position.y > 0.2:
+			loot_height_ok = false
+	if not loot_height_ok:
+		failures += 1
+		push_error("FLOW loot nodes are not grounded near the play plane")
 	var hud: PuffRunHud = scene.ui.run_hud
+	# 主循环必须先推进模拟再插值渲染；角色与相机必须落在同一个位置。
+	hud.move_vector = Vector2.RIGHT
+	scene._process(1.0 / 15.0)
+	var render_pos: Vector2 = scene.sim.render_position(scene.sim.player)
+	checks += 1
+	if scene.sim.interp_alpha < 0.0 or scene.sim.interp_alpha > 1.0:
+		failures += 1
+		push_error("FLOW interpolation alpha out of range")
+	checks += 1
+	if absf(scene.world.player_rig.global_position.x - render_pos.x) > 0.001:
+		failures += 1
+		push_error("FLOW player rig is not using interpolated position")
+	checks += 1
+	if absf(scene.world.cam_target_x - render_pos.x) > 0.001 or absf(scene.world.cam_target_y - render_pos.y) > 0.001:
+		failures += 1
+		push_error("FLOW camera and player interpolation positions differ")
+	hud.move_vector = Vector2.ZERO
+	scene.sim.set_move_vec(Vector2.ZERO)
+	scene.sim.paused = true
+	scene._process(0.0)
+	checks += 1
+	if scene.sim.interp_alpha != 1.0:
+		failures += 1
+		push_error("FLOW pause did not settle on latest simulation position")
+	scene.sim.paused = false
 	# 键盘也必须遵守“屏幕上 = 地图 y-”，不能只在触屏上正确。
 	var keyboard_up: Vector2 = hud._keyboard_vector(true, false, false, false)
 	var keyboard_down: Vector2 = hud._keyboard_vector(false, true, false, false)
@@ -146,6 +190,11 @@ func _run() -> void:
 	if scene.ui.run_hud.enabled:
 		failures += 1
 		push_error("FLOW HUD still accepts input behind bag")
+	scene._notification(Node.NOTIFICATION_WM_GO_BACK_REQUEST)
+	checks += 1
+	if not scene.bag_open or scene.sim.paused or not scene.ui.bag_panel.visible:
+		failures += 1
+		push_error("FLOW back request lost the active bag choice")
 	scene.ui.hide_overlay_only()
 	scene.sim.awaiting_choice = false
 	scene.sim.pending_pickup = {}
@@ -172,6 +221,10 @@ func _run() -> void:
 
 	# 失败路径
 	scene.start_run(PuffData.default_loadout(), false)
+	checks += 1
+	if scene.sim.interp_alpha != 0.0 or not Vector2(float(scene.sim.player["prev_x"]), float(scene.sim.player["prev_y"])).is_equal_approx(Vector2(float(scene.sim.player["x"]), float(scene.sim.player["y"]))):
+		failures += 1
+		push_error("FLOW restarted run has stale interpolation state")
 	await process_frame
 	if not check_touch_targets(scene):
 		failures += 1
@@ -234,7 +287,10 @@ func _run() -> void:
 		push_error("FLOW collection panel/grid missing")
 	scene.ui.hide_overlay_only()
 
+	scene.audio.stop_music()
+	await create_timer(0.15).timeout
 	scene.queue_free()
+	await process_frame
 	await process_frame
 	if failures == 0:
 		print("FLOW_OK steps=%d checks=%d" % [checks, checks])

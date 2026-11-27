@@ -248,6 +248,13 @@ def make_sfx() -> None:
     whoosh += np.sin(2 * math.pi * (220 + 500 * t) * t) * np.exp(-t / 0.1) * 0.12
     write_wav("jump.wav", soft_clip(whoosh * 1.0))
 
+    # 脚步：短促、柔软，不抢枪声与拾取提示。
+    t = t_axis(0.12)
+    step_env = np.exp(-t / 0.028) * np.clip(t / 0.004, 0, 1)
+    step = np.sin(2.0 * math.pi * (150 - 70 * t) * t) * step_env * 0.55
+    step += lowpass_noise(0.12, 0.45, seed=14) * step_env * 0.35
+    write_wav("step.wav", soft_clip(step))
+
     # 受击
     t = t_axis(0.38)
     hurt = np.sin(2 * math.pi * (240 - 120 * t) * t) * np.exp(-t / 0.12)

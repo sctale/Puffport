@@ -12,6 +12,8 @@ var sfx_level := 0.78
 var sound_enabled := true
 var _last_event_time := 0.0
 var _event_counts := {}
+var _music_intensity := 0.0
+var _music_intensity_target := 0.0
 
 
 func _ready() -> void:
@@ -43,6 +45,7 @@ func _load_streams() -> void:
 		"pickup": "res://assets/audio/pickup.wav",
 		"repair": "res://assets/audio/repair.wav",
 		"jump": "res://assets/audio/jump.wav",
+		"step": "res://assets/audio/step.wav",
 		"hurt": "res://assets/audio/hurt.wav",
 		"gate": "res://assets/audio/gate.wav",
 		"success": "res://assets/audio/success.wav",
@@ -78,8 +81,35 @@ func set_levels(music: float, sfx: float) -> void:
 
 func _update_levels() -> void:
 	if music_player != null:
-		music_player.volume_db = linear_to_db(maxf(0.0001, music_level)) if sound_enabled else -80.0
+		var base_db := linear_to_db(maxf(0.0001, music_level))
+		music_player.volume_db = base_db + _music_intensity * 1.5 if sound_enabled else -80.0
+		music_player.pitch_scale = 1.0 + _music_intensity * 0.035
 		music_player.stream_paused = not sound_enabled
+
+
+func set_music_intensity(value: float) -> void:
+	_music_intensity_target = clampf(value, 0.0, 1.0)
+
+
+func _process(delta: float) -> void:
+	if absf(_music_intensity_target - _music_intensity) < 0.001:
+		return
+	_music_intensity = lerpf(_music_intensity, _music_intensity_target, 1.0 - exp(-2.2 * delta))
+	_update_levels()
+
+
+func _exit_tree() -> void:
+	# 先停播放再释放流，避免无头测试退出时 AudioStreamPlaybackWAV 泄漏。
+	if music_player != null:
+		if music_player.finished.is_connected(_on_music_finished):
+			music_player.finished.disconnect(_on_music_finished)
+		music_player.stop()
+		music_player.stream = null
+	for player in sfx_players:
+		if is_instance_valid(player):
+			player.stop()
+			player.stream = null
+	_streams.clear()
 
 
 func _on_music_finished() -> void:
@@ -141,6 +171,8 @@ func play_event(ev: Dictionary) -> void:
 				_play("pop", -5.0, 1.1)
 		"repair":
 			_play("repair", 0.0, 0.85)
+		"footstep":
+			_play("step", -11.0, 0.9)
 		"jump", "dash":
 			_play("jump", -5.0, 0.65)
 		"player_hit":

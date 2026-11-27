@@ -17,6 +17,13 @@ var gate := {}
 var bot_route_core: Array[Vector2] = []
 var bot_route_gate: Array[Vector2] = []
 
+const NAV_CELL := 0.75
+const NAV_CLEARANCE := 0.34
+var nav_cols := 0
+var nav_rows := 0
+var nav_walkable := PackedByteArray()
+var nav_distance := PackedInt32Array()
+
 
 func _init(level_data: Dictionary) -> void:
 	map_width = float(level_data.get("width", level_data.get("length", 72.0)))
@@ -39,6 +46,7 @@ func _init(level_data: Dictionary) -> void:
 		w["kind"] = str(w.get("kind", "wall"))
 		walls.append(w)
 		blockers.append(w)
+	_build_nav_grid()
 
 
 func _parse_route(raw: Array) -> Array[Vector2]:
@@ -49,6 +57,126 @@ func _parse_route(raw: Array) -> Array[Vector2]:
 		elif entry is Dictionary:
 			route.append(Vector2(float(entry.get("x", 0.0)), float(entry.get("y", 0.0))))
 	return route
+
+
+func _build_nav_grid() -> void:
+	nav_cols = int(ceil(map_width / NAV_CELL))
+	nav_rows = int(ceil(map_height / NAV_CELL))
+	var count := nav_cols * nav_rows
+	nav_walkable.resize(count)
+	nav_walkable.fill(0)
+	nav_distance.resize(count)
+	nav_distance.fill(-1)
+	for row in nav_rows:
+		for col in nav_cols:
+			var center := Vector2((float(col) + 0.5) * NAV_CELL, (float(row) + 0.5) * NAV_CELL)
+			var half := Vector2.ONE * NAV_CLEARANCE
+			var rect := Rect2(center - half, half * 2.0)
+			if rect.position.x < 0.0 or rect.position.y < 0.0 \
+				or rect.end.x > map_width or rect.end.y > map_height:
+				continue
+			if rect_blocked(rect, 0.0).is_empty():
+				nav_walkable[row * nav_cols + col] = 1
+
+
+func _nav_index(point: Vector2) -> int:
+	var col := clampi(int(floor(point.x / NAV_CELL)), 0, nav_cols - 1)
+	var row := clampi(int(floor(point.y / NAV_CELL)), 0, nav_rows - 1)
+	return row * nav_cols + col
+
+
+func _nav_center(index: int) -> Vector2:
+	var col := index % nav_cols
+	var row := index / nav_cols
+	return Vector2((float(col) + 0.5) * NAV_CELL, (float(row) + 0.5) * NAV_CELL)
+
+
+func _nearest_walkable(index: int) -> int:
+	if index >= 0 and index < nav_walkable.size() and nav_walkable[index] == 1:
+		return index
+	var start_col := index % nav_cols
+	var start_row := index / nav_cols
+	for radius in range(1, 5):
+		for row in range(start_row - radius, start_row + radius + 1):
+			for col in range(start_col - radius, start_col + radius + 1):
+				if row < 0 or row >= nav_rows or col < 0 or col >= nav_cols:
+					continue
+				var candidate := row * nav_cols + col
+				if nav_walkable[candidate] == 1:
+					return candidate
+	return -1
+
+
+func rebuild_navigation(target: Vector2) -> void:
+	if nav_cols <= 0 or nav_rows <= 0:
+		return
+	nav_distance.fill(-1)
+	var start := _nearest_walkable(_nav_index(target))
+	if start < 0:
+		return
+	var queue := PackedInt32Array()
+	queue.append(start)
+	nav_distance[start] = 0
+	var head := 0
+	while head < queue.size():
+		var current: int = queue[head]
+		head += 1
+		var col: int = current % nav_cols
+		var row: int = current / nav_cols
+		for offset_y in [-1, 0, 1]:
+			for offset_x in [-1, 0, 1]:
+				if offset_x == 0 and offset_y == 0:
+					continue
+				var next_col: int = col + int(offset_x)
+				var next_row: int = row + int(offset_y)
+				if next_col < 0 or next_col >= nav_cols or next_row < 0 or next_row >= nav_rows:
+					continue
+				var next := next_row * nav_cols + next_col
+				if nav_walkable[next] == 0 or nav_distance[next] >= 0:
+					continue
+				if offset_x != 0 and offset_y != 0:
+					if nav_walkable[row * nav_cols + next_col] == 0 or nav_walkable[next_row * nav_cols + col] == 0:
+						continue
+				nav_distance[next] = nav_distance[current] + 1
+				queue.append(next)
+
+
+func navigation_direction(from: Vector2, to: Vector2) -> Vector2:
+	var direct := to - from
+	if direct.length_squared() < 0.001:
+		return Vector2.ZERO
+	if has_line_of_sight(from, to, 0.2):
+		return direct.normalized()
+	if nav_cols <= 0 or nav_rows <= 0 or nav_distance.is_empty():
+		return direct.normalized()
+	var current := _nearest_walkable(_nav_index(from))
+	if current < 0 or nav_distance[current] < 0:
+		return direct.normalized()
+	var col: int = current % nav_cols
+	var row: int = current / nav_cols
+	var best := current
+	var best_cost := nav_distance[current] * 10
+	for offset_y in [-1, 0, 1]:
+		for offset_x in [-1, 0, 1]:
+			if offset_x == 0 and offset_y == 0:
+				continue
+			var next_col: int = col + int(offset_x)
+			var next_row: int = row + int(offset_y)
+			if next_col < 0 or next_col >= nav_cols or next_row < 0 or next_row >= nav_rows:
+				continue
+			var next := next_row * nav_cols + next_col
+			if nav_walkable[next] == 0 or nav_distance[next] < 0:
+				continue
+			if offset_x != 0 and offset_y != 0:
+				if nav_walkable[row * nav_cols + next_col] == 0 or nav_walkable[next_row * nav_cols + col] == 0:
+					continue
+			var cost := nav_distance[next] * 10 + int(round(_nav_center(next).distance_squared_to(from) * 2.0))
+			if cost < best_cost:
+				best_cost = cost
+				best = next
+	if best == current:
+		return direct.normalized()
+	return (_nav_center(best) - from).normalized()
 
 
 func zone_at(point: Vector2) -> Dictionary:

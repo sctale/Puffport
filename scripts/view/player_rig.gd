@@ -40,6 +40,8 @@ var inner_bubbles: Array[Dictionary] = []
 var near_eye: MeshInstance3D
 
 var gait := 0.0
+var gait_strength := 0.0
+var dash_blend := 0.0
 var recoil := 0.0
 var aim_angle := 0.0
 var current_weapon := 0
@@ -60,7 +62,7 @@ func _ready() -> void:
 func _build() -> void:
 	visual_root = Node3D.new()
 	visual_root.name = "VisualRoot"
-	visual_root.scale = Vector3.ONE * 1.12
+	visual_root.scale = Vector3.ONE * 1.18
 	add_child(visual_root)
 	bounce = Node3D.new()
 	bounce.name = "Bounce"
@@ -224,7 +226,7 @@ func _build() -> void:
 	flash_overlay = PuffMeshKit.ico(self, Vector3(0, 0.85, 0), 0.62, "#FFFFFF", 0.0, "FlashOverlay")
 	flash_overlay.material_override = PuffMeshKit.material("#FFFFFF", 2.0, true)
 	flash_overlay.visible = false
-	shadow = PuffMeshKit.shadow_blob(self, Vector3(0, 0.015, 0), 0.5)
+	shadow = PuffMeshKit.shadow_blob(self, Vector3(0, 0.015, 0), 0.56)
 	PuffMeshKit.heroify(self)
 
 
@@ -275,41 +277,44 @@ func update_from_sim(sim: PuffRunSim, delta: float) -> void:
 	home_mode = false
 	breath_time += delta
 	var p := sim.player
-	global_position = Vector3(float(p["x"]), 0.0, float(p["y"]))
+	var render_pos := sim.render_position(p)
+	global_position = Vector3(render_pos.x, 0.0, render_pos.y)
 	facing = int(p["facing"])
 	var face_angle := float(p.get("face_angle", 0.0))
 	var dash_active := float(p.get("dash_time", 0.0)) > 0.0
-	var move_ratio := float(p["move_ratio"])
-	var moving := move_ratio > 0.08 or dash_active
-	if moving:
-		gait += delta * (8.8 + move_ratio * 1.4 + (6.0 if dash_active else 0.0))
-	else:
-		gait = lerpf(gait, 0.0, 1.0 - exp(-8.0 * delta))
-	var swing := sin(gait) * 0.6
-	leg_left.rotation.z = swing + 0.04
-	leg_right.rotation.z = -swing + 0.04
-	var bob := sin(gait * 2.0) * 0.024
+	var move_speed := maxf(0.001, float(sim.tuning.get("move_speed", 5.6)))
+	var actual_speed := sim.render_scalar(p, "actual_speed")
+	var move_ratio := clampf(actual_speed / move_speed, 0.0, 1.0)
+	var moving := actual_speed > float(sim.tuning.get("move_anim_min_speed", 0.12)) or dash_active
+	# 步态相位由逻辑位移推进，低帧率不会跳相位；停止只衰减步幅，不把相位倒转回零。
+	gait = sim.render_scalar(p, "walk_time")
+	gait_strength = lerpf(gait_strength, 1.0 if moving else 0.0, 1.0 - exp(-float(sim.tuning.get("gait_strength_response", 10.0)) * delta))
+	var swing := sin(gait) * 0.6 * gait_strength
+	leg_left.rotation.z = swing + 0.04 * (1.0 - gait_strength)
+	leg_right.rotation.z = -swing - 0.04 * (1.0 - gait_strength)
+	var bob := sin(gait * 2.0) * 0.024 * gait_strength
 	bounce.position.y = bob
-	if dash_active and not dash_prev:
+	dash_blend = lerpf(dash_blend, 1.0 if dash_active else 0.0, 1.0 - exp(-float(sim.tuning.get("dash_blend_response", 16.0)) * delta))
+	if dash_prev and not dash_active:
 		land_press = 1.0
 	dash_prev = dash_active
-	land_press = maxf(0.0, land_press - delta * 5.5)
-	var stretch := 0.09 if dash_active else 0.0
-	var squash := land_press * 0.07
+	land_press = maxf(0.0, land_press - delta * float(sim.tuning.get("dash_land_response", 9.0)))
+	var stretch := dash_blend * float(sim.tuning.get("dash_stretch", 0.09))
+	var squash := land_press * float(sim.tuning.get("dash_land_squash", 0.04))
 	bounce.scale = Vector3(1.0 + stretch + squash, 1.0 - stretch - squash, 1.0 + stretch + squash)
-	visual_root.rotation.y = -face_angle
-	torso.rotation.x = lerpf(torso.rotation.x, -0.12 if dash_active else (-0.04 if moving else 0.0), 1.0 - exp(-8.0 * delta))
-	torso.rotation.z = lerpf(torso.rotation.z, sin(gait) * 0.015, 1.0 - exp(-8.0 * delta))
+	visual_root.rotation.y = lerp_angle(visual_root.rotation.y, -face_angle, 1.0 - exp(-float(sim.tuning.get("turn_response", 14.0)) * delta))
+	torso.rotation.x = lerpf(torso.rotation.x, -0.12 * dash_blend - 0.04 * gait_strength, 1.0 - exp(-8.0 * delta))
+	torso.rotation.z = lerpf(torso.rotation.z, sin(gait) * 0.015 * gait_strength, 1.0 - exp(-8.0 * delta))
 	head_group.rotation.z = lerpf(head_group.rotation.z, sin(gait * 2.0 + 0.5) * 0.022, 1.0 - exp(-10.0 * delta))
 	head_group.rotation.y = lerpf(head_group.rotation.y, 0.0, 1.0 - exp(-8.0 * delta))
 	blink_time += delta
 	if near_eye != null:
 		near_eye.scale.y = 0.2 if fmod(blink_time, 4.6) < 0.10 else 1.0
-	antenna.rotation.z = sin(breath_time * 5.2) * 0.08 - clampf(move_ratio, 0.0, 1.0) * 0.1
+	antenna.rotation.z = sin(breath_time * 5.2) * 0.08 - gait_strength * 0.1
 	for i in scarf.size():
 		var target := -0.1 - float(i) * 0.08 + sin(breath_time * 4.0 - float(i) * 0.7) * 0.05
 		if moving:
-			target += -0.26 - move_ratio * 0.12
+			target += (-0.26 - move_ratio * 0.12) * gait_strength
 		scarf[i].rotation.z = lerpf(scarf[i].rotation.z, target, 1.0 - exp(-(5.5 - float(i) * 0.8) * delta))
 	for bubble in inner_bubbles:
 		var node: MeshInstance3D = bubble["node"]
@@ -317,11 +322,12 @@ func update_from_sim(sim: PuffRunSim, delta: float) -> void:
 		node.position.y = base.y + sin(breath_time * float(bubble["speed"]) + float(bubble["phase"])) * 0.035
 		node.position.x = base.x + cos(breath_time * float(bubble["speed"]) * 0.7 + float(bubble["phase"])) * 0.018
 	aim_angle = 0.0
-	arm_left.rotation.z = lerpf(arm_left.rotation.z, 1.03, 1.0 - exp(-12.0 * delta))
-	arm_right.rotation.z = lerpf(arm_right.rotation.z, 1.14, 1.0 - exp(-12.0 * delta))
-	weapon_pivot.rotation.z = lerpf(weapon_pivot.rotation.z, 0.0, 1.0 - exp(-16.0 * delta))
 	recoil = maxf(0.0, recoil - delta * 6.5)
 	var recoil_offset := sin(recoil * PI) * 0.055
+	# 移动基础姿态 → 冲刺 → 开火后坐依次叠加，动作结束自然回到走路/待机。
+	arm_left.rotation.z = lerpf(arm_left.rotation.z, 1.03 - recoil_offset * 0.25, 1.0 - exp(-12.0 * delta))
+	arm_right.rotation.z = lerpf(arm_right.rotation.z, 1.14 - recoil_offset * 0.45, 1.0 - exp(-12.0 * delta))
+	weapon_pivot.rotation.z = lerpf(weapon_pivot.rotation.z, -recoil_offset * 0.8, 1.0 - exp(-16.0 * delta))
 	weapon_pivot.position = Vector3(0.3 - recoil_offset * 0.7, 0.94, 0.3)
 	backpack.rotation.z = sin(gait * 2.0 + 0.6) * 0.025
 	if current_weapon != sim.current_weapon:
@@ -335,6 +341,10 @@ func update_from_sim(sim: PuffRunSim, delta: float) -> void:
 	var hit_flash := float(p["hit_flash"])
 	flash_overlay.visible = hit_flash > 0.0
 	if hit_flash > 0.0:
+		var hit_press := clampf(hit_flash / 0.18, 0.0, 1.0) * float(sim.tuning.get("hit_squash", 0.05))
+		bounce.scale.x *= 1.0 - hit_press
+		bounce.scale.z *= 1.0 - hit_press
+		bounce.scale.y *= 1.0 + hit_press * 0.5
 		flash_overlay.scale = Vector3.ONE * (1.0 + hit_flash * 1.5)
 		flash_overlay.material_override = PuffMeshKit.material("#FFFFFF", 2.2, true)
 	last_hit_flash = hit_flash

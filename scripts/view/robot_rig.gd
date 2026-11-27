@@ -181,7 +181,7 @@ func _build_health_bar(hex: String) -> void:
 	health_root.visible = false
 
 
-func update_from_sim(enemy: Dictionary, delta: float) -> void:
+func update_from_sim(enemy: Dictionary, delta: float, sim: PuffRunSim) -> void:
 	bob_time += delta
 	var alive := bool(enemy["alive"])
 	var dying := float(enemy["dying"]) > 0.0
@@ -189,9 +189,11 @@ func update_from_sim(enemy: Dictionary, delta: float) -> void:
 	if not visible:
 		return
 	var hover_height := float(enemy.get("hover", 0.0)) if str(enemy.get("behavior", "charger")) == "flyer" else 0.0
-	global_position = Vector3(float(enemy["x"]), hover_height, float(enemy["y"]))
+	var render_pos := sim.render_position(enemy)
+	global_position = Vector3(render_pos.x, hover_height, render_pos.y)
 	var face_angle := float(enemy.get("face_angle", 0.0))
-	model_root.rotation.y = -face_angle
+	var turn := 1.0 - exp(-float(sim.tuning.get("unit_turn_response", 10.0)) * delta)
+	model_root.rotation.y = lerp_angle(model_root.rotation.y, -face_angle, turn)
 	health_root.rotation.x = -0.78
 	if shadow != null:
 		shadow.position.y = -hover_height + 0.018

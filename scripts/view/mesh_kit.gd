@@ -15,16 +15,40 @@ static func color_of(hex: String, fallback: Color = Color.WHITE) -> Color:
 	return Color.from_string(hex, fallback)
 
 
-static func material(hex: String, emission: float = 0.0, transparent: bool = false, unshaded: bool = false) -> StandardMaterial3D:
-	var key := "%s|%.3f|%s|%s" % [hex, emission, transparent, unshaded]
+static func _quantized_color(col: Color) -> Color:
+	# 8 级量化足以合并低模场景里肉眼难分的色差，显著减少材质变体。
+	return Color(roundf(col.r * 7.0) / 7.0, roundf(col.g * 7.0) / 7.0, roundf(col.b * 7.0) / 7.0, col.a)
+
+
+static func material(hex: String, emission: float = 0.0, transparent: bool = false, unshaded: bool = false, family: String = "painted") -> StandardMaterial3D:
+	var color_key := _quantized_color(color_of(hex)).to_html(false)
+	var key := "%s|%.3f|%s|%s|%s" % [color_key, emission, transparent, unshaded, family]
 	if _materials.has(key):
 		return _materials[key]
 	var mat := StandardMaterial3D.new()
 	var col := color_of(hex)
 	mat.albedo_color = col
-	mat.roughness = 0.82
-	mat.metallic = 0.04
-	mat.metallic_specular = 0.25
+	match family:
+		"metal":
+			mat.roughness = 0.52
+			mat.metallic = 0.34
+			mat.metallic_specular = 0.42
+		"fabric":
+			mat.roughness = 0.94
+			mat.metallic = 0.0
+			mat.metallic_specular = 0.12
+		"glass":
+			mat.roughness = 0.2
+			mat.metallic = 0.08
+			mat.metallic_specular = 0.55
+		"rubber":
+			mat.roughness = 0.9
+			mat.metallic = 0.0
+			mat.metallic_specular = 0.1
+		_:
+			mat.roughness = 0.7
+			mat.metallic = 0.12
+			mat.metallic_specular = 0.3
 	if transparent:
 		mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 		mat.albedo_color.a = col.a if col.a < 1.0 else 0.55
@@ -42,6 +66,22 @@ static func material(hex: String, emission: float = 0.0, transparent: bool = fal
 
 static func tinted_material(hex: String) -> StandardMaterial3D:
 	return material(hex)
+
+
+static func metal(hex: String, emission: float = 0.0) -> StandardMaterial3D:
+	return material(hex, emission, false, false, "metal")
+
+
+static func fabric(hex: String, emission: float = 0.0) -> StandardMaterial3D:
+	return material(hex, emission, false, false, "fabric")
+
+
+static func glass(hex: String, emission: float = 0.0) -> StandardMaterial3D:
+	return material(hex, emission, false, false, "glass")
+
+
+static func rubber(hex: String, emission: float = 0.0) -> StandardMaterial3D:
+	return material(hex, emission, false, false, "rubber")
 
 
 static func _finish(mesh: ArrayMesh, mat: StandardMaterial3D) -> ArrayMesh:
@@ -300,15 +340,16 @@ static func shadow_blob(parent: Node3D, pos: Vector3, radius: float) -> MeshInst
 
 
 static func hero_material(hex: String, emission: float = 0.0) -> StandardMaterial3D:
-	var key := "hero|%s|%.3f" % [hex, emission]
+	var color_key := _quantized_color(color_of(hex)).to_html(false)
+	var key := "hero|%s|%.3f" % [color_key, emission]
 	if _hero_materials.has(key):
 		return _hero_materials[key]
 	var mat := StandardMaterial3D.new()
 	var col := color_of(hex)
 	mat.albedo_color = col
-	mat.roughness = 0.74
-	mat.metallic = 0.05
-	mat.metallic_specular = 0.38
+	mat.roughness = 0.68
+	mat.metallic = 0.08
+	mat.metallic_specular = 0.4
 	mat.rim_enabled = true
 	mat.rim = 0.28
 	mat.rim_tint = 0.38
@@ -337,6 +378,48 @@ static func heroify(root: Node) -> void:
 		if original.emission_enabled:
 			energy = maxf(0.1, original.emission_energy_multiplier * 0.5)
 		mesh.material_override = hero_material(hex, energy)
+
+
+static func batch_static_meshes(root: Node3D, minimum_instances: int = 3) -> int:
+	# 只合批完全静态、同网格同材质的重复件；透明、带动画引用和带子节点的网格保持原样。
+	var groups: Dictionary = {}
+	for node in root.find_children("*", "MeshInstance3D", true, false):
+		var mesh := node as MeshInstance3D
+		if mesh == null or mesh.mesh == null or mesh.get_child_count() > 0:
+			continue
+		var mat := mesh.material_override as StandardMaterial3D
+		if mat == null:
+			mat = mesh.mesh.surface_get_material(0) as StandardMaterial3D
+		if mat == null or mat.transparency != BaseMaterial3D.TRANSPARENCY_DISABLED:
+			continue
+		var key := "%d|%d" % [mesh.mesh.get_instance_id(), mat.get_instance_id()]
+		if not groups.has(key):
+			groups[key] = {"mesh": mesh.mesh, "material": mat, "nodes": []}
+		(groups[key] as Dictionary)["nodes"].append(mesh)
+	var batched := 0
+	for key in groups:
+		var group: Dictionary = groups[key]
+		var nodes: Array = group["nodes"]
+		if nodes.size() < minimum_instances:
+			continue
+		var multi := MultiMesh.new()
+		multi.transform_format = MultiMesh.TRANSFORM_3D
+		multi.mesh = group["mesh"]
+		multi.instance_count = nodes.size()
+		for i in nodes.size():
+			var mesh := nodes[i] as MeshInstance3D
+			multi.set_instance_transform(i, root.global_transform.affine_inverse() * mesh.global_transform)
+		var instance := MultiMeshInstance3D.new()
+		instance.name = "StaticBatch_%d" % batched
+		instance.multimesh = multi
+		instance.material_override = group["material"]
+		instance.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		root.add_child(instance)
+		for mesh in nodes:
+			mesh.get_parent().remove_child(mesh)
+			mesh.free()
+		batched += nodes.size()
+	return batched
 
 
 static func clear_children(node: Node) -> void:

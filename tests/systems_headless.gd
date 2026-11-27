@@ -12,7 +12,10 @@ func _init() -> void:
 	_test_gate_blocked()
 	_test_partner_net()
 	_test_tools()
+	_test_grenade_wall_block()
+	_test_navigation_around_wall()
 	_test_aim_directions()
+	_test_movement_animation_state()
 	_test_pending_pickup()
 	_test_repair_keeps_when_full()
 	_test_emergency_ammo()
@@ -121,6 +124,16 @@ func _test_tools() -> void:
 	bubble.request_tool()
 	bubble.tick()
 	_check(float(can["stun"]) > 0.0, "泡泡网没有罩住罐罐")
+	var behind: Dictionary = bubble.enemies[1]
+	behind["alive"] = true
+	behind["health"] = behind["max_health"]
+	behind["x"] = float(bubble.player["x"]) - 1.0
+	behind["y"] = float(bubble.player["y"])
+	bubble.player["x"] = float(can["x"]) - 1.0
+	bubble.tool_cooldown = 0.0
+	bubble.request_tool()
+	bubble.tick()
+	_check(float(behind["stun"]) <= 0.0, "泡泡网错误地罩住了身后机器人")
 	# 磁力钩：正前方有空地，应吸到脚边并拾取
 	var magnet_loadout := PuffData.default_loadout()
 	magnet_loadout["tool"] = "magnet"
@@ -157,6 +170,42 @@ func _test_tools() -> void:
 	_check(is_equal_approx(float(behind_wall["x"]), 19.0), "磁力钩隔着玻璃把物资吸走了")
 
 
+func _test_grenade_wall_block() -> void:
+	var loadout := PuffData.default_loadout()
+	loadout["weapons"][0]["id"] = "launcher"
+	var sim := PuffRunSim.new(9419, loadout, "level_01", true)
+	_disable_enemies(sim)
+	var target: Dictionary = sim.enemies[0]
+	target["alive"] = true
+	target["health"] = target["max_health"]
+	target["x"] = 19.0
+	target["y"] = 5.0
+	sim.player["x"] = 16.0
+	sim.player["y"] = 5.0
+	sim.player["dir"] = Vector2.RIGHT
+	sim.set_fire(true)
+	for i in 90:
+		sim.tick()
+	sim.set_fire(false)
+	_check(is_equal_approx(float(target["health"]), float(target["max_health"])), "榴弹穿过玻璃墙伤害了墙后机器人")
+
+
+func _test_navigation_around_wall() -> void:
+	var sim := PuffRunSim.new(9420, PuffData.default_loadout(), "level_01", true)
+	var target := Vector2(20.0, 5.0)
+	var pos := Vector2(16.0, 5.0)
+	sim.geometry.rebuild_navigation(target)
+	var rect := Rect2(pos - Vector2(0.31, 0.26), Vector2(0.62, 0.52))
+	for i in 600:
+		if pos.distance_to(target) < 0.8:
+			break
+		var dir := sim.geometry.navigation_direction(pos, target)
+		var actual := sim.geometry.resolve_rect_move(rect, dir * 0.06, 0.0)
+		pos += actual
+		rect.position = pos - rect.size * 0.5
+	_check(pos.distance_to(target) < 1.2, "共享导航无法绕玻璃墙追到目标")
+
+
 func _test_pursuit() -> void:
 	var sim := PuffRunSim.new(9408, PuffData.default_loadout())
 	_disable_enemies(sim)
@@ -173,6 +222,15 @@ func _test_pursuit() -> void:
 		sim.tick()
 	_check(sim.inventory.has_core() or sim.partner_inventory.has_core(), "拿到核心未进入背包")
 	_check(sim.pursuit_active, "拿到核心未唤醒回收巨像")
+	var left_player: Dictionary = sim.player.duplicate(true)
+	left_player["dir"] = Vector2.LEFT
+	left_player["vx"] = -5.0
+	left_player["vy"] = 0.0
+	left_player["actual_speed"] = 5.0
+	_check(PuffPursuitGiant.follow_offset(left_player).x > 0.0, "向左返航时巨像没有留在后方")
+	left_player["dir"] = Vector2.RIGHT
+	left_player["vx"] = 5.0
+	_check(PuffPursuitGiant.follow_offset(left_player).x < 0.0, "向右移动时巨像没有留在后方")
 	_check(float(sim.pursuit_time) > 0.0, "巨像追逐计时无效")
 	sim.pursuit_time = 0.01
 	for i in 3:
@@ -227,6 +285,27 @@ func _test_aim_directions() -> void:
 	sim.enemies[0]["y"] = 16.0
 	sim._update_aim()
 	_check(absf(float(sim.player["aim_angle"])) < 0.2, "向右瞄准角度不是 0")
+
+
+func _test_movement_animation_state() -> void:
+	var sim := PuffRunSim.new(9418, PuffData.default_loadout(), "level_01", true)
+	# 玻璃墙左缘是 17.6，玩家半宽 0.31；贴住后不应继续推进步态。
+	sim.player["x"] = 17.2
+	sim.player["y"] = 5.0
+	sim.set_move_vec(Vector2.RIGHT)
+	for i in 4:
+		sim.tick()
+	var stopped_x := float(sim.player["x"])
+	var stopped_walk := float(sim.player["walk_time"])
+	sim.tick()
+	_check(is_equal_approx(float(sim.player["x"]), stopped_x), "贴墙后玩家仍发生位移")
+	_check(is_equal_approx(float(sim.player["actual_speed"]), 0.0), "贴墙后仍报告移动速度")
+	_check(is_equal_approx(float(sim.player["walk_time"]), stopped_walk), "贴墙后步态相位仍前进")
+	# 停止输入后实际速度归零，但相位保留，表现层可衰减步幅而不倒转。
+	sim.set_move_vec(Vector2.ZERO)
+	sim.tick()
+	_check(is_equal_approx(float(sim.player["actual_speed"]), 0.0), "松开输入后实际速度没有归零")
+	_check(is_equal_approx(float(sim.player["walk_time"]), stopped_walk), "停止时步态相位被重置")
 
 
 func _test_pending_pickup() -> void:
