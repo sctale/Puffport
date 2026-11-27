@@ -98,7 +98,7 @@
 - [x] 全量门禁通过，移动探针输出十轮结果。
 - [x] 15 屏、20:9 HUD、动作/移动联系表和最终 APK 已检查。
 - [x] APK 版本 0.6.1 / versionCode 10，签名/包名/ABI/权限符合规则。
-- [ ] 提交、推送、GitHub Release 与工坊同步完成，线上链接核验通过。
+- [x] 提交、推送、GitHub Release 与工坊同步完成，线上链接核验通过。
 
 ## 非目标
 
@@ -131,4 +131,4 @@
 - 第 10 轮：`VERIFY_OK 497`、`MOVEMENT_OK 22`、`MOVEMENT_VISUAL frames=7`、`SIM_OK 20/20`、`SYSTEMS_OK 107`、`WEAPONS_OK 8`、`FLOW_OK 48`、`DESIGN_OK 17`、`CONTENT_OK 37`、`SHOT_OK 15`、`ART_OK 8` 全绿。
 - APK 实测：`com.sctale.puffport` / 0.6.1 / versionCode 10 / `arm64-v8a`；v2/v3 签名，证书 `CN=Puffport`，zipalign 通过，横屏，无 INTERNET/ACCESS_NETWORK_STATE。
 - APK 大小 42.06 MB，SHA-256 `2c4fecd81e5a7bc12266d1655965c947f020ccb588a883cebd02f7b51b2c73de`。
-- 真实 arm64/TalkBack 仍未验收；提交、Release 与工坊同步待完成。
+- 真实 arm64/TalkBack 仍未验收；提交 `4c234b7` 已推送，GitHub Release `v0.6.1` 资产摘要一致，工坊线上 `site-data.js` 已核验为 0.6.1，两条加速节点 6/6 可用。
