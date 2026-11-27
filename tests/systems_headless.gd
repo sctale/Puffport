@@ -20,7 +20,7 @@ func _run() -> void:
 	_test_navigation_around_wall()
 	_test_aim_directions()
 	_test_movement_animation_state()
-	_test_grounded_movement()
+	_test_direct_movement()
 	_test_pending_pickup()
 	_test_repair_keeps_when_full()
 	_test_emergency_ammo()
@@ -314,25 +314,30 @@ func _test_movement_animation_state() -> void:
 	_check(is_equal_approx(float(sim.player["walk_time"]), stopped_walk), "停止时步态相位被重置")
 
 
-func _test_grounded_movement() -> void:
+func _test_direct_movement() -> void:
 	var sim := PuffRunSim.new(9421, PuffData.default_loadout(), "range", true)
 	_disable_enemies(sim)
 	var max_speed := float(sim.tuning.get("move_speed", 5.2))
 	sim.set_move_vec(Vector2.RIGHT)
 	sim.tick()
 	var first_speed := Vector2(float(sim.player["vx"]), float(sim.player["vy"])).length()
-	_check(first_speed > 0.0 and first_speed < max_speed, "移动没有渐进起步")
-	for i in 10:
+	_check(absf(first_speed - max_speed) < 0.01, "普通移动首帧没有直接达到目标速度")
+	for i in range(20):
 		sim.tick()
 	var run_speed := Vector2(float(sim.player["vx"]), float(sim.player["vy"])).length()
-	_check(absf(run_speed - max_speed) < 0.05, "移动没有达到稳定速度")
+	_check(absf(run_speed - max_speed) < 0.01, "普通移动稳定速度偏离目标")
 	sim.set_move_vec(Vector2.ZERO)
+	var stop_x := float(sim.player["x"])
+	var stop_walk := float(sim.player["walk_time"])
 	sim.tick()
-	var stop_speed := Vector2(float(sim.player["vx"]), float(sim.player["vy"])).length()
-	_check(stop_speed < run_speed and stop_speed > 0.0, "松开输入后移动没有平滑减速")
-	for i in 10:
-		sim.tick()
-	_check(Vector2(float(sim.player["vx"]), float(sim.player["vy"])).length() < 0.01, "松开输入后移动没有及时停下")
+	_check(is_equal_approx(float(sim.player["x"]), stop_x), "松开输入首帧仍有位移")
+	_check(Vector2(float(sim.player["vx"]), float(sim.player["vy"])).length() < 0.01, "松开输入首帧仍缓存速度")
+	_check(is_equal_approx(float(sim.player["walk_time"]), stop_walk), "停止时步态相位被重置")
+	# 模拟层统一归一化，键盘/触屏/bot 的斜向速度一致。
+	sim.set_move_vec(Vector2(0.7, -0.7))
+	sim.tick()
+	var diagonal_speed := Vector2(float(sim.player["vx"]), float(sim.player["vy"])).length()
+	_check(absf(diagonal_speed - max_speed) < 0.01, "斜向移动速度与四向不一致")
 
 
 func _test_pending_pickup() -> void:
@@ -454,6 +459,7 @@ func _test_visual_regressions() -> void:
 	_test_enemy_motion_and_direction()
 	_test_robot_lifecycle()
 	_test_giant_ground_contact()
+	_test_partner_reduced_motion()
 	_test_material_semantics()
 
 
@@ -639,6 +645,23 @@ func _test_giant_ground_contact() -> void:
 	giant.update_from_sim(sim, 1.0 / 60.0)
 	_check(not giant.ground_root.visible, "巨像贴地光斑压住了返航箭头区域")
 	giant.free()
+
+
+func _test_partner_reduced_motion() -> void:
+	var sim := PuffRunSim.new(9434, PuffData.default_loadout(), "range", true)
+	_disable_enemies(sim)
+	var rig := PuffPartnerRig.new()
+	root.add_child(rig)
+	PuffAccessibility.reduced_motion = true
+	sim.partner["x"] = 12.0
+	sim.partner["y"] = 18.0
+	sim.sync_render_position(sim.partner)
+	sim.interp_alpha = 1.0
+	rig.update_from_sim(sim, 1.0 / 60.0)
+	_check(absf(rig.global_position.x - 12.0) < 0.001, "减少动画模式把豆豆位置更新整条跳过了")
+	_check(absf(rig.global_position.y - 0.86) < 0.001, "减少动画模式豆豆仍在上下漂浮")
+	PuffAccessibility.reduced_motion = false
+	rig.free()
 
 
 func _test_material_semantics() -> void:

@@ -1256,7 +1256,7 @@ func _update_run_views(delta: float) -> void:
 	_update_deferred_deaths(delta)
 	if player_rig != null:
 		player_rig.update_from_sim(sim, delta)
-	if partner_rig != null and not PuffAccessibility.reduced_motion:
+	if partner_rig != null:
 		partner_rig.update_from_sim(sim, delta)
 	if pursuit_giant != null:
 		pursuit_giant.update_from_sim(sim, delta)
@@ -1332,6 +1332,20 @@ func _update_rotators(delta: float) -> void:
 
 
 func _apply_camera(delta: float, snap: bool) -> void:
+	if _is_topdown():
+		# 顶视相机直接锁定玩家渲染位置；任何二次阻尼都会让角色相对画面滑动。
+		cam_x = cam_target_x
+		cam_y = cam_target_y
+		var shake_x := 0.0
+		var shake_y := 0.0
+		if shake_amount > 0.005:
+			shake_x = sin(world_time * 72.3) * shake_amount
+			shake_y = cos(world_time * 63.7) * shake_amount * 0.65
+			shake_amount = lerpf(shake_amount, 0.0, 1.0 - exp(-9.0 * delta))
+		camera.fov = 31.0
+		camera.position = Vector3(cam_x + shake_x, 16.5, cam_y + 14.0 + shake_y)
+		camera.look_at(Vector3(cam_x + shake_x * 0.35, 0.25, cam_y + shake_y * 0.4), Vector3.UP)
+		return
 	if not camera_initialized:
 		cam_x = cam_target_x
 		cam_y = cam_target_y
@@ -1344,14 +1358,6 @@ func _apply_camera(delta: float, snap: bool) -> void:
 		shake_x = sin(world_time * 72.3) * shake_amount
 		shake_y = cos(world_time * 63.7) * shake_amount * 0.65
 		shake_amount = lerpf(shake_amount, 0.0, 1.0 - exp(-9.0 * delta))
-	if _is_topdown():
-		# 与萌兽峡谷一致：相机直接跟随，不做二次平滑，避免角色在屏幕里前后滑动。
-		cam_x = cam_target_x
-		cam_y = cam_target_y
-		camera.fov = 31.0
-		camera.position = Vector3(cam_x + shake_x, 16.5, cam_y + 14.0 + shake_y)
-		camera.look_at(Vector3(cam_x + shake_x * 0.35, 0.25, cam_y + shake_y * 0.4), Vector3.UP)
-		return
 	var cam_pos := Vector3(cam_x + shake_x, cam_y + 3.22 + shake_y, 15.8)
 	var target := Vector3(cam_x + shake_x * 0.55, cam_y + shake_y * 0.35, 0.0)
 	if mode == "home" or mode == "prep":

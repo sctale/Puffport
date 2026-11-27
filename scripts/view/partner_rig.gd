@@ -57,22 +57,26 @@ func _build() -> void:
 
 func update_from_sim(sim: PuffRunSim, delta: float) -> void:
 	bob_time += delta
+	var reduced := PuffAccessibility.reduced_motion
 	var p := sim.partner
 	var render_pos := sim.render_position(p)
 	var player_pos := sim.render_position(sim.player)
-	global_position = Vector3(render_pos.x, 0.86 + sin(bob_time * 3.2) * 0.06, render_pos.y)
+	global_position = Vector3(render_pos.x, 0.86 + (0.0 if reduced else sin(bob_time * 3.2) * 0.06), render_pos.y)
 	var to_player := player_pos - render_pos
 	if to_player.length_squared() > 0.01:
 		var turn := 1.0 - exp(-float(sim.tuning.get("unit_turn_response", 10.0)) * delta)
 		body.rotation.y = lerp_angle(body.rotation.y, -atan2(to_player.y, to_player.x), turn)
-	ring.rotation.x += delta * 0.7
-	ring.rotation.y += delta * 0.35
-	glow.scale = Vector3.ONE * (1.0 + sin(bob_time * 4.5) * 0.08)
-	eye.rotation.z = sin(bob_time * 2.0) * 0.1
+	if not reduced:
+		ring.rotation.x += delta * 0.7
+		ring.rotation.y += delta * 0.35
+		glow.scale = Vector3.ONE * (1.0 + sin(bob_time * 4.5) * 0.08)
+		eye.rotation.z = sin(bob_time * 2.0) * 0.1
+	else:
+		glow.scale = Vector3.ONE
+		eye.rotation.z = 0.0
 	for i in cargo_nodes.size():
 		cargo_nodes[i].visible = i < sim.partner_inventory.items.size()
-		if cargo_nodes[i].visible:
-			cargo_nodes[i].position.y = sin(bob_time * 3.0 + i) * 0.03
+		cargo_nodes[i].position.y = 0.0 if reduced else sin(bob_time * 3.0 + i) * 0.03
 
 
 func update_home(delta: float) -> void:

@@ -291,10 +291,11 @@ func update_from_sim(sim: PuffRunSim, delta: float) -> void:
 	var move_speed := maxf(0.001, float(sim.tuning.get("move_speed", 5.6)))
 	var actual_speed := sim.render_scalar(p, "actual_speed")
 	var move_ratio := clampf(actual_speed / move_speed, 0.0, 1.0)
-	var moving := actual_speed > float(sim.tuning.get("move_anim_min_speed", 0.12)) or dash_active
+	var moving := float(p.get("actual_speed", 0.0)) > float(sim.tuning.get("move_anim_min_speed", 0.12)) or dash_active
 	# 步态相位由逻辑位移推进，低帧率不会跳相位；停止只衰减步幅，不把相位倒转回零。
 	gait = sim.render_scalar(p, "walk_time")
-	gait_strength = lerpf(gait_strength, 1.0 if moving else 0.0, 1.0 - exp(-float(sim.tuning.get("gait_strength_response", 10.0)) * delta))
+	var gait_response := float(sim.tuning.get("gait_start_response", 22.0)) if moving else float(sim.tuning.get("gait_stop_response", 18.0))
+	gait_strength = lerpf(gait_strength, 1.0 if moving else 0.0, 1.0 - exp(-gait_response * delta))
 	var swing := sin(gait) * 0.6 * gait_strength if not reduced else 0.0
 	leg_left.rotation.z = swing + 0.04 * (1.0 - gait_strength)
 	leg_right.rotation.z = -swing - 0.04 * (1.0 - gait_strength)

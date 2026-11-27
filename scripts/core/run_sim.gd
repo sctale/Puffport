@@ -306,7 +306,11 @@ func set_move(value: float, vertical: float = 0.0) -> void:
 
 
 func set_move_vec(value: Vector2) -> void:
-	input_vector = value.limit_length(1.0)
+	# 输入契约只维护一次：死区以下归零，超过死区统一为方向输入。
+	# 触屏、键盘与 bot 因此获得相同速度，斜向不会变慢或变快。
+	var length := value.length()
+	var deadzone := float(tuning.get("move_input_deadzone", 0.12))
+	input_vector = Vector2.ZERO if length <= deadzone else value / length
 	input_move = input_vector.x
 	input_move_y = input_vector.y
 
@@ -396,14 +400,10 @@ func _update_player(dt: float) -> void:
 		player["dir"] = move
 		player["facing"] = 1 if move.x >= 0.0 else -1
 	var target_velocity := move * speed
-	var current_velocity := Vector2(float(player["vx"]), float(player["vy"]))
-	var response := float(tuning.get("move_acceleration", 38.0))
-	if move_ratio <= 0.01:
-		response = float(tuning.get("move_deceleration", 52.0))
-	elif current_velocity.dot(target_velocity) < 0.0:
-		response = float(tuning.get("move_turn_acceleration", 46.0))
-	player["vx"] = move_toward(float(player["vx"]), target_velocity.x, response * dt)
-	player["vy"] = move_toward(float(player["vy"]), target_velocity.y, response * dt)
+	# 与萌兽峡谷一致：普通移动直接响应输入，固定步长 + 渲染插值负责顺滑。
+	# 不再叠加第二层加速度，避免起步发飘、转向发黏。
+	player["vx"] = target_velocity.x
+	player["vy"] = target_velocity.y
 	var dash_time := float(player["dash_time"])
 	if dash_time > 0.0:
 		var dash_dir: Vector2 = player["dash_dir"]
@@ -418,6 +418,11 @@ func _update_player(dt: float) -> void:
 		player["knockback_vy"] = move_toward(float(player["knockback_vy"]), 0.0, 18.0 * dt)
 	var delta := Vector2(float(player["vx"]), float(player["vy"])) * dt
 	var actual := geometry.resolve_rect_move(_player_rect(), delta, 0.0)
+	# 碰撞只阻挡对应轴；把受阻速度同步归零，避免贴墙后缓存爆冲、转向发黏。
+	if absf(actual.x - delta.x) > 0.000001:
+		player["vx"] = 0.0
+	if absf(actual.y - delta.y) > 0.000001:
+		player["vy"] = 0.0
 	player["x"] = float(player["x"]) + actual.x
 	player["y"] = float(player["y"]) + actual.y
 	player["actual_speed"] = actual.length() / maxf(0.001, dt)

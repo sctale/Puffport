@@ -168,6 +168,11 @@ if (-not $SkipGates) {
     Write-Host "==> VERIFY numbers" -ForegroundColor Cyan
     $verify = Invoke-Godot @("--headless", "--path", $Proj, "--script", "res://tools/verify_numbers.gd")
     if ($verify -notmatch "VERIFY_OK") { throw "VERIFY_OK missing" }
+    Write-Host "==> MOVEMENT 10 rounds"
+    $movement = Invoke-Godot @("--headless", "--path", $Proj, "--script", "res://tools/movement_probe.gd")
+    if ($movement -notmatch "MOVEMENT_OK") { throw "MOVEMENT_OK missing" }
+    $movementVisual = Invoke-Godot @("--headless", "--path", $Proj, "--script", "res://tools/movement_visual_probe.gd")
+    if ($movementVisual -notmatch "MOVEMENT_VISUAL") { throw "MOVEMENT_VISUAL missing" }
     Write-Host "==> DESIGN audit"
     $design = Invoke-Godot @("--headless", "--path", $Proj, "--script", "res://tools/design_audit.gd")
     if ($design -notmatch "DESIGN_OK") { throw "DESIGN_OK missing" }

@@ -317,8 +317,9 @@ func _joystick_base() -> Vector2:
 func _apply_joystick_delta(delta: Vector2) -> void:
 	var raw := delta / maxf(1.0, joy_radius)
 	var length := raw.length()
-	# 和萌兽峡谷一致：超过死区后归一化为全速方向，斜向不会更快。
-	if length < 0.12:
+	# 与模拟层共用同一死区；超过死区后归一化为全速方向，斜向不会更快。
+	var deadzone := float(sim.tuning.get("move_input_deadzone", 0.12)) if sim != null else 0.12
+	if length <= deadzone:
 		move_vector = Vector2.ZERO
 	else:
 		move_vector = raw / length
