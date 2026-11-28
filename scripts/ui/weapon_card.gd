@@ -30,26 +30,28 @@ func _ready() -> void:
 	add_child(margin)
 	content = VBoxContainer.new()
 	content.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	content.add_theme_constant_override("separation", 1)
+	content.add_theme_constant_override("separation", 0)
 	margin.add_child(content)
 	accent_bar = ColorRect.new()
 	accent_bar.custom_minimum_size = Vector2(0, 5)
 	accent_bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	content.add_child(accent_bar)
 	weapon_icon = PuffWeaponIcon.new()
-	weapon_icon.custom_minimum_size = Vector2(0, 32)
+	weapon_icon.custom_minimum_size = Vector2(132, 38)
 	weapon_icon.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	weapon_icon.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	content.add_child(weapon_icon)
 	name_label = PuffTheme.make_label("", "body_sm", "", true)
 	name_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	name_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	name_label.autowrap_mode = TextServer.AUTOWRAP_OFF
 	name_label.clip_text = true
+	name_label.custom_minimum_size = Vector2(0, 30)
 	name_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	content.add_child(name_label)
 	class_label = PuffTheme.make_label("", "caption", PuffDesignTokens.color("ink_soft").to_html())
 	class_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	class_label.clip_text = true
+	class_label.custom_minimum_size = Vector2(0, 26)
 	class_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	content.add_child(class_label)
 	content.add_child(_stat_row("威力", false))
@@ -78,6 +80,7 @@ func _stat_row(caption: String, rate: bool) -> HBoxContainer:
 	row.add_theme_constant_override("separation", 6)
 	var label := PuffTheme.make_label(caption, "caption", PuffDesignTokens.color("ink_soft").to_html())
 	label.clip_text = true
+	label.custom_minimum_size = Vector2(34, 0)
 	label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	row.add_child(label)
 	var expander := Control.new()
@@ -86,6 +89,8 @@ func _stat_row(caption: String, rate: bool) -> HBoxContainer:
 	row.add_child(expander)
 	var value := PuffTheme.make_label("", "caption", PuffDesignTokens.color("ink").to_html(), true)
 	value.clip_text = true
+	value.custom_minimum_size = Vector2(96 if rate else 56, 0)
+	value.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	value.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	row.add_child(value)
 	if rate:
@@ -106,7 +111,8 @@ func refresh_layout() -> void:
 	if content == null:
 		return
 	# 使用固定设计高度，避免容器当前尺寸反馈进 minimum 导致每帧增高。
-	custom_minimum_size = Vector2(170, 216.0 if PuffAccessibility.large_text else 176.0)
+	# 标准两排必须同时落在可视区（196×2 + 10 间距 = 402）；大字加一行射击模式。
+	custom_minimum_size = Vector2(170, 248.0 if PuffAccessibility.large_text else 196.0)
 	queue_redraw()
 
 
@@ -121,15 +127,15 @@ func refresh() -> void:
 	if weapon.is_empty() or weapon_icon == null:
 		return
 	weapon_icon.set_weapon(weapon)
-	name_label.text = str(weapon.get("name", ""))
-	class_label.text = "%s · %s" % [str(weapon.get("class", "")), "自动" if bool(weapon.get("auto", false)) else "半自动"]
+	name_label.text = str(weapon.get("name", "")) + ("·连" if bool(weapon.get("auto", false)) else "·单")
+	class_label.text = str(weapon.get("class", ""))
 	mode_label.text = "自动" if bool(weapon.get("auto", false)) else "半自动"
 	var pellets := int(weapon.get("pellets", 1))
 	var damage := float(weapon.get("damage", 1.0)) * float(pellets)
 	var fire_rate := 1.0 / maxf(0.03, float(weapon.get("fire_interval", 1.0)))
 	var accent := str(weapon.get("color", PuffTheme.CORAL))
 	damage_value_text = "%.1f" % damage
-	rate_value_text = "%.1f/s" % fire_rate
+	rate_value_text = PuffTheme.format_rate(fire_rate)
 	damage_label.text = damage_value_text
 	rate_label.text = rate_value_text
 	accent_bar.color = PuffTheme.color(accent)

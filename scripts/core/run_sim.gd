@@ -152,6 +152,7 @@ func _setup() -> void:
 		var elite := bool(raw.get("elite", false))
 		var elite_health := float(tuning.get("elite_health_mult", 1.35)) if elite else 1.0
 		var elite_speed := float(tuning.get("elite_speed_mult", 1.05)) if elite else 1.0
+		var elite_interval := float(tuning.get("elite_interval_mult", 1.0)) if elite else 1.0
 		var enemy := {
 			"id": str(raw.get("id", "enemy")),
 			"type": str(raw.get("type", "")),
@@ -172,8 +173,9 @@ func _setup() -> void:
 			"behavior": str(template.get("behavior", "charger")),
 			"detect_range": float(template.get("detect_range", 8.0)),
 			"attack_range": float(template.get("attack_range", 1.2)),
-			"attack_interval": float(template.get("attack_interval", 1.5)),
+			"attack_interval": float(template.get("attack_interval", 1.5)) * elite_interval,
 			"damage": int(template.get("damage", 1)),
+			"ammo_drop": int(template.get("ammo_drop", 3)),
 			"color": str(template.get("color", "#F28C7A")),
 			"accent": "#FFD166" if elite else str(template.get("accent", "#FFD166")),
 			"patrol_center": float(raw.get("x", 0.0)),
@@ -188,6 +190,7 @@ func _setup() -> void:
 			"attack_cd": float(rng.randf_range(0.2, 1.0)),
 			"shield_broken": 0.0,
 			"shield_reduction": float(template.get("shield_reduction", 0.0)),
+			"shield_angle": 0.0,
 			"hover": float(template.get("hover", 0.0)),
 			"actual_speed": 0.0,
 			"prev_actual_speed": 0.0,
@@ -685,8 +688,9 @@ func _fire_weapon(weapon_state: Dictionary, slot: int, charge_ratio: float) -> v
 				var enemy: Dictionary = hit["enemy"]
 				var dist_ratio := clampf((float(hit["t"]) * range_value) / maxf(0.1, range_value), 0.0, 1.0)
 				var falloff := lerpf(1.0, 0.62, dist_ratio)
-				var shield_forward := Vector2(cos(float(enemy.get("face_angle", 0.0))), sin(float(enemy.get("face_angle", 0.0))))
-				var shielded := bool(enemy["behavior"] == "shield" and float(enemy["shield_broken"]) <= 0.0 and dir.dot(shield_forward) < -0.15)
+				var shield_forward := Vector2(cos(float(enemy.get("shield_angle", 0.0))), sin(float(enemy.get("shield_angle", 0.0))))
+				var ignore_shield := bool(stats.get("shield_pierce", false))
+				var shielded := not ignore_shield and bool(enemy["behavior"] == "shield" and float(enemy["shield_broken"]) <= 0.0 and dir.dot(shield_forward) < -0.15)
 				var final_damage := damage * falloff
 				if shielded:
 					final_damage *= 1.0 - float(enemy["shield_reduction"])
@@ -773,9 +777,18 @@ func _kill_enemy(enemy: Dictionary) -> void:
 	})
 	if not is_range:
 		var stats: Dictionary = _current_state()["stats"]
-		var amount := maxi(2, int(round(float(stats.get("mag", 10)) * 0.12 * (float(tuning.get("elite_ammo_mult", 2.0)) if bool(enemy.get("elite", false)) else 1.0))))
-		ammo_drops.append({"id": "ammo_%s_%d" % [str(enemy["id"]), kills], "x": float(enemy["x"]), "y": float(enemy["y"]), "amount": amount, "alive": true, "bob": float(rng.randf_range(0.0, TAU)), "repair": false})
-		if kills % 3 == 0:
+		# 击杀回补当前枪的备用弹药，回补量按弹匣比例；掉落量按机器人类型，不再由手持枪决定。
+		var refill := maxi(1, int(round(float(stats.get("mag", 10)) * 0.06)))
+		for weapon_state in weapon_states:
+			var reserve := int(weapon_state["reserve"])
+			if reserve >= 0:
+				var cap := maxi(int(weapon_state["stats"].get("mag", 10)), 1) * 2
+				weapon_state["reserve"] = mini(cap, reserve + refill)
+		var drop_amount := int(enemy.get("ammo_drop", 3))
+		if bool(enemy.get("elite", false)):
+			drop_amount *= 2
+		ammo_drops.append({"id": "ammo_%s_%d" % [str(enemy["id"]), kills], "x": float(enemy["x"]), "y": float(enemy["y"]), "amount": drop_amount, "alive": true, "bob": float(rng.randf_range(0.0, TAU)), "repair": false})
+		if kills % 2 == 0:
 			ammo_drops.append({"id": "repair_%s_%d" % [str(enemy["id"]), kills], "x": float(enemy["x"]), "y": float(enemy["y"]) + 0.2, "amount": 0, "alive": true, "bob": float(rng.randf_range(0.0, TAU)), "repair": true})
 
 
@@ -938,6 +951,12 @@ func _enemy_charger(enemy: Dictionary, dt: float, to_player: Vector2, distance: 
 
 
 func _enemy_shield(enemy: Dictionary, dt: float, to_player: Vector2, distance: float) -> void:
+	# 盾牌朝向有转身限速（90°/s）：贴身绕后能打到背面，正面减伤不再是永久状态。
+	var target_angle := atan2(to_player.y, to_player.x)
+	var shield_angle := float(enemy.get("shield_angle", target_angle))
+	var turn := deg_to_rad(90.0) * dt
+	var diff := wrapf(target_angle - shield_angle, -PI, PI)
+	enemy["shield_angle"] = shield_angle + clampf(diff, -turn, turn)
 	if distance <= float(enemy["attack_range"]):
 		if float(enemy["attack_cd"]) <= 0.0:
 			_damage_player(int(enemy["damage"]), Vector2(float(enemy["x"]), float(enemy["y"])))
@@ -1066,7 +1085,7 @@ func _update_ammo_drops(dt: float) -> void:
 				var reserve := int(weapon_state["reserve"])
 				if reserve >= 0:
 					var stats: Dictionary = weapon_state["stats"]
-					var cap := maxi(int(stats.get("mag", 10)) * 3, int(stats.get("reserve", 0)))
+					var cap := maxi(int(stats.get("mag", 10)), 1) * 2
 					weapon_state["reserve"] = mini(cap, reserve + amount)
 			events.append({"type": "ammo_pickup", "position": Vector2(float(drop["x"]), float(drop["y"])), "amount": amount})
 			continue
@@ -1353,7 +1372,10 @@ func _finish_success() -> void:
 	finish_reason = "return"
 	var carried := inventory.copy_entries()
 	carried.append_array(partner_inventory.copy_entries())
-	var bonus := int(tuning.get("score_bonus_fast", 10)) if time_left > float(tuning.get("score_fast_before", 30.0)) else 0
+	# 提前返航奖励按剩余追逐秒数给：剩余 20 s 以上 +30，剩余 10 s 为 0。
+	var bonus := 0
+	if pursuit_active:
+		bonus = clampi(int(round((float(pursuit_time) - 10.0) * 3.0)), 0, 30)
 	var item_score := inventory.total_value() + partner_inventory.total_value()
 	result = {
 		"success": true,
@@ -1371,7 +1393,8 @@ func _finish_success() -> void:
 		"damage_taken": damage_taken,
 		"has_core": inventory.has_core() or partner_inventory.has_core(),
 		"pursuit": pursuit_active,
-		"pursuit_left": pursuit_time
+		"pursuit_left": pursuit_time,
+		"pursuit_elapsed": maxf(0.0, pursuit_duration - pursuit_time) if pursuit_active else -1.0
 	}
 	events.append({"type": "success", "score": result["score"]})
 
@@ -1381,6 +1404,7 @@ func _finish_failure(reason: String) -> void:
 		return
 	state = "failed"
 	finish_reason = reason
+	var had_core := inventory.has_core() or partner_inventory.has_core()
 	var kept: Array[Dictionary] = []
 	# 失败时豆豆护住普通物资，但能量核心必须真正返航才算带回。
 	for item in partner_inventory.items:
@@ -1420,7 +1444,9 @@ func _finish_failure(reason: String) -> void:
 		"damage_taken": damage_taken,
 		"pursuit": pursuit_active,
 		"pursuit_left": pursuit_time,
-		"has_core": kept_has_core
+		"pursuit_elapsed": maxf(0.0, pursuit_duration - pursuit_time) if pursuit_active else -1.0,
+		"has_core": kept_has_core,
+		"had_core": had_core
 	}
 	events.append({"type": "failed", "reason": reason, "score": score})
 

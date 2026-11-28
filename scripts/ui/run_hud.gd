@@ -539,11 +539,12 @@ func _draw_shields() -> void:
 		var gate_pos := Vector2(float(gate.get("x", 6.0)), float(gate.get("y", 10.0)))
 		var pv := Vector2(float(sim.player["x"]), float(sim.player["y"]))
 		var gd := gate_pos - pv
+		var gate_arrow := _next_route_delta(pv, sim.geometry.bot_route_gate, gate_pos)
 		if sim.gate_inside:
 			objective = "目标 · 返航中"
 			next_step = "站住，等进度完成"
 		else:
-			objective = "目标 · 返航门 %d m %s" % [int(round(gd.length())), _map_arrow(gd)]
+			objective = "目标 · 返航门 %s %s" % [PuffTheme.format_distance(gd.length()), _map_arrow(gate_arrow)]
 			next_step = "沿箭头回码头"
 	else:
 		var core_pos := Vector2(58.0, 41.0)
@@ -551,8 +552,10 @@ func _draw_shields() -> void:
 			if str(entry.get("item", "")) == "core":
 				core_pos = Vector2(float(entry.get("x", core_pos.x)), float(entry.get("y", core_pos.y)))
 				break
-		var delta := core_pos - Vector2(float(sim.player["x"]), float(sim.player["y"]))
-		objective = "目标 · 找到能量核心 %d m %s" % [int(round(delta.length())), _map_arrow(delta)]
+		var pv := Vector2(float(sim.player["x"]), float(sim.player["y"]))
+		var delta := core_pos - pv
+		var core_arrow := _next_route_delta(pv, sim.geometry.bot_route_core, core_pos)
+		objective = "目标 · 找到能量核心 %s %s" % [PuffTheme.format_distance(delta.length()), _map_arrow(core_arrow)]
 		next_step = "核心在右下塔" if has_any_loot else "靠近发光物资"
 	var chip_rect := _objective_chip_rect()
 	draw_style_box(_style_objective, chip_rect)
@@ -629,8 +632,27 @@ func _draw_minimap() -> void:
 	gate_glow.a = 0.38
 	draw_circle(gate_screen, 5.4, gate_glow)
 	draw_circle(gate_screen, 3.2, PuffDesignTokens.color("mint"))
-	# 玩家
+	# 25 m 内物资与 6 m 内危险点，帮助孩子读图而不是只记住大方向。
 	var pv := Vector2(float(sim.player["x"]), float(sim.player["y"]))
+	for entry in sim.loot:
+		if not bool(entry.get("alive", false)):
+			continue
+		var lp := Vector2(float(entry["x"]), float(entry["y"]))
+		if pv.distance_to(lp) > 25.0:
+			continue
+		var template: Dictionary = entry.get("template", {})
+		var dot := PuffTheme.color(str(template.get("color", "#FFD166")))
+		dot.a = 0.9
+		draw_circle(Vector2(ox + lp.x * sc, oy + lp.y * sc), 1.9, dot)
+	var danger := PuffDesignTokens.color("danger")
+	for enemy in sim.enemies:
+		if not bool(enemy.get("alive", false)) or not bool(enemy.get("alerted", false)):
+			continue
+		var ep := Vector2(float(enemy["x"]), float(enemy["y"]))
+		if pv.distance_to(ep) > 6.0:
+			continue
+		draw_circle(Vector2(ox + ep.x * sc, oy + ep.y * sc), 2.6, danger)
+	# 玩家
 	var player_screen := Vector2(ox + pv.x * sc, oy + pv.y * sc)
 	if has_core:
 		# 返航线沿真实可达路线绘制，不能直接穿墙误导孩子。
@@ -686,7 +708,7 @@ func _draw_pursuit() -> void:
 		]), PuffDesignTokens.color("gold_action"))
 		draw_string(font_bold, icon_center + Vector2(-4.0, 7.0), "!", HORIZONTAL_ALIGNMENT_LEFT, -1, PuffTheme.font_size("caption"), PuffDesignTokens.color("overlay"))
 		draw_string(font_bold, Vector2(rect.position.x + 50.0, rect.position.y + 27.0), "巨像醒了", HORIZONTAL_ALIGNMENT_LEFT, -1, PuffTheme.font_size("body_sm"), heading_color)
-		draw_string(font, Vector2(rect.position.x + 50.0, rect.position.y + 53.0), "沿箭头返航", HORIZONTAL_ALIGNMENT_LEFT, -1, PuffTheme.font_size("caption"), PuffDesignTokens.color("surface"))
+		draw_string(font, Vector2(rect.position.x + 50.0, rect.position.y + 53.0), "沿箭头返航 · 护盾 %d/%d" % [int(sim.player["shields"]), int(sim.tuning.get("shields", 8))], HORIZONTAL_ALIGNMENT_LEFT, -1, PuffTheme.font_size("caption"), PuffDesignTokens.color("surface"))
 		draw_string(font_bold, Vector2(rect.end.x - 112.0, rect.position.y + 32.0), PuffTheme.format_time(float(sim.pursuit_time)), HORIZONTAL_ALIGNMENT_RIGHT, 88.0, PuffTheme.font_size("body_sm"), heading_color)
 		var bar := Rect2(rect.position.x + 16.0, rect.end.y - 8.0, rect.size.x - 32.0, 4.0)
 		var track := PuffDesignTokens.color("surface")
@@ -694,20 +716,36 @@ func _draw_pursuit() -> void:
 		draw_rect(bar, track)
 		draw_rect(Rect2(bar.position, Vector2(bar.size.x * progress, bar.size.y)), progress_color)
 	else:
-		var compact := Rect2(size.x * 0.5 - 150.0, _pursuit_top(), 300.0, 44.0)
+		var compact := Rect2(size.x * 0.5 - 180.0, _pursuit_top(), 360.0, 44.0)
 		draw_style_box(bg, compact)
 		var icon_center := Vector2(compact.position.x + 20.0, compact.position.y + 17.0)
 		draw_colored_polygon(PackedVector2Array([
 			icon_center + Vector2(0, -8), icon_center + Vector2(8, 0),
 			icon_center + Vector2(0, 8), icon_center + Vector2(-8, 0)
 		]), PuffDesignTokens.color("gold_action"))
-		draw_string(font_bold, Vector2(compact.position.x + 38.0, compact.position.y + 29.0), "巨像逼近", HORIZONTAL_ALIGNMENT_LEFT, -1, PuffTheme.font_size("body_sm"), heading_color)
-		draw_string(font_bold, Vector2(compact.end.x - 100.0, compact.position.y + 29.0), PuffTheme.format_time(float(sim.pursuit_time)), HORIZONTAL_ALIGNMENT_RIGHT, 84.0, PuffTheme.font_size("body_sm"), heading_color)
+		var compact_label := "护盾 %d/%d · 巨像 %d s" % [int(sim.player["shields"]), int(sim.tuning.get("shields", 8)), int(ceil(float(sim.pursuit_time)))]
+		draw_string(font_bold, Vector2(compact.position.x + 38.0, compact.position.y + 29.0), compact_label, HORIZONTAL_ALIGNMENT_LEFT, compact.size.x - 50.0, PuffTheme.font_size("body_sm"), heading_color)
 		var bar := Rect2(compact.position.x + 12.0, compact.end.y - 6.0, compact.size.x - 24.0, 3.0)
 		var track := PuffDesignTokens.color("surface")
 		track.a = 0.2
 		draw_rect(bar, track)
 		draw_rect(Rect2(bar.position, Vector2(bar.size.x * progress, bar.size.y)), progress_color)
+
+
+func _next_route_delta(from: Vector2, route: Array[Vector2], fallback: Vector2) -> Vector2:
+	if route.is_empty():
+		return fallback - from
+	var best_index := 0
+	var best_distance := INF
+	for i in route.size():
+		var distance := from.distance_to(route[i])
+		if distance < best_distance:
+			best_distance = distance
+			best_index = i
+	var target := route[best_index]
+	if best_distance < 0.8 and best_index + 1 < route.size():
+		target = route[best_index + 1]
+	return target - from
 
 
 func _map_arrow(delta: Vector2) -> String:
@@ -810,14 +848,14 @@ func _draw_weapon_panel() -> void:
 		fill_color = PuffDesignTokens.color("surface")
 		status = "蓄力 %d%%" % int(fill_ratio * 100.0)
 	draw_rect(Rect2(bar.position, Vector2(bar.size.x * fill_ratio, bar.size.y)), fill_color)
-	draw_string(font, panel.position + Vector2(196, status_baseline), status, HORIZONTAL_ALIGNMENT_LEFT, 168, status_size, PuffDesignTokens.color("surface"))
+	draw_string(font, Vector2(panel.position.x + 196.0, status_baseline), status, HORIZONTAL_ALIGNMENT_LEFT, 168, status_size, PuffDesignTokens.color("surface"))
 	# 威力条独立于弹药状态，加粗并始终显示实际数值。
 	var damage := float(stats.get("damage", 0.0)) * float(stats.get("pellets", 1))
 	var power := clampf(damage / 38.0, 0.08, 1.0)
 	var power_bar := Rect2(panel.position.x + 196.0, status_baseline + 10.0, 168.0, 12.0)
 	draw_rect(power_bar, track)
 	draw_rect(Rect2(power_bar.position, Vector2(power_bar.size.x * power, power_bar.size.y)), PuffDesignTokens.color("mint"))
-	draw_string(font_bold, panel.position + Vector2(196, power_bar.end.y + 24.0), "威力 %.1f" % damage, HORIZONTAL_ALIGNMENT_LEFT, 168, PuffTheme.font_size("caption"), PuffDesignTokens.color("surface"))
+	draw_string(font_bold, Vector2(panel.position.x + 196.0, power_bar.end.y + 24.0), "威力 %.1f" % damage, HORIZONTAL_ALIGNMENT_LEFT, 168, PuffTheme.font_size("caption"), PuffDesignTokens.color("surface"))
 	if not range_mode:
 		var other: Dictionary = sim.weapon_states[1 - sim.current_weapon]["stats"]
 		draw_string(font, panel.position + Vector2(16, 187), "副 · " + str(other.get("name", "")), HORIZONTAL_ALIGNMENT_LEFT, 348, PuffTheme.font_size("caption"), PuffDesignTokens.color("mint"))
@@ -941,10 +979,20 @@ func _draw_buttons() -> void:
 
 
 func _draw_hit_flash() -> void:
-	if sim == null or PuffAccessibility.reduced_motion:
+	if sim == null:
 		return
 	var hit := float(sim.player.get("hit_flash", 0.0))
 	if hit <= 0.0:
+		return
+	if PuffAccessibility.reduced_motion:
+		# 减少动画时不能把受伤提示降级成“没有”；改用静态四边红框。
+		var edge := PuffDesignTokens.color("danger")
+		edge.a = clampf(hit / 0.18, 0.0, 1.0) * 0.85
+		var thickness := 6.0
+		draw_rect(Rect2(0, 0, size.x, thickness), edge)
+		draw_rect(Rect2(0, size.y - thickness, size.x, thickness), edge)
+		draw_rect(Rect2(0, 0, thickness, size.y), edge)
+		draw_rect(Rect2(size.x - thickness, 0, thickness, size.y), edge)
 		return
 	var flash := PuffDesignTokens.color("danger")
 	flash.a = clampf(hit / 0.18, 0.0, 1.0) * 0.10

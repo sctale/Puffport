@@ -6,8 +6,8 @@
       "name": "稳像准星",
       "short": "稳像",
       "color": "#9EE7D6",
-      "desc": "扩散 -25%，跟枪更稳。",
-      "spread_mult": 0.75
+      "desc": "扩散 -50%，跟枪更稳。",
+      "spread_mult": 0.5
     },
     {
       "id": "optic_focus",
@@ -15,8 +15,8 @@
       "name": "聚焦镜片",
       "short": "聚焦",
       "color": "#82C4F4",
-      "desc": "有效射程 +25%，适合中远距。",
-      "range_mult": 1.25
+      "desc": "有效射程 +40%，适合中远距。",
+      "range_mult": 1.4
     },
     {
       "id": "optic_rapid",
@@ -43,8 +43,8 @@
       "name": "柔性缓冲",
       "short": "缓冲",
       "color": "#B7A6E8",
-      "desc": "移动扩散 -35%，后坐更柔和。",
-      "move_spread_mult": 0.65
+      "desc": "移动扩散 -55%，后坐更柔和。",
+      "move_spread_mult": 0.45
     },
     {
       "id": "part_core",

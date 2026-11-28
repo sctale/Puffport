@@ -49,6 +49,6 @@ func _refresh_loss() -> void:
 	if run_sim != null:
 		count = run_sim.inventory.items.size() + run_sim.partner_inventory.items.size()
 		score = run_sim.inventory.total_value() + run_sim.partner_inventory.total_value()
-		if run_sim.time_left > float(run_sim.tuning.get("score_fast_before", 30.0)):
-			score += int(run_sim.tuning.get("score_bonus_fast", 10))
+		if run_sim.pursuit_active:
+			score += clampi(int(round((float(run_sim.pursuit_time) - 10.0) * 3.0)), 0, 30)
 	loss_label.text = "结束会丢掉 %d 件物资 · 本局 %d 分。\n回港口只保留已登记的图鉴。" % [count, score]

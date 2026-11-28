@@ -10,10 +10,18 @@
 
 ## 下载
 
-- GitHub Releases：https://github.com/sctale/Puffport/releases/tag/v0.8.0
+- GitHub Releases：https://github.com/sctale/Puffport/releases/tag/v0.9.0
 - SCTale 工坊下载页：https://pocket-workshop-oepevwxacy6.qoder.zone/#puffport
-- 本地最新 APK：`Puffport-v0.8.0.apk`（Android arm64，42.12 MB，versionCode 15，SHA-256 `999fc8aae19eb70a3393b96cdf169bed817ce424ae9377f3f78d7a446bf039b1`）
-- 当前 Android 验收状态：19 道本地门禁、16:9 与严格 20:9 布局探针、窗口模式原生无障碍元素通过；arm64 真机触屏与 TalkBack 待下载者补验。
+- 本地最新 APK：`Puffport-v0.9.0.apk`（Android arm64，26.88 MB，versionCode 16，SHA-256 `cd43967158a5b520a2de265d70129aed860aa6ca90954b5adaf61150bfd81e9f`）
+- 当前 Android 验收状态：20 道本地门禁、16:9 与严格 20:9 布局探针、窗口模式原生无障碍元素通过；arm64 真机触屏与 TalkBack 待下载者补验。
+
+## v0.9.0：节奏、武器分档与包体
+
+- 护盾 8 格 / 无敌 1.8 s，本局 165 s、追逐 26 s；返航门 2 s，门口 6 m 无近战。
+- 8 把枪重新分档，弹药上限 `弹匣×2`、击杀回补 6%；盾盾转身 90°/s，绕后打背面。
+- 星级只看分数；提前返航按剩余追逐秒数给分；结算改“打中 N 次”；失败文案分死因。
+- 首次进关三段式引导；小地图物资/危险点；减少动画仍有静态受伤提示；徽章与图鉴 ★。
+- 字体子集 17.77 MB → 0.79 MB，BGM 转 OGG，APK 不再包含原字体/WAV/预览图。
 
 ## v0.8.0：全量 Review 修复与验收重建
 
@@ -116,7 +124,7 @@
 
 - 核心房新增西侧维修门：可从回收塔西侧直接回中庭，也可走原北门；返航箭头与最短路线同步。
 - 首件物资移到出生点 2.4 米内；第一段遭遇与第一场战斗都落在前 60 秒。
-- 巨像追逐 40 秒、20 台机器人、6+2 格背包按 20 局无头 bot 校准；巨像只做压力表现，不参与碰撞。
+- 巨像追逐 26 秒、18 台机器人、6+2 格背包按 20 局无头 bot 校准；巨像只做压力表现，不参与碰撞。
 - 失败只保留普通物资；能量核心必须真正返航才算带回，豆豆也不能在失败时替玩家登记核心。
 - 成功评价用星级与“满载而归/稳稳返航/安全返航”正向表达；失败文案说明下一步。
 
@@ -152,7 +160,7 @@
 
 - **触屏**：左下摇杆上下左右移动；右下开火、冲刺、切枪、工具；右上暂停。
 - **键盘调试**：`WASD` 或方向键移动，`Space`/`K` 冲刺，`J` 开火，`Q` 换枪，`E` 工具，`R` 换弹，`Esc` 暂停。
-- **目标**：到地图右下回收塔的最里间拿到能量核心，再回到左上码头返航门里站住 2.5 秒。
+- **目标**：到地图右下回收塔的最里间拿到能量核心，再回到左上码头返航门里站住 2 秒。
 - **失败**：护盾耗尽、倒计时结束或被回收巨像追上；失败只保留普通物资，玩家背包/豆豆背包里的核心必须真正返航才算带回。
 
 ## 从源码构建 Android APK
@@ -171,25 +179,25 @@ python tools\audio_gen.py
 powershell -ExecutionPolicy Bypass -File .\tools\build.ps1 -VersionCode 15
 ```
 
-构建脚本只使用本地流程，**没有 GitHub Actions**。APK 固定命名为 `Puffport-v<version>.apk`，签名证书 `CN=Puffport`，包名 `com.sctale.puffport`。v0.8.0 使用 `-VersionCode 15`，版本号与 VersionCode 的映射只写在 `data/release.json`，脚本会拒绝漏传或倒退的版本号。
+构建脚本只使用本地流程，**没有 GitHub Actions**。APK 固定命名为 `Puffport-v<version>.apk`，签名证书 `CN=Puffport`，包名 `com.sctale.puffport`。v0.9.0 使用 `-VersionCode 16`，版本号与 VersionCode 的映射只写在 `data/release.json`，脚本会拒绝漏传或倒退的版本号。
 
 ## 测试与门禁
 
 ```powershell
 powershell -ExecutionPolicy Bypass -File .\tools\build.ps1 -VersionCode 15 -GateOnly  # 19 道门禁 + 计数比对
-godot --headless --path . --script res://tools/verify_numbers.gd   # VERIFY_OK 497
+godot --headless --path . --script res://tools/verify_numbers.gd   # VERIFY_OK 493
 godot --headless --path . --script res://tests/sim_headless.gd     # SIM_OK 20/20
 godot --headless --path . --script res://tests/survival_headless.gd # SURVIVE_OK 20/20
 godot --headless --path . --script res://tests/weapons_headless.gd # WEAPONS_OK 8
-godot --headless --path . --script res://tests/systems_headless.gd # SYSTEMS_OK 192
-godot --headless --path . --script res://tests/save_migrate_headless.gd # SAVE_MIGRATE_OK 40
+godot --headless --path . --script res://tests/systems_headless.gd # SYSTEMS_OK 193
+godot --headless --path . --script res://tests/save_migrate_headless.gd # SAVE_MIGRATE_OK 45
 godot --headless --path . --script res://tests/flow_headless.gd    # FLOW_OK 61
 godot --headless --path . --script res://tools/design_audit.gd     # DESIGN_OK 29
-godot --headless --path . --script res://tools/layout_probe.gd     # LAYOUT_OK 1212
+godot --headless --path . --script res://tools/layout_probe.gd     # LAYOUT_OK 1220
 godot --headless --path . --script res://tools/accessibility_probe.gd # A11Y_OK 339
 python tools\content_check.py                                     # CONTENT_OK 51
 python tools\shot_check.py                                        # SHOT_OK 18 + sidecar
-godot --headless --path . --script res://tools/art_report.gd      # ART_OK 22
+godot --headless --path . --script res://tools/art_report.gd      # ART_OK 22 + PERF_OK 1
 ```
 
 自动化之外还必须验收：APK 签名 v2/v3、包名、versionCode/name、`arm64-v8a`、无 INTERNET 权限、横屏、首次冷启动与成功/失败一局。截图由 `tools/shots.ps1` 一条命令重建到 `docs/shots/`（不进入 Git），每张图旁有 `{version, git_head, seed, sha256, source_hash}` sidecar。

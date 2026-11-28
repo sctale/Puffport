@@ -74,7 +74,7 @@ func _build() -> void:
 	var stat_row := HBoxContainer.new()
 	stat_row.add_theme_constant_override("separation", 6)
 	left.add_child(stat_row)
-	for caption in ["击败", "命中率", "剩余", "带回"]:
+	for caption in ["击败", "打中", "剩余", "带回"]:
 		var stat_pill := PanelContainer.new()
 		stat_pill.custom_minimum_size = Vector2(87, 58)
 		stat_pill.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -144,9 +144,7 @@ func show_result(result: Dictionary, best_before: int = 0) -> void:
 	var reason := str(result.get("reason", "time"))
 	title_label.text = "返航成功" if success else ("巨像追上了" if reason == "pursuit" else ("护盾被冲散了" if reason == "shields" else "这次没赶上"))
 	title_label.add_theme_color_override("font_color", PuffDesignTokens.color("success" if success else "coral_text"))
-	var shots := int(result.get("shots", 0))
 	var hits := int(result.get("hits", 0))
-	var accuracy := 0 if shots <= 0 else int(round(float(hits) / float(shots) * 100.0))
 	var carried_count := (result.get("items", []) as Array).size() if success else (result.get("kept", []) as Array).size()
 	var score := int(result.get("score", 0))
 	if success:
@@ -166,10 +164,11 @@ func show_result(result: Dictionary, best_before: int = 0) -> void:
 	var stars := 0
 	var grade := "勇气可嘉"
 	if success:
-		if carried_count >= 6 or score >= 180:
+		# 星级只看分数：多拿一件低价值物资不该反而掉星。
+		if score >= 150:
 			stars = 3
 			grade = "满载而归"
-		elif carried_count >= 3 or score >= 120:
+		elif score >= 100:
 			stars = 2
 			grade = "稳稳返航"
 		else:
@@ -190,7 +189,7 @@ func show_result(result: Dictionary, best_before: int = 0) -> void:
 	grade_label.add_theme_color_override("font_color", PuffDesignTokens.color("success" if success else "coral_text"))
 	if stat_values.size() == 4:
 		stat_values[0].text = "%d" % int(result.get("kills", 0))
-		stat_values[1].text = "%d%%" % accuracy
+		stat_values[1].text = "%d" % hits
 		stat_values[2].text = PuffTheme.format_time(float(result.get("time_left", 0.0)))
 		stat_values[3].text = "%d" % carried_count
 	var is_record := success and score > best_before
@@ -205,13 +204,17 @@ func show_result(result: Dictionary, best_before: int = 0) -> void:
 	new_label.text = "NEW · 新发现 %d 种" % int(collection.get("new", 0))
 	if bool(result.get("has_core", false)):
 		if success:
-			note_label.text = "核心已登记。%s" % ("提前返航 +%d 分。" % int(result.get("bonus", 0)) if int(result.get("bonus", 0)) > 0 else "物资计入本局分数。")
+			var bonus := int(result.get("bonus", 0))
+			if bonus > 0:
+				note_label.text = "核心已登记。剩 %d 秒返航 +%d 分。" % [int(round(float(result.get("pursuit_left", 0.0)))), bonus]
+			else:
+				note_label.text = "核心已登记。物资计入本局分数。"
 		else:
-			note_label.text = "核心被豆豆护住，但还没真正返航。"
-	elif reason == "pursuit":
-		note_label.text = "核心被收走。下次拿到就返航。"
+			note_label.text = "核心还在背包里，回程没能撑住。下次先留一格修理包。"
+	elif bool(result.get("had_core", false)):
+		note_label.text = "核心还在背包里，回程没能撑住。下次先留一格修理包。"
 	else:
-		note_label.text = "核心没带回。下次先找核心。"
+		note_label.text = "核心没带回。下次先找核心，再沿箭头返航。"
 	items_title.text = ("带回清单 · %d 件" % carried_count) if success else ("保住的物资 · %d 件" % carried_count)
 	for child in items_grid.get_children():
 		child.queue_free()

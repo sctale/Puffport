@@ -82,7 +82,7 @@ def main() -> int:
     font_license = ROOT / "assets" / "fonts" / "OFL-NotoSansSC.txt"
     if not font_license.is_file():
         fail(messages, "missing Noto Sans SC OFL license")
-    if not (ROOT / "assets" / "audio" / "bgm_port.wav").is_file():
+    if not (ROOT / "assets" / "audio" / "bgm_port.ogg").is_file() and not (ROOT / "assets" / "audio" / "bgm_port.wav").is_file():
         fail(messages, "missing original BGM")
 
     # 敏感配置允许存在本地用于构建，但绝不能进入 Git 跟踪。

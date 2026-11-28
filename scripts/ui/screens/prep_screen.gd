@@ -343,7 +343,7 @@ func _refresh() -> void:
 	role_label.text = "%s · %s" % [str(wdata.get("class", "")), str(wdata.get("role", ""))]
 	desc_label.text = str(wdata.get("desc", ""))
 	var effective := PuffLoadout.new(current_loadout).effective_weapon(active_slot)
-	stats_label.text = "伤害 %.1f · 射程 %.0f\n弹匣 %d · 换弹 %.1fs" % [
+	stats_label.text = "伤害 %.1f · 射程 %s\n弹匣 %d · 换弹 %.1fs" % [
 		float(effective.get("damage", 0.0)) * float(effective.get("pellets", 1)),
 		float(effective.get("range", 0.0)), int(effective.get("mag", 0)),
 		float(effective.get("reload", 0.0))

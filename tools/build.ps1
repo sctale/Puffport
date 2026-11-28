@@ -185,7 +185,8 @@ try {
         Add-GateResult "WEAPON_FX_OK" "FAIL" -1 -1 "" $_.Exception.Message
         throw
     }
-    Invoke-Gate "ART footprint" "ART_OK" "" (@("--headless", "--path", $Proj, "--script", "res://tools/art_report.gd") + $qaArgs)
+    $artOutput = Invoke-Gate "ART footprint" "ART_OK" "" (@("--headless", "--path", $Proj, "--script", "res://tools/art_report.gd") + $qaArgs)
+    Assert-GateCount "PERF_OK" $artOutput ""
     Invoke-PythonGate "CONTENT" "CONTENT_OK" "" (Join-Path $Proj "tools\content_check.py") @()
     Invoke-PythonGate "SHOTS freshness+sidecar" "SHOT_OK" "" (Join-Path $PSScriptRoot "shot_check.py") @()
     Invoke-Gate "ACCESSIBILITY controls" "A11Y_OK" "" (@("--headless", "--path", $Proj, "--script", "res://tools/accessibility_probe.gd") + $qaArgs)
@@ -263,7 +264,7 @@ dedicated_server=false
 custom_features=""
 export_filter="all_resources"
 include_filter=""
-exclude_filter="build/*,.godot/*,tests/*,tools/*,specs/*,docs/*,reference/*,keystore/*,*.apk"
+exclude_filter="build/*,.godot/*,tests/*,tools/*,specs/*,docs/*,reference/*,keystore/*,art_src/*,dist/*,.adbtmp/*,*.apk,assets/fonts/NotoSansSC-VF.ttf,assets/audio/bgm_port.wav,assets/previews/*"
 export_path="build/android/Puffport.apk"
 patches=PackedStringArray()
 encryption_include_filters=""
@@ -351,12 +352,13 @@ $distDir = Join-Path $Repo "dist"
 New-Item -ItemType Directory -Force -Path $distDir | Out-Null
 $dist = [ordered]@{
     version = $Version; version_code = $VersionCode; package = $release.package; label = $release.label
-    apk = $rootApk.Name; bytes = $apkItem.Length; sha256 = $hash
+    apk = $apkItem.Name; bytes = $apkItem.Length; sha256 = $hash
     certificate_sha256 = $release.certificate_sha256; abi = "arm64-v8a"
     min_sdk = [int]$release.min_sdk; target_sdk = [int]$release.target_sdk; orientation = "landscape"
     git_head = $head; built_utc = [DateTime]::UtcNow.ToString("o"); gate_report = "build/gate-report.json"
 }
 [System.IO.File]::WriteAllText((Join-Path $distDir ("Puffport-v" + $Version + ".json")), ($dist | ConvertTo-Json -Depth 5), (New-Object System.Text.UTF8Encoding($false)))
+[System.IO.File]::WriteAllText((Join-Path $distDir "SHA256SUMS"), ("$hash  " + $apkItem.Name + "`n"), (New-Object System.Text.UTF8Encoding($false)))
 Write-Host ""
 Write-Host "BUILD_OK $rootApk" -ForegroundColor Green
 Write-Host "SIZE_MB=$([math]::Round($apkItem.Length / 1MB, 2)) SHA256=$hash"

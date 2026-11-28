@@ -170,6 +170,9 @@ func _run() -> void:
 			camera_pitch, backdrop_calls, backdrop_band, shot_metrics["top_nonfloor_ratio"], shot_metrics["line_pixel_ratio"], seam_spacing, shadow_dot,
 			player_px, gun_px, gun_ratio, boss_ratio, boss_height_ratio, boss_player_dy, player_overlap, label_metrics["contrast"], sky_writes_stable, static_metrics["reduction"]
 		])
+		print("PERF_OK count=1 meshes=%d instances=%d materials=%d static_reduction=%.3f backdrop_calls=%d" % [
+			int(run_stats["meshes"]), int(run_stats["instances"]), int(run_stats["materials"]), float(static_metrics["reduction"]), int(backdrop_calls)
+		])
 		quit(0)
 	else:
 		print("ART_FAIL checks=%d failures=%d materials=%d player_px=%.1f gun_ratio=%.3f boss_ratio=%.3f boss_dy=%.1f line_px=%.4f static_reduction=%.3f" % [

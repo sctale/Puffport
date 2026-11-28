@@ -23,7 +23,9 @@ static var _theme_large_text := false
 
 static func font() -> Font:
 	if _font == null:
-		if ResourceLoader.exists("res://assets/fonts/NotoSansSC-VF.ttf"):
+		if ResourceLoader.exists("res://assets/fonts/NotoSansSC-Subset.ttf"):
+			_font = load("res://assets/fonts/NotoSansSC-Subset.ttf") as Font
+		elif ResourceLoader.exists("res://assets/fonts/NotoSansSC-VF.ttf"):
 			_font = load("res://assets/fonts/NotoSansSC-VF.ttf") as Font
 		else:
 			_font = ThemeDB.fallback_font
@@ -292,3 +294,11 @@ static func spacer(height: float) -> Control:
 static func format_time(seconds: float) -> String:
 	var total := maxi(0, int(ceil(seconds)))
 	return "%02d:%02d" % [total / 60, total % 60]
+
+
+static func format_distance(meters: float) -> String:
+	return "%d m" % int(round(meters))
+
+
+static func format_rate(per_second: float) -> String:
+	return "%.1f 发/秒" % per_second

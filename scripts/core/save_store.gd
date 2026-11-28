@@ -33,6 +33,7 @@ func _defaults() -> Dictionary:
 		"sfx": 0.78,
 		"last_loadout": PuffData.default_loadout(),
 		"tutorial_seen": false,
+		"badges": {},
 		"sound_enabled": true,
 		"reduced_motion": false,
 		"large_text": false,
@@ -98,6 +99,8 @@ func _valid_types(incoming: Dictionary) -> bool:
 				return false
 	if incoming.has("last_loadout") and typeof(incoming["last_loadout"]) != TYPE_DICTIONARY:
 		return false
+	if incoming.has("badges") and typeof(incoming["badges"]) != TYPE_DICTIONARY:
+		return false
 	return true
 
 
@@ -122,6 +125,12 @@ func _validate() -> void:
 			if PuffData.items().has(item_id):
 				clean_collection[item_id] = maxi(0, int((raw_collection as Dictionary)[key]))
 	data["collection"] = clean_collection
+	var raw_badges: Variant = data.get("badges", {})
+	var clean_badges := {}
+	if typeof(raw_badges) == TYPE_DICTIONARY:
+		for key in (raw_badges as Dictionary).keys():
+			clean_badges[str(key)] = maxi(0, int((raw_badges as Dictionary)[key]))
+	data["badges"] = clean_badges
 	var loadout: Variant = data.get("last_loadout", {})
 	if typeof(loadout) != TYPE_DICTIONARY:
 		data["last_loadout"] = PuffData.default_loadout()
@@ -219,6 +228,17 @@ func record_result(result: Dictionary, loadout: Dictionary) -> Dictionary:
 			new_finds += 1
 		collection[item_id] = int(collection.get(item_id, 0)) + 1
 	data["collection"] = collection
+	if bool(result.get("success", false)):
+		# 长线徽章只记次数，不做数值成长。
+		var badges: Dictionary = data.get("badges", {})
+		if returned.size() >= 8:
+			badges["full_haul"] = int(badges.get("full_haul", 0)) + 1
+		if int(result.get("damage_taken", 0)) == 0:
+			badges["steady"] = int(badges.get("steady", 0)) + 1
+		var pursuit_elapsed := float(result.get("pursuit_elapsed", -1.0))
+		if pursuit_elapsed >= 0.0 and pursuit_elapsed <= 20.0:
+			badges["fast_return"] = int(badges.get("fast_return", 0)) + 1
+		data["badges"] = badges
 	save_to_disk()
 	var found := 0
 	for item_id in collection.keys():

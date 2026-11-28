@@ -87,7 +87,7 @@
     {
       "id": "fan",
       "name": "小风扇",
-      "value": 28,
+      "value": 36,
       "slots": 2,
       "color": "#5BC0BE",
       "shape": "fan",
@@ -99,7 +99,7 @@
     {
       "id": "solar_plate",
       "name": "太阳能板",
-      "value": 30,
+      "value": 40,
       "slots": 2,
       "color": "#82C4F4",
       "shape": "panel",
@@ -111,7 +111,7 @@
     {
       "id": "radio",
       "name": "旧收音机",
-      "value": 35,
+      "value": 46,
       "slots": 2,
       "color": "#FFB870",
       "shape": "radio",

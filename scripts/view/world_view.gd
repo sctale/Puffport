@@ -84,6 +84,8 @@ func _ready() -> void:
 
 
 func _load_font() -> Font:
+	if ResourceLoader.exists("res://assets/fonts/NotoSansSC-Subset.ttf"):
+		return load("res://assets/fonts/NotoSansSC-Subset.ttf") as Font
 	if ResourceLoader.exists("res://assets/fonts/NotoSansSC-VF.ttf"):
 		return load("res://assets/fonts/NotoSansSC-VF.ttf") as Font
 	return null

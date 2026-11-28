@@ -24,6 +24,7 @@
 | 文件 | 来源 | 生成方式 | 许可 |
 |---|---|---|---|
 | `assets/audio/bgm_port.wav` | 项目原创 | `tools/audio_gen.py` 数字合成 | CC BY 4.0 |
+| `assets/audio/bgm_port.ogg` | 项目原创 | 由 `bgm_port.wav` 经 ffmpeg 转码（q4） | CC BY 4.0 |
 | `assets/audio/*.wav` SFX | 项目原创 | `tools/audio_gen.py` 数字合成 | CC BY 4.0 |
 
 未采样任何第三方音频。所有旋律、节奏和音效由本项目脚本生成。
@@ -33,6 +34,7 @@
 | 文件 | 来源 | 许可 |
 |---|---|---|
 | `assets/fonts/NotoSansSC-VF.ttf` | Google Fonts / Noto Sans SC | SIL Open Font License 1.1，见 `assets/fonts/OFL-NotoSansSC.txt` |
+| `assets/fonts/NotoSansSC-Subset.ttf` | 由 `NotoSansSC-VF.ttf` 用 `tools/font_subset.py` 生成，仅含项目实际用字 | 同上，SIL OFL 1.1 |
 
 ## 不允许进入仓库的材料
 

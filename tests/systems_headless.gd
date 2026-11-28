@@ -14,6 +14,7 @@ func _init() -> void:
 func _run() -> void:
 	_test_enemy_projectile_damage()
 	_test_rail_cooldown_and_charge()
+	_test_shield_flank()
 	_test_enemy_depth_and_spawns()
 	_test_gate_interrupted()
 	_test_pursuit_choice_timer()
@@ -165,6 +166,62 @@ func _test_rail_cooldown_and_charge() -> void:
 	var full_dps := base_damage / float(damage_sim.current_stats().get("fire_interval", 0.72))
 	_check(full_dps >= tap_dps * 1.2, "电磁钉枪满蓄力 DPS 未达到点射 1.2 倍")
 	print("RAIL_DAMAGE tap=%d full=%d tap_dps=%.1f full_dps=%.1f" % [tap_damage, full_damage, tap_dps, full_dps])
+
+
+func _test_shield_flank() -> void:
+	# 盾牌只挡正面，且转身有 90°/s 限速：绕后能打出全额伤害。
+	var sim := PuffRunSim.new(9430, PuffData.default_loadout(), "level_01", true)
+	_disable_enemies(sim)
+	var target: Dictionary = {}
+	for enemy in sim.enemies:
+		if str(enemy["type"]) == "shield":
+			target = enemy
+			break
+	_check(not target.is_empty(), "关卡里没有盾盾可用于绕后测试")
+	if target.is_empty():
+		return
+	target["alive"] = true
+	target["health"] = 10000.0
+	target["max_health"] = 10000.0
+	target["x"] = float(sim.player["x"]) + 3.0
+	target["y"] = float(sim.player["y"])
+	target["speed"] = 0.0
+	target["patrol_range"] = 0.0
+	target["dying"] = 0.0
+	sim.set_move_vec(Vector2.RIGHT)
+	sim.tick()
+	sim.set_move_vec(Vector2.ZERO)
+	var base := float(sim.current_stats().get("damage", 1.0))
+	target["shield_angle"] = PI
+	target["health"] = 10000.0
+	sim.current_weapon_state()["cooldown"] = 0.0
+	sim.current_weapon_state()["mag"] = 30
+	sim.set_fire(true)
+	sim.tick()
+	sim.set_fire(false)
+	var front := float(target["last_damage"])
+	target["shield_angle"] = 0.0
+	target["health"] = 10000.0
+	sim.current_weapon_state()["cooldown"] = 0.0
+	sim.current_weapon_state()["mag"] = 30
+	sim.set_fire(true)
+	sim.tick()
+	sim.set_fire(false)
+	var back := float(target["last_damage"])
+	_check(front < back, "盾盾背面没有吃到更多伤害 front=%d back=%d" % [int(front), int(back)])
+	_check(absf(front - base * (1.0 - float(target["shield_reduction"]))) <= 2.0, "盾盾正面减伤不是 65%%")
+	# 转身限速：1 秒最多转 90°。
+	var turn_sim := PuffRunSim.new(9431, PuffData.default_loadout(), "level_01", true)
+	_disable_enemies(turn_sim)
+	var turn_target: Dictionary = turn_sim.enemies[0]
+	turn_target["alive"] = true
+	turn_target["shield_angle"] = 0.0
+	turn_sim._enemy_shield(turn_target, 1.0, Vector2(-1.0, 0.0), 5.0)
+	var turned := absf(wrapf(float(turn_target["shield_angle"]), -PI, PI))
+	_check(turned > 0.2 and turned < PI * 0.9, "盾盾没有按 90°/s 转身，1 秒转了 %.2f rad" % turned)
+	for i in 10:
+		turn_sim._enemy_shield(turn_target, 1.0, Vector2(-1.0, 0.0), 5.0)
+	_check(absf(absf(wrapf(float(turn_target["shield_angle"]), -PI, PI)) - PI) < 0.05, "盾盾持续面向玩家后仍未转到目标角")
 
 
 func _test_enemy_depth_and_spawns() -> void:

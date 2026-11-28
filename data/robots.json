@@ -16,7 +16,8 @@
       "damage": 1,
       "behavior": "charger",
       "vision": 9.0,
-      "drop": 0.12
+      "drop": 0.12,
+      "ammo_drop": 3
     },
     {
       "id": "sprinkler",
@@ -34,7 +35,8 @@
       "damage": 1,
       "behavior": "shooter",
       "vision": 12.0,
-      "drop": 0.16
+      "drop": 0.16,
+      "ammo_drop": 4
     },
     {
       "id": "shield",
@@ -53,7 +55,8 @@
       "behavior": "shield",
       "vision": 10.0,
       "drop": 0.2,
-      "shield_reduction": 0.65
+      "shield_reduction": 0.65,
+      "ammo_drop": 6
     },
     {
       "id": "flyer",
@@ -72,7 +75,8 @@
       "behavior": "flyer",
       "vision": 13.0,
       "drop": 0.14,
-      "hover": 1.6
+      "hover": 1.6,
+      "ammo_drop": 3
     }
   ]
 }

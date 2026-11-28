@@ -31,7 +31,7 @@ func _ready() -> void:
 
 func _load_streams() -> void:
 	var files := {
-		"music": "res://assets/audio/bgm_port.wav",
+		"music": "res://assets/audio/bgm_port.ogg",
 		"pistol": "res://assets/audio/shot_pistol.wav",
 		"smg": "res://assets/audio/shot_smg.wav",
 		"rifle": "res://assets/audio/shot_rifle.wav",

@@ -22,6 +22,9 @@ var cli_seed := -1
 var cli_large_text := false
 var cli_reduced_motion := false
 var save_profile := ""
+var tutorial_budget := 0.0
+var tutorial_index := 0
+var tutorial_queue: Array[Dictionary] = []
 var _shot_setup_failed := false
 var _shot_running := false
 var demo_mode := false
@@ -202,9 +205,34 @@ func start_run(loadout: Dictionary, is_range: bool) -> void:
 		ui.show_run_hud(sim, world, false)
 		audio.play_music()
 		bag_open = false
+		_prepare_tutorial()
 	accumulator = 0.0
 	result_delay = -1.0
 	best_before = int(save.data.get("best_score", 0))
+
+
+func _prepare_tutorial() -> void:
+	tutorial_budget = 0.0
+	tutorial_index = 0
+	tutorial_queue.clear()
+	if bool(save.data.get("tutorial_seen", false)) or shot_name != "":
+		return
+	# 第一次进关的三段式引导：操作 → 拾取/满包 → 核心/返航。
+	tutorial_queue = [
+		{"at": 3.0, "text": "推摇杆移动；子弹朝移动方向", "color": "#FFF3D6"},
+		{"at": 14.0, "text": "走到发光物资旁会自动拾取；满包时交给豆豆", "color": "#FFD166"},
+		{"at": 30.0, "text": "拿到核心后，沿箭头回码头站 2 秒", "color": "#8FF5CF"}
+	]
+
+
+func _update_tutorial(delta: float) -> void:
+	if tutorial_index >= tutorial_queue.size():
+		return
+	tutorial_budget += delta
+	var entry: Dictionary = tutorial_queue[tutorial_index]
+	if tutorial_budget >= float(entry.get("at", 0.0)):
+		ui.push_toast(str(entry.get("text", "")), str(entry.get("color", "#FFF3D6")), 4.2)
+		tutorial_index += 1
 
 
 func leave_range() -> void:
@@ -306,6 +334,7 @@ func _process(delta: float) -> void:
 					_handle_events(events)
 				if sim.state != "playing":
 					break
+			_update_tutorial(delta)
 		# 先完成本帧模拟，再用余量在前后逻辑位置之间插值，避免先画旧状态。
 		sim.interp_alpha = 1.0 if sim.paused else clampf(accumulator / STEP, 0.0, 1.0)
 		if sim.awaiting_choice and not bag_open:
@@ -608,7 +637,7 @@ func _shot_chase() -> void:
 	run_sim.sync_render_position(run_sim.player)
 	run_sim.inventory.add_item(PuffData.items()["core"], "shot_core")
 	run_sim._start_pursuit()
-	run_sim.pursuit_time = 31.0
+	run_sim.pursuit_time = 18.0
 	run_sim._update_aim()
 	sim = run_sim
 	state = "run"

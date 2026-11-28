@@ -6,6 +6,7 @@ signal close_requested
 var grid: GridContainer
 var progress_label: Label
 var progress_bar: ProgressBar
+var badge_labels: Dictionary = {}
 var save_data: Dictionary = {}
 
 
@@ -36,6 +37,15 @@ func _build() -> void:
 	progress_bar.add_theme_stylebox_override("background", PuffUIParts.panel_style("#E8DCC6", "", 0, 6))
 	progress_bar.add_theme_stylebox_override("fill", PuffUIParts.panel_style(PuffTheme.TEAL, "", 0, 6))
 	box.add_child(progress_bar)
+	# 长线徽章：只记次数，不做数值成长。
+	var badges_row := HBoxContainer.new()
+	badges_row.add_theme_constant_override("separation", 14)
+	box.add_child(badges_row)
+	for spec in [["full_haul", "满载 8 件"], ["steady", "全程不掉盾"], ["fast_return", "20 秒返航"]]:
+		var badge := PuffUIParts.label("", "caption", PuffDesignTokens.color("ink_soft").to_html())
+		badge.add_theme_constant_override("outline_size", 0)
+		badges_row.add_child(badge)
+		badge_labels[str(spec[0])] = {"label": badge, "text": str(spec[1])}
 	box.add_child(PuffUIParts.spacer(2))
 	grid = GridContainer.new()
 	grid.columns = 2
@@ -91,6 +101,13 @@ func refresh() -> void:
 	progress_label.text = "已收集 %d/%d · 共带回 %d 件" % [found_total, items.size(), found_count]
 	progress_bar.max_value = items.size()
 	progress_bar.value = found_total
+	var badges: Dictionary = save_data.get("badges", {})
+	for key in badge_labels.keys():
+		var entry: Dictionary = badge_labels[key]
+		var count := int(badges.get(key, 0))
+		var label: Label = entry["label"]
+		label.text = ("● %s ×%d" % [str(entry["text"]), count]) if count > 0 else ("○ %s" % str(entry["text"]))
+		label.add_theme_color_override("font_color", PuffDesignTokens.color("success" if count > 0 else "ink_soft"))
 
 
 func _card(item: Dictionary, count: int) -> PanelContainer:
@@ -127,7 +144,10 @@ func _card(item: Dictionary, count: int) -> PanelContainer:
 	row.add_child(info)
 	info.add_child(PuffUIParts.label(str(item.get("name", "")) if found else "未发现", "body_sm", PuffDesignTokens.color("ink").to_html() if found else PuffDesignTokens.color("ink_soft").to_html(), true))
 	if found:
-		info.add_child(PuffUIParts.label(("NEW · 第一次带回" if count == 1 else "%s · 已带回 %d 次" % [str(item.get("rarity_name", "普通")), count]), "caption", PuffTheme.accessible_ink(rarity_color, PuffDesignTokens.color("surface"), 4.5)))
+		var rarity_text := "NEW · 第一次带回" if count == 1 else "%s · 已带回 %d 次" % [str(item.get("rarity_name", "普通")), count]
+		if count >= 3:
+			rarity_text += " · ★"
+		info.add_child(PuffUIParts.label(rarity_text, "caption", PuffTheme.accessible_ink(rarity_color, PuffDesignTokens.color("surface"), 4.5)))
 		info.add_child(PuffUIParts.label(str(item.get("desc", "")), "caption", PuffDesignTokens.color("ink_soft").to_html()))
 	else:
 		info.add_child(PuffUIParts.label("继续探索回收港", "caption", PuffDesignTokens.color("ink_soft").to_html()))

@@ -160,7 +160,7 @@ func _verify_items_and_level() -> void:
 	_check(_walkable(geometry, gate_pos), "返航门被墙体占据")
 
 	var loot: Array = level.get("loot", [])
-	_check(loot.size() == 14, "关卡物资点应为 14")
+	_check(loot.size() == 15, "关卡物资点应为 15")
 	var level_core := 0
 	var core_pos := Vector2.ZERO
 	for entry in loot:
@@ -175,7 +175,7 @@ func _verify_items_and_level() -> void:
 	_check(_walkable(geometry, core_pos), "核心被墙体占据")
 
 	var enemies: Array = level.get("enemies", [])
-	_check(enemies.size() == 20, "敌人数量应为 20")
+	_check(enemies.size() == 18, "敌人数量应为 18")
 	var elite_count := 0
 	for enemy in enemies:
 		if bool(enemy.get("elite", false)):

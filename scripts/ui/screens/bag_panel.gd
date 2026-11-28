@@ -91,7 +91,7 @@ func _build() -> void:
 	swap_detail = PuffUIParts.label("", "caption", PuffDesignTokens.color("ink_soft").to_html())
 	swap_detail.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	footer_box.add_child(swap_detail)
-	partner_button = PuffUIParts.button("交给豆豆", PuffDesignTokens.color("mint").to_html(), false, "button_sm", 68)
+	partner_button = PuffUIParts.button("交给豆豆（失败也保住）", PuffDesignTokens.color("mint").to_html(), false, "button_sm", 68)
 	partner_button.accessibility_description = "把当前物资放进豆豆的两格背包"
 	partner_button.pressed.connect(func() -> void: choice_requested.emit("partner"))
 	footer_box.add_child(partner_button)
@@ -99,7 +99,7 @@ func _build() -> void:
 	ignore.accessibility_description = "不拿当前物资，继续探索"
 	ignore.pressed.connect(func() -> void: choice_requested.emit("drop"))
 	footer_box.add_child(ignore)
-	var note := PuffUIParts.label("核心必须带回；失败保留普通物资。", "caption", PuffDesignTokens.color("ink_soft").to_html())
+	var note := PuffUIParts.label("核心必须带回；失败时豆豆会保住它两格里的物资，背包其余清空。", "caption", PuffDesignTokens.color("ink_soft").to_html())
 	note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	footer_box.add_child(note)
 
@@ -143,7 +143,7 @@ func show_prompt(run_sim: PuffRunSim) -> void:
 		partner_button.text = "豆豆没空位"
 		PuffTheme.sync_button_accessibility(partner_button, "豆豆没空位，当前物资交给豆豆会超容量")
 	else:
-		partner_button.text = "交给豆豆 %d/2" % run_sim.partner_inventory.used_slots()
+		partner_button.text = "交给豆豆 %d/2（失败也保住）" % run_sim.partner_inventory.used_slots()
 		PuffTheme.sync_button_accessibility(partner_button, "交给豆豆，当前 %d/2 格" % run_sim.partner_inventory.used_slots())
 
 

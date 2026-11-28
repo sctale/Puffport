@@ -18,6 +18,7 @@ func _run() -> void:
 	_test_invalid_types()
 	_test_future_version_readonly()
 	_test_best_elapsed_and_tutorial()
+	_test_badges()
 	for path in fixture_paths:
 		for suffix in ["", ".bak", ".unsupported", ".bad", ".tmp"]:
 			DirAccess.remove_absolute(ProjectSettings.globalize_path(path + suffix))
@@ -142,3 +143,21 @@ func _test_best_elapsed_and_tutorial() -> void:
 	_check(int(reloaded.data.get("best_score", 0)) == 150, "重新加载丢失 best_score")
 	_check(is_equal_approx(float(reloaded.data.get("best_elapsed", 0.0)), 20.0), "重新加载丢失独立 best_elapsed")
 	_check((reloaded.data.get("collection", {}) as Dictionary).get("glass_shard", 0) == 1, "重新加载丢失 collection")
+
+
+func _test_badges() -> void:
+	var path := _fixture("badges")
+	var store := PuffSaveStore.new(path)
+	var kept: Array[Dictionary] = []
+	for i in 8:
+		kept.append({"id": "glass_shard", "value": 12})
+	store.record_result({"success": true, "score": 160, "elapsed": 12.0, "damage_taken": 0, "pursuit_elapsed": 15.0, "kept": kept}, PuffData.default_loadout())
+	var badges: Dictionary = store.data.get("badges", {})
+	_check(int(badges.get("full_haul", 0)) == 1, "带回 8 件没有记录满载徽章")
+	_check(int(badges.get("steady", 0)) == 1, "无伤返航没有记录徽章")
+	_check(int(badges.get("fast_return", 0)) == 1, "20 秒内返航没有记录徽章")
+	var reloaded := PuffSaveStore.new(path)
+	_check(int((reloaded.data.get("badges", {}) as Dictionary).get("steady", 0)) == 1, "重新加载丢失徽章")
+	reloaded.record_result({"success": true, "score": 120, "elapsed": 30.0, "damage_taken": 3, "pursuit_elapsed": 24.0, "kept": [{"id": "glass_shard", "value": 12}]}, PuffData.default_loadout())
+	var badges2: Dictionary = reloaded.data.get("badges", {})
+	_check(int(badges2.get("steady", 0)) == 1 and int(badges2.get("fast_return", 0)) == 1, "普通返航误加徽章")

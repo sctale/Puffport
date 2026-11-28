@@ -15,6 +15,9 @@ static func is_android() -> bool:
 static func safe_insets(control_size: Vector2) -> Dictionary:
 	if control_size.x <= 0.0 or control_size.y <= 0.0:
 		return {"left": 0.0, "top": 0.0, "right": 0.0, "bottom": 0.0}
+	# 桌面窗口的安全区会把任务栏算进来，导致整页被缩到 0.961；只在移动端吃安全区。
+	if not is_mobile():
+		return {"left": 0.0, "top": 0.0, "right": 0.0, "bottom": 0.0}
 	var screen := DisplayServer.screen_get_size()
 	var safe := DisplayServer.get_display_safe_area()
 	if screen.x <= 0 or screen.y <= 0 or safe.size.x <= 0 or safe.size.y <= 0:

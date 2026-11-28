@@ -29,31 +29,36 @@ static func read_json(path: String) -> Variant:
 	return parsed
 
 
+static func _dict(path: String) -> Dictionary:
+	var doc: Variant = read_json(path)
+	return doc if doc is Dictionary else {}
+
+
 static func tuning() -> Dictionary:
-	return read_json(TUNING_PATH) as Dictionary
+	return _dict(TUNING_PATH)
 
 
 static func weapons_doc() -> Dictionary:
-	return read_json(WEAPONS_PATH) as Dictionary
+	return _dict(WEAPONS_PATH)
 
 
 static func modules_doc() -> Dictionary:
-	return read_json(MODULES_PATH) as Dictionary
+	return _dict(MODULES_PATH)
 
 
 static func items_doc() -> Dictionary:
-	return read_json(ITEMS_PATH) as Dictionary
+	return _dict(ITEMS_PATH)
 
 
 static func robots_doc() -> Dictionary:
-	return read_json(ROBOTS_PATH) as Dictionary
+	return _dict(ROBOTS_PATH)
 
 
 static func level(level_id: String = "level_01") -> Dictionary:
 	if level_id == "level_01":
-		return read_json(LEVEL_01_PATH) as Dictionary
+		return _dict(LEVEL_01_PATH)
 	var path := "res://data/levels/%s.json" % level_id
-	return read_json(path) as Dictionary
+	return _dict(path)
 
 
 static func weapon_list() -> Array:
