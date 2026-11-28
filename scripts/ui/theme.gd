@@ -71,14 +71,13 @@ static func font_size(value: Variant, fallback_role: String = "body_md") -> int:
 			requested = float(PuffDesignTokens.font_size(matched_role, base, PuffAccessibility.large_text))
 		elif PuffAccessibility.large_text:
 			requested *= 1.25
-	var minimum := int(PuffDesignTokens.font_size("caption", 20, PuffAccessibility.large_text))
-	return maxi(minimum, int(round(requested)))
+	return maxi(18, int(round(requested)))
 
 
 static func stylebox(bg_hex: String, border_hex: String = "", border_width: int = 0, radius: int = -1, shadow: bool = false, padding: int = -1) -> StyleBoxFlat:
 	var box := StyleBoxFlat.new()
 	box.bg_color = color(bg_hex)
-	var actual_radius := PuffDesignTokens.radius("lg", 24) if radius < 0 else radius
+	var actual_radius := PuffDesignTokens.radius("md", 16) if radius < 0 else radius
 	var actual_padding := int(PuffDesignTokens.spacing("md", 16)) if padding < 0 else padding
 	box.corner_radius_top_left = actual_radius
 	box.corner_radius_top_right = actual_radius
@@ -150,7 +149,7 @@ static func _build_theme() -> void:
 
 
 static func _focus_style() -> StyleBoxFlat:
-	var focus := stylebox("", token_color("focus").to_html(), 4, PuffDesignTokens.radius("lg", 24), false, int(PuffDesignTokens.spacing("md", 16)))
+	var focus := stylebox("", token_color("focus").to_html(), 4, PuffDesignTokens.radius("sm", 12), false, int(PuffDesignTokens.spacing("md", 16)))
 	focus.bg_color = Color(0, 0, 0, 0)
 	return focus
 
@@ -158,7 +157,7 @@ static func _focus_style() -> StyleBoxFlat:
 static func _button_style(accent: String, brightness: float, filled: bool, disabled: bool = false) -> StyleBoxFlat:
 	var accent_color := token_color("coral_action") if accent == "" else color(accent)
 	if disabled:
-		var box := stylebox(token_color("surface").to_html(), token_color("border").to_html(), 1, PuffDesignTokens.radius("lg", 24), false, int(PuffDesignTokens.spacing("md", 16)))
+		var box := stylebox(token_color("surface").to_html(), token_color("border").to_html(), 1, PuffDesignTokens.radius("md", 16), false, int(PuffDesignTokens.spacing("md", 16)))
 		box.content_margin_top += int(PuffDesignTokens.spacing("sm", 12))
 		box.content_margin_bottom += int(PuffDesignTokens.spacing("sm", 12))
 		return box
@@ -166,7 +165,7 @@ static func _button_style(accent: String, brightness: float, filled: bool, disab
 		var bg := accent_color.lightened(0.04) if brightness >= 1.0 else accent_color.darkened(0.08)
 		if brightness > 1.0:
 			bg = accent_color.lightened(0.08)
-		var box := stylebox(bg.to_html(), "", 0, PuffDesignTokens.radius("lg", 24), true, int(PuffDesignTokens.spacing("md", 16)))
+		var box := stylebox(bg.to_html(), "", 0, PuffDesignTokens.radius("md", 16), true, int(PuffDesignTokens.spacing("md", 16)))
 		box.content_margin_top += int(PuffDesignTokens.spacing("sm", 12))
 		box.content_margin_bottom += int(PuffDesignTokens.spacing("sm", 12))
 		if brightness < 1.0:
@@ -174,7 +173,7 @@ static func _button_style(accent: String, brightness: float, filled: bool, disab
 			box.content_margin_top += int(PuffDesignTokens.spacing("xxs", 4))
 			box.content_margin_bottom = maxi(0, box.content_margin_bottom - int(PuffDesignTokens.spacing("xxs", 4)))
 		return box
-	var box := stylebox(token_color("surface").to_html(), accent_color.darkened(0.12).to_html(), 2, PuffDesignTokens.radius("lg", 24), false, int(PuffDesignTokens.spacing("md", 16)))
+	var box := stylebox(token_color("surface").to_html(), accent_color.darkened(0.12).to_html(), 2, PuffDesignTokens.radius("md", 16), false, int(PuffDesignTokens.spacing("md", 16)))
 	box.content_margin_top += int(PuffDesignTokens.spacing("sm", 12))
 	box.content_margin_bottom += int(PuffDesignTokens.spacing("sm", 12))
 	if brightness > 1.0:

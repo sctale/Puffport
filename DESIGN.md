@@ -234,6 +234,13 @@ Puffport 是面向 8–12 岁儿童的原创低模 2.5D 搜集返航游戏。视
 - 准备页底栏、背包操作、说明关闭、结算返回等关键动作固定在滚动区外。
 - 返回键、键盘焦点与触屏路径必须到达同一功能。
 
+## UI Architecture
+
+- `PuffAppUI` 只负责根画布、安全区、缩放、页面切换、弹窗栈、焦点与信号转发。
+- 首页、准备、背包、结算、图鉴、说明、暂停、退出确认分别位于 `scripts/ui/screens/`，独立构建与刷新。
+- `PuffUIParts` 集中 label、button、panel、margin、spacer、scroll 与 chip 构建，页面不得复制样式逻辑。
+- `PuffRunHud` 保持独立表现层；玩法层只通过 `PuffAppUI` 公共信号与方法和 UI 交互。
+
 ## Known Gaps
 
 - 真实 arm64、TalkBack、户外强光与 200% 系统字号仍需设备复核。

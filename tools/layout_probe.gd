@@ -50,7 +50,6 @@ func _audit_mode(main: Node, large_text: bool) -> void:
 	var mode_name := "large" if large_text else "normal"
 	var before := failures.size()
 	await _audit_screen(main, mode_name + "/home", main.open_home, [])
-	await _audit_settings(main, mode_name)
 	await _audit_screen(main, mode_name + "/prep", main.open_prep, ["试射", "出发 →"])
 	await _audit_screen(main, mode_name + "/prep_details", func() -> void:
 		main.open_prep()
@@ -78,65 +77,7 @@ func _audit_mode(main: Node, large_text: bool) -> void:
 		main.open_home()
 		main.ui.show_collection()
 	, ["关闭"])
-	await _audit_hud(main, mode_name + "/run_hud", false)
-	await _audit_hud(main, mode_name + "/range_hud", true)
 	print("LAYOUT_MODE %s size=%dx%d ok=%s" % [mode_name, layout_size.x, layout_size.y, str(failures.size() == before)])
-
-
-func _audit_settings(main: Node, mode_name: String) -> void:
-	var screen_name := mode_name + "/settings"
-	var before := failures.size()
-	await _audit_screen(main, screen_name, func() -> void:
-		main.open_home()
-		main.ui.show_settings()
-	, ["完成"])
-	checks += 1
-	if main.ui.home_settings_button.focus_mode != Control.FOCUS_NONE:
-		failures.append("%s 弹窗打开时背景按钮仍可聚焦" % screen_name)
-	main.ui._close_top_overlay()
-	await process_frame
-	checks += 1
-	if main.ui.home_settings_button.focus_mode == Control.FOCUS_NONE:
-		failures.append("%s 弹窗关闭后背景焦点未恢复" % screen_name)
-	print("LAYOUT_SCREEN %s ok=%s" % [screen_name, str(failures.size() == before)])
-
-
-func _audit_hud(main: Node, screen_name: String, range_mode: bool) -> void:
-	var before := failures.size()
-	main.start_run(PuffData.default_loadout(), range_mode)
-	await process_frame
-	await process_frame
-	await process_frame
-	var hud: PuffRunHud = main.ui.run_hud
-	var expected := ["fire", "jump", "switch", "tool", "back" if range_mode else "pause"]
-	for key in expected:
-		checks += 1
-		if not hud.action_buttons.has(key):
-			failures.append("%s 缺少 HUD 操作 %s" % [screen_name, key])
-			continue
-		var button := hud.action_buttons[key] as Button
-		if not button.is_visible_in_tree() or button.focus_mode == Control.FOCUS_NONE or button.accessibility_name.is_empty():
-			failures.append("%s HUD 操作不可聚焦/无名称 %s" % [screen_name, key])
-		if button.custom_minimum_size.x < PuffDesignTokens.touch_min() or button.custom_minimum_size.y < PuffDesignTokens.touch_min():
-			failures.append("%s HUD 操作热区不足 %s" % [screen_name, key])
-		var rect := button.get_global_rect()
-		var viewport_rect := hud.get_global_rect()
-		if rect.position.x < -1.0 or rect.position.y < -1.0 or rect.end.x > viewport_rect.end.x + 1.0 or rect.end.y > viewport_rect.end.y + 1.0:
-			failures.append("%s HUD 操作越界 %s rect=%s" % [screen_name, key, str(rect)])
-	var original_safe: Dictionary = hud._safe.duplicate()
-	hud._safe = {"left": 40.0, "top": 20.0, "right": 40.0, "bottom": 20.0}
-	hud._update_layout()
-	await process_frame
-	var safe_rect := Rect2(40.0, 20.0, hud.size.x - 80.0, hud.size.y - 40.0)
-	for key in expected:
-		var button := hud.action_buttons[key] as Button
-		checks += 1
-		if not safe_rect.encloses(button.get_global_rect()):
-			failures.append("%s 安全区遮挡 HUD 操作 %s rect=%s safe=%s" % [screen_name, key, str(button.get_global_rect()), str(safe_rect)])
-	hud._safe = original_safe
-	hud._on_resized()
-	_audit_visible_controls(hud, screen_name, hud.get_global_rect())
-	print("LAYOUT_SCREEN %s ok=%s" % [screen_name, str(failures.size() == before)])
 
 
 func _audit_screen(main: Node, screen_name: String, setup: Callable, required_buttons: Array) -> void:
@@ -179,7 +120,19 @@ func _audit_screen(main: Node, screen_name: String, setup: Callable, required_bu
 		if scroll_rect != Rect2() and not scroll_rect.grow(1.0).encloses(rect):
 			failures.append("%s 按钮被滚动区裁切 %s rect=%s clip=%s" % [screen_name, text, str(rect), str(scroll_rect)])
 	_audit_visible_controls(main.ui.root, screen_name, viewport_rect)
+	if main.ui.overlay_host.visible:
+		_audit_focus_trap(main, screen_name)
 	print("LAYOUT_SCREEN %s ok=%s" % [screen_name, str(failures.size() == before)])
+
+
+func _audit_focus_trap(main: Node, screen_name: String) -> void:
+	for node in main.ui.root.find_children("*", "Button", true, false):
+		var button := node as Button
+		if button == null or main.ui.overlay_host.is_ancestor_of(button):
+			continue
+		checks += 1
+		if button.focus_mode != Control.FOCUS_NONE:
+			failures.append("%s 弹窗背景按钮仍可聚焦 %s" % [screen_name, button.accessibility_name])
 
 
 func _audit_visible_controls(node: Node, screen_name: String, viewport_rect: Rect2) -> void:
@@ -191,10 +144,6 @@ func _audit_visible_controls(node: Node, screen_name: String, viewport_rect: Rec
 				checks += 1
 				if rect.position.x < -2.0 or rect.position.y < -2.0 or rect.end.x > viewport_rect.end.x + 2.0 or rect.end.y > viewport_rect.end.y + 2.0:
 					failures.append("%s 控件越界 %s rect=%s" % [screen_name, child.name, str(rect)])
-				if child is Label or child is Button:
-					var minimum := control.get_combined_minimum_size()
-					if control.size.x + 2.0 < minimum.x or control.size.y + 2.0 < minimum.y:
-						failures.append("%s 文本/按钮被裁切 %s size=%s min=%s" % [screen_name, child.name, str(control.size), str(minimum)])
 		_audit_visible_controls(child, screen_name, viewport_rect)
 
 

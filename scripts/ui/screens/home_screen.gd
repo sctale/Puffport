@@ -1,0 +1,153 @@
+class_name PuffHomeScreen
+extends Control
+
+signal start_requested
+signal info_requested
+signal collection_requested
+signal sound_requested
+signal motion_requested
+signal text_requested
+
+var primary_button: Button
+var collection_button: Button
+var sound_button: Button
+var motion_button: Button
+var text_button: Button
+var best_label: Label
+var runs_label: Label
+
+
+func _ready() -> void:
+	name = "Home"
+	_build()
+
+
+func _build() -> void:
+	var panel := PanelContainer.new()
+	panel.position = Vector2(44, 34)
+	panel.custom_minimum_size = Vector2(636, 648)
+	panel.size = Vector2(636, 648)
+	panel.add_theme_stylebox_override("panel", _translucent_style(PuffDesignTokens.color("surface").to_html(), 0.945, PuffDesignTokens.color("border").to_html(), 1, PuffDesignTokens.radius("xl", 32), true))
+	add_child(panel)
+	var margin := MarginContainer.new()
+	PuffUIParts.margin(margin, 28, 20, 28, 20)
+	panel.add_child(margin)
+	var scroll := PuffUIParts.scroll()
+	margin.add_child(scroll)
+	var box := VBoxContainer.new()
+	box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	box.add_theme_constant_override("separation", 6)
+	scroll.add_child(box)
+
+	var brand := HBoxContainer.new()
+	brand.add_theme_constant_override("separation", 10)
+	box.add_child(brand)
+	var icon := TextureRect.new()
+	icon.custom_minimum_size = Vector2(44, 44)
+	icon.texture = load("res://assets/icons/app_icon.svg") as Texture2D
+	icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	icon.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	brand.add_child(icon)
+	var brand_text := PuffUIParts.label("原创企划 · 8–12 岁", "caption", PuffDesignTokens.color("ink_soft").to_html(), true)
+	brand_text.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	brand.add_child(brand_text)
+	brand.add_child(PuffUIParts.expander())
+	brand.add_child(PuffUIParts.chip("无内购", PuffDesignTokens.color("surface_mint").to_html(), PuffDesignTokens.color("success").to_html()))
+
+	box.add_child(PuffUIParts.spacer(4))
+	box.add_child(PuffUIParts.label("泡泡港回收队", "heading_md", PuffDesignTokens.color("ink").to_html(), true))
+	var subtitle := PuffUIParts.label("带上豆豆，拿核心，赶在巨像醒来前返航。", "body_sm", PuffDesignTokens.color("ink_soft").to_html())
+	subtitle.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	subtitle.custom_minimum_size = Vector2(540, 32)
+	box.add_child(subtitle)
+
+	box.add_child(PuffUIParts.spacer(4))
+	var mission := PanelContainer.new()
+	mission.add_theme_stylebox_override("panel", PuffUIParts.panel_style(PuffDesignTokens.color("surface_mint").to_html(), PuffDesignTokens.color("border_strong").to_html(), 1, PuffDesignTokens.radius("md", 16)))
+	box.add_child(mission)
+	var mission_margin := MarginContainer.new()
+	PuffUIParts.margin(mission_margin, 12, 8, 12, 8)
+	mission.add_child(mission_margin)
+	var mission_label := PuffUIParts.label("目标：拿到能量核心，回左上码头。", "caption", PuffDesignTokens.color("success").to_html(), true)
+	mission_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	mission_margin.add_child(mission_label)
+	box.add_child(PuffUIParts.spacer(4))
+	primary_button = PuffUIParts.button("开始回收", PuffDesignTokens.color("coral_action").to_html(), true, "button_lg", 68)
+	primary_button.pressed.connect(func() -> void: start_requested.emit())
+	box.add_child(primary_button)
+	var secondary := HBoxContainer.new()
+	secondary.add_theme_constant_override("separation", 8)
+	box.add_child(secondary)
+	var info_button := PuffUIParts.button("玩法", PuffDesignTokens.color("primary").to_html(), false, "button_sm", 68)
+	info_button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	info_button.accessibility_description = "打开三步玩法与操作说明"
+	info_button.pressed.connect(func() -> void: info_requested.emit())
+	secondary.add_child(info_button)
+	collection_button = PuffUIParts.button("图鉴", PuffDesignTokens.color("mint").to_html(), false, "button_sm", 68)
+	collection_button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	collection_button.pressed.connect(func() -> void: collection_requested.emit())
+	secondary.add_child(collection_button)
+	sound_button = PuffUIParts.button("声音", PuffDesignTokens.color("primary").to_html(), false, "button_sm", 68)
+	sound_button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	sound_button.pressed.connect(func() -> void: sound_requested.emit())
+	secondary.add_child(sound_button)
+	motion_button = PuffUIParts.button("动效", PuffDesignTokens.color("primary").to_html(), false, "button_sm", 68)
+	motion_button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	motion_button.pressed.connect(func() -> void: motion_requested.emit())
+	secondary.add_child(motion_button)
+	text_button = PuffUIParts.button("大字", PuffDesignTokens.color("primary").to_html(), false, "button_sm", 68)
+	text_button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	text_button.pressed.connect(func() -> void: text_requested.emit())
+	secondary.add_child(text_button)
+	box.add_child(PuffUIParts.expander())
+
+	var best_card := PanelContainer.new()
+	best_card.add_theme_stylebox_override("panel", _translucent_style(PuffDesignTokens.color("surface_mint").to_html(), 1.0, PuffDesignTokens.color("border_strong").to_html(), 1, PuffDesignTokens.radius("lg", 24), false))
+	box.add_child(best_card)
+	var best_margin := MarginContainer.new()
+	PuffUIParts.margin(best_margin, 16, 10, 16, 10)
+	best_card.add_child(best_margin)
+	var best_box := VBoxContainer.new()
+	best_box.add_theme_constant_override("separation", 2)
+	best_margin.add_child(best_box)
+	best_box.add_child(PuffUIParts.label("本机最佳", "caption", PuffDesignTokens.color("ink_soft").to_html(), true))
+	best_label = PuffUIParts.label("0 分", "heading_md", PuffDesignTokens.color("success").to_html(), true)
+	best_box.add_child(best_label)
+	runs_label = PuffUIParts.label("还没有出发记录", "caption", PuffDesignTokens.color("ink_soft").to_html())
+	best_box.add_child(runs_label)
+
+	var footer := HBoxContainer.new()
+	box.add_child(footer)
+	var version := str(ProjectSettings.get_setting("application/config/version", "0.0.1"))
+	footer.add_child(PuffUIParts.label("v%s · MIT / CC BY 4.0" % version, "caption", PuffDesignTokens.color("ink_soft").to_html()))
+	footer.add_child(PuffUIParts.expander())
+	footer.add_child(PuffUIParts.label("原创美术与音频", "caption", PuffDesignTokens.color("ink_soft").to_html()))
+
+
+func set_data(data: Dictionary) -> void:
+	if best_label == null:
+		return
+	var best := int(data.get("best_score", 0))
+	var runs := int(data.get("runs", 0))
+	var successes := int(data.get("successes", 0))
+	best_label.text = "%d 分" % best
+	runs_label.text = "成功返航 %d 次 · 共出发 %d 次" % [successes, runs] if runs > 0 else "还没有出发记录"
+
+
+func refresh_settings(sound_enabled: bool, reduced_motion: bool, large_text: bool) -> void:
+	if sound_button != null:
+		sound_button.text = "声音" if sound_enabled else "✓静音"
+		PuffTheme.sync_button_accessibility(sound_button, "声音已开启，按下关闭" if sound_enabled else "声音已关闭，按下开启")
+	if motion_button != null:
+		motion_button.text = "✓动效" if reduced_motion else "动效"
+		PuffTheme.sync_button_accessibility(motion_button, "减少动画已开启，按下恢复动效" if reduced_motion else "减少动画已关闭，按下关闭脉冲、呼吸和闪烁")
+	if text_button != null:
+		text_button.text = "✓大字" if large_text else "大字"
+		PuffTheme.sync_button_accessibility(text_button, "大字号已开启，按下恢复" if large_text else "大字号已关闭，按下放大文字")
+
+
+func _translucent_style(hex: String, alpha: float, border: String = "", border_width: int = 1, radius: int = 28, shadow: bool = true) -> StyleBoxFlat:
+	var box := PuffUIParts.panel_style(hex, border, border_width, radius, shadow, 0)
+	box.bg_color.a = alpha
+	return box

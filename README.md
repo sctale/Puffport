@@ -10,10 +10,16 @@
 
 ## 下载
 
-- GitHub Releases：https://github.com/sctale/Puffport/releases/tag/v0.7.0
+- GitHub Releases：https://github.com/sctale/Puffport/releases/tag/v0.7.1
 - SCTale 工坊下载页：https://pocket-workshop-oepevwxacy6.qoder.zone/#puffport
-- 本地最新 APK：`Puffport-v0.7.0.apk`（Android arm64，42.07 MB，versionCode 12，SHA-256 `bc8f4d80c58e7d22bf4a65646d53738035b03148132ea8e744e4ae29ac628cc4`）
+- 本地最新 APK：`Puffport-v0.7.1.apk`（Android arm64，42.08 MB，versionCode 13，SHA-256 `652986dce3ba4df2436da22030ec14ae3911367d7aa4834ea2dfc5e993f1d7ed`）
 - 当前 Android 验收状态：本地门禁、16:9 与严格 20:9 布局探针通过；arm64 真机触屏与 TalkBack 待下载者补验。
+
+## v0.7.1：UI 稳定基线模块化重构
+
+- 恢复 v0.6.2 稳定页面结构，`PuffAppUI` 收敛为编排层。
+- 首页、准备、背包、结算、图鉴、说明、暂停、退出确认拆为独立屏幕组件。
+- 新增 `PuffUIParts` 共享构建器，保留玩法层公共接口与现有测试契约。
 
 ## v0.7.0：页面与 UI 全面优化
 
@@ -147,10 +153,10 @@ python tools\audio_gen.py
 # keystore.properties
 
 # 一键：导入资产 → 全部门禁 → 导出签名 APK → 校验 → 根目录 Puffport-v<版本>.apk
-powershell -ExecutionPolicy Bypass -File .\tools\build.ps1 -VersionCode 12
+powershell -ExecutionPolicy Bypass -File .\tools\build.ps1 -VersionCode 13
 ```
 
-构建脚本只使用本地流程，**没有 GitHub Actions**。APK 固定命名为 `Puffport-v<version>.apk`，签名证书 `CN=Puffport`，包名 `com.sctale.puffport`。v0.7.0 使用 `-VersionCode 12`。
+构建脚本只使用本地流程，**没有 GitHub Actions**。APK 固定命名为 `Puffport-v<version>.apk`，签名证书 `CN=Puffport`，包名 `com.sctale.puffport`。v0.7.1 使用 `-VersionCode 13`。
 
 ## 测试与门禁
 
