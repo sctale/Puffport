@@ -1329,9 +1329,17 @@ func _create_ammo_node(drop: Dictionary) -> Node3D:
 	return root
 
 
+static func camera_center_for(pos: Vector2, map_w: float, map_h: float, margin: float = 4.0) -> Vector2:
+	# 让返航门与地图边缘也能尽量把玩家留在画面中心；4 m 内允许相机贴边。
+	var safe := maxf(0.5, margin)
+	return Vector2(clampf(pos.x, safe, maxf(safe, map_w - safe)), clampf(pos.y, safe, maxf(safe, map_h - safe)))
+
+
 func _setup_run_camera() -> void:
-	cam_x = clampf(float(sim.player["x"]), 10.0, float(sim.level_data.get("width", 72.0)) - 10.0)
-	cam_y = clampf(float(sim.player["y"]), 8.0, float(sim.level_data.get("height", 52.0)) - 8.0)
+	var margin := float(sim.tuning.get("camera_safe_margin", 4.0))
+	var center := camera_center_for(Vector2(float(sim.player["x"]), float(sim.player["y"])), float(sim.level_data.get("width", 72.0)), float(sim.level_data.get("height", 52.0)), margin)
+	cam_x = center.x
+	cam_y = center.y
 	cam_target_x = cam_x
 	cam_target_y = cam_y
 	camera.fov = float(PuffWorldLabel.budget().get("camera", {}).get("fov", 38.0))
@@ -1459,8 +1467,10 @@ func _update_run_views(delta: float) -> void:
 	var map_w := float(sim.level_data.get("width", 72.0))
 	var map_h := float(sim.level_data.get("height", 52.0))
 	var player_render_pos := sim.render_position(sim.player)
-	cam_target_x = clampf(player_render_pos.x, 10.0, map_w - 10.0)
-	cam_target_y = clampf(player_render_pos.y, 8.0, map_h - 8.0)
+	var margin := float(sim.tuning.get("camera_safe_margin", 4.0))
+	var center := camera_center_for(player_render_pos, map_w, map_h, margin)
+	cam_target_x = center.x
+	cam_target_y = center.y
 	if player_render_pos.distance_to(Vector2(sim_prev_x, sim_prev_y)) > 9.0:
 		cam_x = cam_target_x
 		cam_y = cam_target_y

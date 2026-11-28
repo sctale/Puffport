@@ -43,9 +43,9 @@ func _ready() -> void:
 	content.add_child(weapon_icon)
 	name_label = PuffTheme.make_label("", "body_sm", "", true)
 	name_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	name_label.autowrap_mode = TextServer.AUTOWRAP_OFF
+	name_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART if PuffAccessibility.large_text else TextServer.AUTOWRAP_OFF
 	name_label.clip_text = true
-	name_label.custom_minimum_size = Vector2(0, 30)
+	name_label.custom_minimum_size = Vector2(0, 60 if PuffAccessibility.large_text else 30)
 	name_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	content.add_child(name_label)
 	class_label = PuffTheme.make_label("", "caption", PuffDesignTokens.color("ink_soft").to_html())
@@ -74,7 +74,23 @@ func _ready() -> void:
 	call_deferred("refresh_layout")
 
 
-func _stat_row(caption: String, rate: bool) -> HBoxContainer:
+func _stat_row(caption: String, rate: bool) -> Control:
+	if PuffAccessibility.large_text:
+		# 大字模式横向放不下“威力 + 数值”，改为上下两行，避免被裁成单字。
+		var column := VBoxContainer.new()
+		column.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		column.add_theme_constant_override("separation", 0)
+		var caption_label := PuffTheme.make_label(caption, "caption", PuffDesignTokens.color("ink_soft").to_html())
+		caption_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		column.add_child(caption_label)
+		var value_big := PuffTheme.make_label("", "caption", PuffDesignTokens.color("ink").to_html(), true)
+		value_big.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		column.add_child(value_big)
+		if rate:
+			rate_label = value_big
+		else:
+			damage_label = value_big
+		return column
 	var row := HBoxContainer.new()
 	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	row.add_theme_constant_override("separation", 6)
@@ -112,7 +128,7 @@ func refresh_layout() -> void:
 		return
 	# 使用固定设计高度，避免容器当前尺寸反馈进 minimum 导致每帧增高。
 	# 标准两排必须同时落在可视区（196×2 + 10 间距 = 402）；大字加一行射击模式。
-	custom_minimum_size = Vector2(170, 248.0 if PuffAccessibility.large_text else 196.0)
+	custom_minimum_size = Vector2(170, 280.0 if PuffAccessibility.large_text else 196.0)
 	queue_redraw()
 
 

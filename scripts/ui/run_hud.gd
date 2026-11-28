@@ -47,6 +47,13 @@ var bag_open := false
 var range_mode := false
 var move_value := 0.0
 var move_vector := Vector2.ZERO
+var stick_vector := Vector2.ZERO
+var fire_origin := Vector2.ZERO
+var fire_drag := Vector2.ZERO
+var aim_dragging := false
+var hit_dir_screen := Vector2.ZERO
+var hit_dir_time := 0.0
+var low_shield_announced := false
 
 var fire_touch := false
 var fire_effective := false
@@ -177,10 +184,15 @@ func attach(run_sim: PuffRunSim, run_world: PuffWorldView) -> void:
 	fire_touch = false
 	fire_effective = false
 	fire_finger = -1
+	aim_dragging = false
+	fire_drag = Vector2.ZERO
+	hit_dir_time = 0.0
+	low_shield_announced = false
 	joy_finger = -1
 	joy_active = false
 	move_value = 0.0
 	move_vector = Vector2.ZERO
+	stick_vector = Vector2.ZERO
 	queue_redraw()
 
 
@@ -235,10 +247,15 @@ func _release_all() -> void:
 		fire_changed.emit(false)
 	fire_touch = false
 	fire_finger = -1
+	aim_dragging = false
+	fire_drag = Vector2.ZERO
+	if sim != null:
+		sim.set_aim_override(Vector2.ZERO)
 	joy_active = false
 	joy_finger = -1
 	move_value = 0.0
 	move_vector = Vector2.ZERO
+	stick_vector = Vector2.ZERO
 	queue_redraw()
 
 
@@ -255,6 +272,13 @@ func _process(delta: float) -> void:
 	if not PuffAccessibility.reduced_motion:
 		_pulse += delta
 	toast_time = maxf(0.0, toast_time - delta)
+	hit_dir_time = maxf(0.0, hit_dir_time - delta)
+	if sim != null:
+		if int(sim.player["shields"]) <= 3 and not low_shield_announced:
+			low_shield_announced = true
+			push_toast("护盾低，先找修理包", "#F06B52", 3.2)
+		elif int(sim.player["shields"]) > 3:
+			low_shield_announced = false
 	# A1 的 gate_interrupted 由 core 发出；HUD 兜底识别门内进度被击断，避免事件消费顺序漏播。
 	if _gate_was_inside and sim.gate_hold + 0.001 < _gate_hold:
 		push_toast("被撞开了，重新站好", "#FFD166", 3.0)
@@ -282,10 +306,9 @@ func _process(delta: float) -> void:
 			Input.is_key_pressed(KEY_D) or Input.is_key_pressed(KEY_RIGHT)
 		)
 		if not joy_active:
-			move_vector = keyboard_move
-			move_value = move_vector.x
+			_apply_screen_vector(keyboard_move)
 		var key_fire := Input.is_key_pressed(KEY_J)
-		var wants_fire := fire_touch or key_fire
+		var wants_fire := fire_touch or key_fire or fire_finger >= 0
 		if wants_fire != fire_effective:
 			fire_effective = wants_fire
 			fire_changed.emit(fire_effective)
@@ -293,6 +316,7 @@ func _process(delta: float) -> void:
 		if move_vector != Vector2.ZERO:
 			move_vector = Vector2.ZERO
 			move_value = 0.0
+			stick_vector = Vector2.ZERO
 	queue_redraw()
 
 
@@ -320,11 +344,54 @@ func _input(event: InputEvent) -> void:
 		return
 	if event is InputEventScreenTouch:
 		if event.pressed:
+			if _fire_rect().has_point(event.position):
+				begin_fire_drag(event.position, event.index)
 			_handle_touch_down(event.position, event.index)
 		else:
+			if event.index == fire_finger:
+				end_fire_drag(event.index)
 			_handle_touch_up(event.index)
 	elif event is InputEventScreenDrag:
+		if event.index == fire_finger:
+			update_fire_drag(event.position)
 		_handle_drag(event.position, event.index)
+
+
+func begin_fire_drag(pos: Vector2, finger: int) -> void:
+	fire_finger = finger
+	fire_origin = pos
+	fire_drag = Vector2.ZERO
+	aim_dragging = false
+
+
+func update_fire_drag(pos: Vector2) -> void:
+	fire_drag = pos - fire_origin
+	if fire_drag.length() > 18.0:
+		aim_dragging = true
+		if sim != null:
+			sim.set_aim_override(_screen_to_world(fire_drag))
+	else:
+		aim_dragging = false
+		if sim != null:
+			sim.set_aim_override(Vector2.ZERO)
+
+
+func end_fire_drag(finger: int) -> void:
+	if finger != fire_finger:
+		return
+	fire_finger = -1
+	fire_touch = false
+	aim_dragging = false
+	fire_drag = Vector2.ZERO
+	if sim != null:
+		sim.set_aim_override(Vector2.ZERO)
+
+
+func _fire_rect() -> Rect2:
+	var button := action_buttons.get("fire") as Control
+	if button == null:
+		return Rect2()
+	return button.get_global_rect().grow(8.0)
 
 
 func _handle_touch_down(pos: Vector2, finger: int) -> void:
@@ -337,18 +404,14 @@ func _handle_touch_down(pos: Vector2, finger: int) -> void:
 		pause_pressed.emit()
 		get_viewport().set_input_as_handled()
 		return
-	# 矩形热区互不相交，不存在旧圆环重叠时的命中顺序歧义。
+	# 浮动摇杆：触点即底座，初始位移为 0，不再从固定底座瞬间拉满。
 	if joy_finger == -1 and pos.x < size.x * 0.42 and pos.y > size.y * 0.38:
 		joy_finger = finger
 		joy_active = true
-		# 固定轮盘：触摸只决定方向，不把底座搬到手指下面。
-		joy_center = _joystick_base()
+		joy_center = pos
 		joy_radius = _joystick_radius_value()
-		var delta := pos - joy_center
-		if delta.length() > joy_radius:
-			delta = delta.normalized() * joy_radius
-		joy_knob = joy_center + delta
-		_apply_joystick_delta(delta)
+		joy_knob = pos
+		_apply_screen_vector(Vector2.ZERO)
 		get_viewport().set_input_as_handled()
 
 
@@ -358,15 +421,19 @@ func _handle_touch_up(finger: int) -> void:
 		joy_active = false
 		move_value = 0.0
 		move_vector = Vector2.ZERO
+		stick_vector = Vector2.ZERO
 	if finger == fire_finger:
 		fire_finger = -1
 		fire_touch = false
+		aim_dragging = false
+		fire_drag = Vector2.ZERO
+		if sim != null:
+			sim.set_aim_override(Vector2.ZERO)
 
 
 func _handle_drag(pos: Vector2, finger: int) -> void:
 	if finger != joy_finger:
 		return
-	joy_center = _joystick_base()
 	joy_radius = _joystick_radius_value()
 	var delta := pos - joy_center
 	if delta.length() > joy_radius:
@@ -384,16 +451,30 @@ func _joystick_base() -> Vector2:
 	return Vector2(float(_safe.get("left", 0.0)) + r + 30.0, size.y - float(_safe.get("bottom", 0.0)) - r - 34.0)
 
 
-func _apply_joystick_delta(delta: Vector2) -> void:
-	var raw := delta / maxf(1.0, joy_radius)
-	var length := raw.length()
-	# 与模拟层共用同一死区；超过死区后归一化为全速方向，斜向不会更快。
-	var deadzone := float(sim.tuning.get("move_input_deadzone", 0.12)) if sim != null else 0.12
-	if length <= deadzone:
-		move_vector = Vector2.ZERO
-	else:
-		move_vector = raw / length
+func _camera_vertical_scale() -> float:
+	var pitch := deg_to_rad(float(PuffWorldLabel.budget().get("camera", {}).get("pitch_deg", 40.0)))
+	return clampf(sin(pitch), 0.3, 1.0)
+
+
+func _screen_to_world(vec: Vector2) -> Vector2:
+	var scale := _camera_vertical_scale()
+	return Vector2(vec.x, vec.y / scale).normalized()
+
+
+func _apply_screen_vector(screen_vec: Vector2) -> void:
+	stick_vector = screen_vec
+	move_vector = _screen_to_world(screen_vec) * screen_vec.length()
 	move_value = move_vector.x
+
+
+func apply_move_input(run_sim: PuffRunSim) -> void:
+	if run_sim == null:
+		return
+	run_sim.set_move_screen(stick_vector, _camera_vertical_scale())
+
+
+func _apply_joystick_delta(delta: Vector2) -> void:
+	_apply_screen_vector((delta / maxf(1.0, joy_radius)).limit_length(1.0))
 
 
 func _keyboard_vector(up: bool, down: bool, left: bool, right: bool) -> Vector2:
@@ -458,6 +539,7 @@ func _draw() -> void:
 	_update_accessibility_status()
 	_update_layout()
 	_draw_hit_flash()
+	_draw_hit_direction()
 	_draw_weapon_panel()
 	if not range_mode:
 		_draw_timer()
@@ -480,12 +562,8 @@ func _update_layout() -> void:
 	_range_back_rect = Rect2(_safe.left + 24.0, _safe.top + 22.0, 174.0, 52.0)
 	var layout := _button_layout()
 	_update_action_button_rects()
-	weapon_icon.size = Vector2(134, 38)
-	if range_mode:
-		weapon_icon.position = Vector2(size.x - float(_safe.get("right", 0.0)) - 396.0, float(_safe.get("top", 0.0)) + 68.0)
-	else:
-		weapon_icon.position = Vector2(size.x - float(_safe.get("right", 0.0)) - 396.0, size.y - float(_safe.get("bottom", 0.0)) - 330.0)
-	weapon_icon.visible = true
+	# 紧凑底栏不画枪械剪影；准备页已有完整武器卡。
+	weapon_icon.visible = false
 
 
 func _timer_rect() -> Rect2:
@@ -512,23 +590,26 @@ func _draw_timer() -> void:
 func _draw_shields() -> void:
 	var count := int(sim.tuning.get("shields", 6))
 	var current := int(sim.player["shields"])
-	var total_width := count * 34.0 + 110.0
-	var start_x := size.x * 0.5 - total_width * 0.5
-	var y: float = float(_safe.get("top", 0.0)) + 46.0
-	for i in count:
-		var center := Vector2(start_x + i * 34.0 + 13.0, y)
-		var filled := i < current
-		var shield_color := PuffDesignTokens.color("mint") if filled else PuffDesignTokens.color("ink_soft")
-		var points := PackedVector2Array([
-			center + Vector2(-11, -12), center + Vector2(11, -12), center + Vector2(10, 4),
-			center + Vector2(0, 14), center + Vector2(-10, 4)
-		])
-		draw_colored_polygon(points, shield_color)
-		draw_polyline(points + PackedVector2Array([points[0]]), PuffDesignTokens.color("success"), 2.0, true)
-		if filled:
-			draw_line(center + Vector2(-5, -1), center + Vector2(0, 4), PuffDesignTokens.color("overlay"), 2.0, true)
-			draw_line(center + Vector2(0, 4), center + Vector2(6, -5), PuffDesignTokens.color("overlay"), 2.0, true)
-	draw_string(font_bold, Vector2(start_x + count * 34.0 + 8.0, y + 8.0), "护盾 %d/%d" % [current, count], HORIZONTAL_ALIGNMENT_LEFT, -1, PuffTheme.font_size("body_sm"), PuffDesignTokens.color("surface"))
+	# 追逐条已经显示护盾；追逐时不再重复顶部盾形行，把纵向空间让给目标/威胁。
+	if not sim.pursuit_active:
+		var total_width := count * 34.0 + 110.0
+		var start_x := size.x * 0.5 - total_width * 0.5
+		var y: float = float(_safe.get("top", 0.0)) + 46.0
+		for i in count:
+			var center := Vector2(start_x + i * 34.0 + 13.0, y)
+			var filled := i < current
+			var shield_color := (PuffDesignTokens.color("danger") if current <= 3 else PuffDesignTokens.color("mint")) if filled else PuffDesignTokens.color("ink_soft")
+			var points := PackedVector2Array([
+				center + Vector2(-11, -12), center + Vector2(11, -12), center + Vector2(10, 4),
+				center + Vector2(0, 14), center + Vector2(-10, 4)
+			])
+			draw_colored_polygon(points, shield_color)
+			draw_polyline(points + PackedVector2Array([points[0]]), PuffDesignTokens.color("success"), 2.0, true)
+			if filled:
+				draw_line(center + Vector2(-5, -1), center + Vector2(0, 4), PuffDesignTokens.color("overlay"), 2.0, true)
+				draw_line(center + Vector2(0, 4), center + Vector2(6, -5), PuffDesignTokens.color("overlay"), 2.0, true)
+		var shield_text_color := PuffDesignTokens.color("danger") if current <= 3 else PuffDesignTokens.color("surface")
+		draw_string(font_bold, Vector2(start_x + count * 34.0 + 8.0, y + 8.0), "护盾 %d/%d" % [current, count], HORIZONTAL_ALIGNMENT_LEFT, -1, PuffTheme.font_size("body_sm"), shield_text_color)
 	# 目标胶囊只保留当前目标和一句短提示。
 	var has_core := sim.inventory.has_core() or sim.partner_inventory.has_core()
 	var has_any_loot: bool = not sim.inventory.items.is_empty() or not sim.partner_inventory.items.is_empty()
@@ -568,7 +649,8 @@ func _draw_shields() -> void:
 
 
 func _objective_chip_rect() -> Rect2:
-	return Rect2(size.x * 0.5 - 200.0, float(_safe.get("top", 0.0)) + 74.0, 400.0, 72.0)
+	var top := 20.0 if sim != null and sim.pursuit_active else 74.0
+	return Rect2(size.x * 0.5 - 200.0, float(_safe.get("top", 0.0)) + top, 400.0, 72.0)
 
 
 func _pursuit_top() -> float:
@@ -798,41 +880,38 @@ func _item_slot_style(color: Color) -> StyleBoxFlat:
 
 
 func _weapon_panel_rect() -> Rect2:
-	if range_mode:
-		return Rect2(size.x - float(_safe.get("right", 0.0)) - 530.0, float(_safe.get("top", 0.0)) + 88.0, 380.0, 196.0)
-	return Rect2(size.x - float(_safe.get("right", 0.0)) - 530.0, size.y - float(_safe.get("bottom", 0.0)) - 436.0, 380.0, 196.0)
+	# 紧凑底栏：底部居中，释放右侧前进视野；不再占用三分之一屏。
+	var width := 460.0
+	var height := 88.0
+	return Rect2((size.x - width) * 0.5, size.y - float(_safe.get("bottom", 0.0)) - height - 12.0, width, height)
 
 
 func _ammo_bar_rect() -> Rect2:
 	var panel := _weapon_panel_rect()
-	return Rect2(panel.position + Vector2(196, 76), Vector2(168, 10))
+	return Rect2(panel.position + Vector2(16, 54), Vector2(panel.size.x - 32, 8))
 
 
 func _status_rect() -> Rect2:
-	var status_size := PuffTheme.font_size("body_sm")
+	var status_size := PuffTheme.font_size("caption")
 	var bar := _ammo_bar_rect()
-	return Rect2(bar.position.x, bar.end.y + 6.0, bar.size.x, font.get_height(status_size))
+	return Rect2(bar.position.x, bar.end.y + 4.0, bar.size.x, font.get_height(status_size))
 
 
 func _draw_weapon_panel() -> void:
 	var panel := _weapon_panel_rect()
 	draw_style_box(_style_dark, panel)
 	var state := sim.current_weapon_state()
-	var stats: Dictionary = sim.current_stats()
+	var stats := sim.current_stats()
 	var mag := int(state["mag"])
 	var reserve := int(state["reserve"])
 	var mag_size := maxi(1, int(stats.get("mag", 1)))
 	var low_ammo := not range_mode and mag <= maxi(1, int(ceil(float(mag_size) * 0.2)))
 	var ammo_color := PuffDesignTokens.color("gold_action") if not low_ammo else PuffDesignTokens.color("coral_action")
-	draw_string(font_bold, panel.position + Vector2(16, 34), str(stats.get("name", "")), HORIZONTAL_ALIGNMENT_LEFT, 196, PuffTheme.font_size("hud_lg"), PuffDesignTokens.color("surface"))
-	draw_string(font, panel.position + Vector2(16, 59), str(stats.get("class", "")), HORIZONTAL_ALIGNMENT_LEFT, -1, PuffTheme.font_size("caption"), PuffDesignTokens.color("mint"))
-	draw_string(font_bold, panel.position + Vector2(panel.size.x - 172, 34), "弹匣 %d" % mag, HORIZONTAL_ALIGNMENT_RIGHT, 156, PuffTheme.font_size("hud_lg"), ammo_color)
-	draw_string(font, panel.position + Vector2(panel.size.x - 172, 60), "备用 %s" % ("∞" if reserve < 0 else str(reserve)), HORIZONTAL_ALIGNMENT_RIGHT, 156, PuffTheme.font_size("caption"), PuffDesignTokens.color("mint"))
-	weapon_icon.position = Vector2(panel.position.x + 16.0, panel.position.y + 74.0)
-	weapon_icon.size = Vector2(160, 54)
-	var bar := Rect2(panel.position.x + 196.0, panel.position.y + 76.0, 168.0, 10.0)
-	var status_size := PuffTheme.font_size("body_sm")
-	var status_baseline := bar.end.y + font.get_ascent(status_size) + 6.0
+	draw_string(font_bold, panel.position + Vector2(16, 26), str(stats.get("name", "")), HORIZONTAL_ALIGNMENT_LEFT, 236, PuffTheme.font_size("hud_md"), PuffDesignTokens.color("surface"))
+	draw_string(font, panel.position + Vector2(16, 46), str(stats.get("class", "")), HORIZONTAL_ALIGNMENT_LEFT, 236, PuffTheme.font_size("caption"), PuffDesignTokens.color("mint"))
+	draw_string(font_bold, panel.position + Vector2(panel.size.x - 216, 26), "弹匣 %d" % mag, HORIZONTAL_ALIGNMENT_RIGHT, 200, PuffTheme.font_size("hud_md"), ammo_color)
+	draw_string(font, panel.position + Vector2(panel.size.x - 216, 46), "备用 %s" % ("∞" if reserve < 0 else str(reserve)), HORIZONTAL_ALIGNMENT_RIGHT, 200, PuffTheme.font_size("caption"), PuffDesignTokens.color("mint"))
+	var bar := _ammo_bar_rect()
 	var track := PuffDesignTokens.color("surface")
 	track.a = 0.18
 	draw_rect(bar, track)
@@ -848,19 +927,12 @@ func _draw_weapon_panel() -> void:
 		fill_color = PuffDesignTokens.color("surface")
 		status = "蓄力 %d%%" % int(fill_ratio * 100.0)
 	draw_rect(Rect2(bar.position, Vector2(bar.size.x * fill_ratio, bar.size.y)), fill_color)
-	draw_string(font, Vector2(panel.position.x + 196.0, status_baseline), status, HORIZONTAL_ALIGNMENT_LEFT, 168, status_size, PuffDesignTokens.color("surface"))
-	# 威力条独立于弹药状态，加粗并始终显示实际数值。
-	var damage := float(stats.get("damage", 0.0)) * float(stats.get("pellets", 1))
-	var power := clampf(damage / 38.0, 0.08, 1.0)
-	var power_bar := Rect2(panel.position.x + 196.0, status_baseline + 10.0, 168.0, 12.0)
-	draw_rect(power_bar, track)
-	draw_rect(Rect2(power_bar.position, Vector2(power_bar.size.x * power, power_bar.size.y)), PuffDesignTokens.color("mint"))
-	draw_string(font_bold, Vector2(panel.position.x + 196.0, power_bar.end.y + 24.0), "威力 %.1f" % damage, HORIZONTAL_ALIGNMENT_LEFT, 168, PuffTheme.font_size("caption"), PuffDesignTokens.color("surface"))
+	draw_string(font, panel.position + Vector2(16, 78), status, HORIZONTAL_ALIGNMENT_LEFT, 200, PuffTheme.font_size("caption"), PuffDesignTokens.color("surface"))
 	if not range_mode:
 		var other: Dictionary = sim.weapon_states[1 - sim.current_weapon]["stats"]
-		draw_string(font, panel.position + Vector2(16, 187), "副 · " + str(other.get("name", "")), HORIZONTAL_ALIGNMENT_LEFT, 348, PuffTheme.font_size("caption"), PuffDesignTokens.color("mint"))
+		draw_string(font, panel.position + Vector2(panel.size.x - 236, 78), "副 · " + str(other.get("name", "")), HORIZONTAL_ALIGNMENT_RIGHT, 220, PuffTheme.font_size("caption"), PuffDesignTokens.color("mint"))
 	else:
-		draw_string(font, panel.position + Vector2(16, 187), "无限试射", HORIZONTAL_ALIGNMENT_LEFT, -1, PuffTheme.font_size("caption"), PuffDesignTokens.color("mint"))
+		draw_string(font, panel.position + Vector2(panel.size.x - 236, 78), "无限试射", HORIZONTAL_ALIGNMENT_RIGHT, 220, PuffTheme.font_size("caption"), PuffDesignTokens.color("mint"))
 
 
 func _draw_pause_or_back() -> void:
@@ -904,7 +976,7 @@ func _draw_aim_reticle() -> void:
 
 
 func _draw_joystick() -> void:
-	var base := _joystick_base()
+	var base := joy_center if joy_active else _joystick_base()
 	var radius := _joystick_radius_value()
 	var outer := PuffDesignTokens.color("overlay")
 	outer.a = 0.32 if joy_active else 0.22
@@ -915,7 +987,7 @@ func _draw_joystick() -> void:
 	var ring := PuffDesignTokens.color("mint")
 	ring.a = 0.72 if joy_active else 0.36
 	draw_arc(base, radius - 2.0, 0, TAU, 48, ring, 3.0)
-	var knob := joy_knob if joy_active else base + move_vector * 48.0
+	var knob := joy_knob if joy_active else base + stick_vector * 48.0
 	var knob_outer := PuffDesignTokens.color("surface")
 	knob_outer.a = 0.78
 	draw_circle(knob, 35.0, knob_outer)
@@ -999,6 +1071,28 @@ func _draw_hit_flash() -> void:
 	draw_rect(Rect2(Vector2.ZERO, size), flash)
 
 
+func show_hit_direction(world_dir: Vector2) -> void:
+	if world_dir.length_squared() < 0.0001:
+		return
+	var vertical := _camera_vertical_scale()
+	hit_dir_screen = Vector2(world_dir.x, world_dir.y * vertical).normalized()
+	hit_dir_time = 0.9 if PuffAccessibility.reduced_motion else 0.6
+
+
+func _draw_hit_direction() -> void:
+	if hit_dir_time <= 0.0 or hit_dir_screen.length_squared() < 0.001:
+		return
+	var alpha := clampf(hit_dir_time / (0.9 if PuffAccessibility.reduced_motion else 0.6), 0.0, 1.0)
+	var color := PuffDesignTokens.color("danger")
+	color.a = 0.85 * alpha
+	var center := size * 0.5
+	var edge := center + hit_dir_screen * (minf(size.x, size.y) * 0.5 - 42.0)
+	var perp := Vector2(-hit_dir_screen.y, hit_dir_screen.x)
+	var tip := edge - hit_dir_screen * 20.0
+	var base := edge + hit_dir_screen * 8.0
+	draw_colored_polygon(PackedVector2Array([tip, base + perp * 13.0, base - perp * 13.0]), color)
+
+
 func _draw_pursuit_pressure() -> void:
 	if sim == null or not sim.pursuit_active or sim.pursuit_time > 12.0:
 		return
@@ -1028,7 +1122,7 @@ func _draw_toast() -> void:
 func _draw_range_hint() -> void:
 	if not range_mode:
 		return
-	var text := "自由试射 · 朝移动方向射击"
+	var text := "自由试射 · 按住开火拖动可单独瞄准"
 	var text_size := PuffTheme.font_size("caption")
 	var width := font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, text_size).x + 40.0
 	var pos := Vector2(size.x * 0.5 - width * 0.5, _safe.top + 24.0)

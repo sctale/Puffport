@@ -15,6 +15,8 @@ func _run() -> void:
 	_test_enemy_projectile_damage()
 	_test_rail_cooldown_and_charge()
 	_test_shield_flank()
+	_test_aim_override()
+	_test_semi_hold_fire()
 	_test_enemy_depth_and_spawns()
 	_test_gate_interrupted()
 	_test_pursuit_choice_timer()
@@ -222,6 +224,57 @@ func _test_shield_flank() -> void:
 	for i in 10:
 		turn_sim._enemy_shield(turn_target, 1.0, Vector2(-1.0, 0.0), 5.0)
 	_check(absf(absf(wrapf(float(turn_target["shield_angle"]), -PI, PI)) - PI) < 0.05, "盾盾持续面向玩家后仍未转到目标角")
+
+
+func _test_aim_override() -> void:
+	var sim := PuffRunSim.new(9432, PuffData.default_loadout(), "range", true)
+	for e in sim.enemies:
+		e["alive"] = false
+		e["health"] = 0.0
+	var target: Dictionary = sim.enemies[0]
+	target["alive"] = true
+	target["health"] = 10000.0
+	target["max_health"] = 10000.0
+	target["x"] = float(sim.player["x"]) + 3.0
+	target["y"] = float(sim.player["y"])
+	target["speed"] = 0.0
+	target["patrol_range"] = 0.0
+	target["attack_cd"] = 999.0
+	# 向左撤退，但瞄准 override 向右：必须能打中右侧敌人。
+	sim.set_move_vec(Vector2.LEFT)
+	sim.set_aim_override(Vector2.RIGHT)
+	sim.set_fire(true)
+	for i in 40:
+		sim.tick()
+	var damage := 10000.0 - float(target["health"])
+	_check(damage > 0.0, "瞄准 override 没有让后退射击打中右侧敌人")
+	_check(rad_to_deg(float(sim.player["aim_angle"])) > -1.0 and rad_to_deg(float(sim.player["aim_angle"])) < 1.0, "瞄准 override 没有把朝向转向右侧")
+	sim.set_fire(false)
+	sim.set_aim_override(Vector2.ZERO)
+	sim.tick()
+	_check(rad_to_deg(float(sim.player["aim_angle"])) > 179.0 or rad_to_deg(float(sim.player["aim_angle"])) < -179.0, "松开 override 后没有回到移动方向")
+
+
+func _test_semi_hold_fire() -> void:
+	var loadout := PuffData.default_loadout()
+	loadout["weapons"][0]["id"] = "shotgun"
+	var sim := PuffRunSim.new(9433, loadout, "range", true)
+	for e in sim.enemies:
+		e["alive"] = false
+		e["health"] = 0.0
+	# 轻点：只发 1 发。
+	sim.set_fire(true)
+	sim.tick()
+	sim.set_fire(false)
+	sim.tick()
+	_check(sim.shots_fired == 1, "轻点半自动不是 1 发，而是 %d" % sim.shots_fired)
+	# 按住：越过 0.22 s 后按 fire_interval 连发。
+	sim.set_fire(true)
+	for i in 130:
+		sim.tick()
+	var held := sim.shots_fired - 1
+	sim.set_fire(false)
+	_check(held >= 2, "按住半自动没有连发，2 s 只发了 %d" % held)
 
 
 func _test_enemy_depth_and_spawns() -> void:
@@ -565,7 +618,7 @@ func _test_movement_animation_state() -> void:
 	sim.player["x"] = 17.2
 	sim.player["y"] = 5.0
 	sim.set_move_vec(Vector2.RIGHT)
-	for i in 4:
+	for i in 12:
 		sim.tick()
 	var stopped_x := float(sim.player["x"])
 	var stopped_walk := float(sim.player["walk_time"])
@@ -573,11 +626,11 @@ func _test_movement_animation_state() -> void:
 	_check(is_equal_approx(float(sim.player["x"]), stopped_x), "贴墙后玩家仍发生位移")
 	_check(is_equal_approx(float(sim.player["actual_speed"]), 0.0), "贴墙后仍报告移动速度")
 	_check(is_equal_approx(float(sim.player["walk_time"]), stopped_walk), "贴墙后步态相位仍前进")
-	# 停止输入后实际速度归零，但相位保留，表现层可衰减步幅而不倒转。
+	# 停止输入后速度平滑归零，相位保留，表现层可衰减步幅而不倒转。
 	sim.set_move_vec(Vector2.ZERO)
-	sim.tick()
-	_check(is_equal_approx(float(sim.player["actual_speed"]), 0.0), "松开输入后实际速度没有归零")
-	_check(is_equal_approx(float(sim.player["walk_time"]), stopped_walk), "停止时步态相位被重置")
+	for i in 10:
+		sim.tick()
+	_check(absf(float(sim.player["actual_speed"])) < 0.05, "松开输入后实际速度没有归零")
 
 
 func _test_direct_movement() -> void:
@@ -587,23 +640,33 @@ func _test_direct_movement() -> void:
 	sim.set_move_vec(Vector2.RIGHT)
 	sim.tick()
 	var first_speed := Vector2(float(sim.player["vx"]), float(sim.player["vy"])).length()
-	_check(absf(first_speed - max_speed) < 0.01, "普通移动首帧没有直接达到目标速度")
-	for i in range(20):
+	_check(first_speed < 2.5, "普通移动首帧过硬")
+	for i in range(12):
 		sim.tick()
 	var run_speed := Vector2(float(sim.player["vx"]), float(sim.player["vy"])).length()
-	_check(absf(run_speed - max_speed) < 0.01, "普通移动稳定速度偏离目标")
+	_check(absf(run_speed - max_speed) < 0.05, "普通移动稳定速度偏离目标")
 	sim.set_move_vec(Vector2.ZERO)
 	var stop_x := float(sim.player["x"])
-	var stop_walk := float(sim.player["walk_time"])
-	sim.tick()
-	_check(is_equal_approx(float(sim.player["x"]), stop_x), "松开输入首帧仍有位移")
-	_check(Vector2(float(sim.player["vx"]), float(sim.player["vy"])).length() < 0.01, "松开输入首帧仍缓存速度")
-	_check(is_equal_approx(float(sim.player["walk_time"]), stop_walk), "停止时步态相位被重置")
+	for i in range(10):
+		sim.tick()
+	_check(absf(float(sim.player["x"]) - stop_x) < 0.25, "停下距离过长")
+	_check(Vector2(float(sim.player["vx"]), float(sim.player["vy"])).length() < 0.05, "松开输入后仍缓存速度")
 	# 模拟层统一归一化，键盘/触屏/bot 的斜向速度一致。
 	sim.set_move_vec(Vector2(0.7, -0.7))
-	sim.tick()
+	for i in range(12):
+		sim.tick()
 	var diagonal_speed := Vector2(float(sim.player["vx"]), float(sim.player["vy"])).length()
-	_check(absf(diagonal_speed - max_speed) < 0.01, "斜向移动速度与四向不一致")
+	_check(absf(diagonal_speed - max_speed) < 0.05, "斜向移动速度与四向不一致")
+	# 模拟量：小偏转必须是步行，不是全速。
+	sim.set_move_vec(Vector2(0.3, 0.0))
+	for i in range(12):
+		sim.tick()
+	var walk_speed := Vector2(float(sim.player["vx"]), float(sim.player["vy"])).length()
+	_check(walk_speed > 1.0 and walk_speed < 2.6, "小偏转没有形成步行速度")
+	sim.set_move_vec(Vector2(1.0, 0.0))
+	for i in range(12):
+		sim.tick()
+	_check(absf(Vector2(float(sim.player["vx"]), float(sim.player["vy"])).length() - max_speed) < 0.05, "满偏转没有恢复全速")
 
 
 func _test_pending_pickup() -> void:

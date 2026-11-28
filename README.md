@@ -10,10 +10,18 @@
 
 ## 下载
 
-- GitHub Releases：https://github.com/sctale/Puffport/releases/tag/v0.9.0
+- GitHub Releases：https://github.com/sctale/Puffport/releases/tag/v0.9.1
 - SCTale 工坊下载页：https://pocket-workshop-oepevwxacy6.qoder.zone/#puffport
-- 本地最新 APK：`Puffport-v0.9.0.apk`（Android arm64，26.88 MB，versionCode 16，SHA-256 `cd43967158a5b520a2de265d70129aed860aa6ca90954b5adaf61150bfd81e9f`）
+- 本地最新 APK：`Puffport-v0.9.1.apk`（Android arm64，26.88 MB，versionCode 17，SHA-256 `6af1098680c339c573682e362577402c1cb1f7aac02216e312122f5ce37100d0`）
 - 当前 Android 验收状态：20 道本地门禁、16:9 与严格 20:9 布局探针、窗口模式原生无障碍元素通过；arm64 真机触屏与 TalkBack 待下载者补验。
+
+## v0.9.1：移动、相机与 HUD 手感修复
+
+- 摇杆改为模拟量 + 屏幕空间映射：45° 在屏幕上也是 45°，上下与左右同速；触点即底座的浮动摇杆，按下不瞬移。
+- 起步/停下/转向加入 55/75 m/s² 过渡，贴墙仍立即归零；相机安全距 10 m→4 m，返航门与地图边缘不再把角色送进 HUD。
+- 按住开火拖动可独立瞄准（fire-drag），边退边打；半自动轻点单发、按住 0.22 s 连发。
+- 武器面板改为底部紧凑条，释放右侧前进视野；追逐时不再重复顶部护盾行；受击有来源箭头，低护盾变危险色并提示。
+- 首页去掉被裁切的页脚；准备页改装改为独立弹窗；大字模式威力/射速上下两行，不再裁成单字。
 
 ## v0.9.0：节奏、武器分档与包体
 
@@ -179,22 +187,23 @@ python tools\audio_gen.py
 powershell -ExecutionPolicy Bypass -File .\tools\build.ps1 -VersionCode 15
 ```
 
-构建脚本只使用本地流程，**没有 GitHub Actions**。APK 固定命名为 `Puffport-v<version>.apk`，签名证书 `CN=Puffport`，包名 `com.sctale.puffport`。v0.9.0 使用 `-VersionCode 16`，版本号与 VersionCode 的映射只写在 `data/release.json`，脚本会拒绝漏传或倒退的版本号。
+构建脚本只使用本地流程，**没有 GitHub Actions**。APK 固定命名为 `Puffport-v<version>.apk`，签名证书 `CN=Puffport`，包名 `com.sctale.puffport`。v0.9.1 使用 `-VersionCode 17`，版本号与 VersionCode 的映射只写在 `data/release.json`，脚本会拒绝漏传或倒退的版本号。
 
 ## 测试与门禁
 
 ```powershell
 powershell -ExecutionPolicy Bypass -File .\tools\build.ps1 -VersionCode 15 -GateOnly  # 19 道门禁 + 计数比对
 godot --headless --path . --script res://tools/verify_numbers.gd   # VERIFY_OK 493
+godot --headless --path . --script res://tools/movement_probe.gd   # MOVEMENT_OK 37
 godot --headless --path . --script res://tests/sim_headless.gd     # SIM_OK 20/20
 godot --headless --path . --script res://tests/survival_headless.gd # SURVIVE_OK 20/20
 godot --headless --path . --script res://tests/weapons_headless.gd # WEAPONS_OK 8
-godot --headless --path . --script res://tests/systems_headless.gd # SYSTEMS_OK 193
+godot --headless --path . --script res://tests/systems_headless.gd # SYSTEMS_OK 198
 godot --headless --path . --script res://tests/save_migrate_headless.gd # SAVE_MIGRATE_OK 45
-godot --headless --path . --script res://tests/flow_headless.gd    # FLOW_OK 61
+godot --headless --path . --script res://tests/flow_headless.gd    # FLOW_OK 62
 godot --headless --path . --script res://tools/design_audit.gd     # DESIGN_OK 29
-godot --headless --path . --script res://tools/layout_probe.gd     # LAYOUT_OK 1220
-godot --headless --path . --script res://tools/accessibility_probe.gd # A11Y_OK 339
+godot --headless --path . --script res://tools/layout_probe.gd     # LAYOUT_OK 1248
+godot --headless --path . --script res://tools/accessibility_probe.gd # A11Y_OK 344
 python tools\content_check.py                                     # CONTENT_OK 51
 python tools\shot_check.py                                        # SHOT_OK 18 + sidecar
 godot --headless --path . --script res://tools/art_report.gd      # ART_OK 22 + PERF_OK 1

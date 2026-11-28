@@ -13,6 +13,10 @@ func _init() -> void:
 func _run() -> void:
 	_test_input_contract()
 	_test_start_stop()
+	_test_screen_mapping()
+	_test_camera_clamp()
+	_test_fire_drag()
+	_test_feedback()
 	_test_turn_response()
 	_test_wall_recovery()
 	_test_dash_recovery()
@@ -79,16 +83,21 @@ func _test_start_stop() -> void:
 	sim.tick()
 	var first_speed := _vel(sim).length()
 	print("MOVE_START first_speed=%.4f target=%.4f" % [first_speed, speed])
-	_check(absf(first_speed - speed) < speed * 0.01, "普通移动首帧没有直接达到目标速度")
-	for i in range(30):
+	_check(first_speed < 2.5, "起步首帧过硬（应小于 2.5 m/s）")
+	for i in range(12):
 		sim.tick()
-	_check(absf(_vel(sim).length() - speed) < 0.01, "普通移动稳定速度偏离目标")
+	_check(absf(_vel(sim).length() - speed) < 0.05, "12 帧内没有达到目标速度")
 	sim.set_move_vec(Vector2.ZERO)
 	var before := _pos(sim)
 	sim.tick()
 	print("MOVE_STOP first_distance=%.6f" % _pos(sim).distance_to(before))
-	_check(_pos(sim).distance_to(before) < 0.000001, "松开输入首帧仍有位移")
-	_check(_vel(sim).length() < 0.000001, "松开输入首帧仍缓存速度")
+	_check(_pos(sim).distance_to(before) > 0.005, "松开输入首帧没有减速拖尾")
+	for i in range(10):
+		sim.tick()
+	_check(_vel(sim).length() < 0.05, "10 帧内没有停下")
+	var stopped := _pos(sim)
+	sim.tick()
+	_check(_pos(sim).distance_to(stopped) < 0.001, "停稳后仍有漂移")
 
 
 func _test_turn_response() -> void:
@@ -98,11 +107,11 @@ func _test_turn_response() -> void:
 	for i in range(20):
 		sim.tick()
 	sim.set_move_vec(Vector2.UP)
-	var before := _pos(sim)
-	sim.tick()
-	var delta := _pos(sim) - before
-	print("MOVE_TURN delta=(%.4f, %.4f)" % [delta.x, delta.y])
-	_check(delta.x < 0.000001 and delta.y < -0.05, "90 度转向没有在下一模拟步切到新方向")
+	for i in range(10):
+		sim.tick()
+	var turned_velocity := _vel(sim)
+	print("MOVE_TURN velocity=(%.4f, %.4f)" % [turned_velocity.x, turned_velocity.y])
+	_check(absf(turned_velocity.x) < 0.2 and turned_velocity.y < -4.5, "90 度转向 10 帧内没有完成")
 
 
 func _test_wall_recovery() -> void:
@@ -115,7 +124,8 @@ func _test_wall_recovery() -> void:
 	var wall_pos := _pos(sim)
 	sim.set_move_vec(Vector2.RIGHT)
 	var before := _pos(sim)
-	sim.tick()
+	for i in range(5):
+		sim.tick()
 	var delta := _pos(sim) - before
 	print("MOVE_WALL pos=(%.3f, %.3f) cached=(%.3f, %.3f) turn_delta=(%.4f, %.4f)" % [wall_pos.x, wall_pos.y, _vel(sim).x, _vel(sim).y, delta.x, delta.y])
 	_check(delta.x > 0.05 and absf(delta.y) < 0.000001, "贴墙后转向仍被受阻轴速度拖住")
@@ -132,12 +142,13 @@ func _test_dash_recovery() -> void:
 	for i in range(12):
 		sim.tick()
 	_check(float(sim.player["dash_time"]) <= 0.0, "冲刺未在配置时间内结束")
-	for i in range(2):
+	for i in range(10):
 		sim.tick()
-	_check(absf(_vel(sim).length() - float(sim.tuning.get("move_speed", 5.2))) < 0.01, "冲刺结束后没有恢复普通移动速度")
+	_check(absf(_vel(sim).length() - float(sim.tuning.get("move_speed", 5.2))) < 0.05, "冲刺结束后没有恢复普通移动速度")
 	sim.set_move_vec(Vector2.ZERO)
-	sim.tick()
-	_check(_vel(sim).length() < 0.000001, "冲刺后松手仍残留速度")
+	for i in range(10):
+		sim.tick()
+	_check(_vel(sim).length() < 0.05, "冲刺后松手仍残留速度")
 
 
 func _test_gait_response() -> void:
@@ -154,8 +165,8 @@ func _test_gait_response() -> void:
 	var start_strength := rig.gait_strength
 	_check(start_strength > 0.25, "直接移动后步幅起峰仍然过慢")
 	sim.set_move_vec(Vector2.ZERO)
-	sim.tick()
-	for i in range(12):
+	for i in range(15):
+		sim.tick()
 		rig.update_from_sim(sim, 1.0 / 60.0)
 	print("MOVE_GAIT start=%.3f stop=%.3f" % [start_strength, rig.gait_strength])
 	_check(rig.gait_strength < 0.02, "停步后步幅收尾仍然过慢")
@@ -170,13 +181,86 @@ func _test_touch_contract() -> void:
 	hud.set_enabled(true)
 	hud.joy_radius = 100.0
 	hud._apply_joystick_delta(Vector2(10.0, 0.0))
-	_check(hud.move_vector.is_equal_approx(Vector2.ZERO), "摇杆死区与模拟层不一致")
+	_check(is_equal_approx(hud.stick_vector.length(), 0.1), "摇杆没有保留模拟幅度")
 	hud._apply_joystick_delta(Vector2(50.0, -50.0))
-	_check(hud.move_vector.is_equal_approx(Vector2(0.7071068, -0.7071068)), "摇杆斜向没有归一化")
+	_check(is_equal_approx(hud.stick_vector.normalized().x, 0.7071068) and is_equal_approx(hud.stick_vector.normalized().y, -0.7071068), "摇杆斜向方向错误")
 	hud._apply_joystick_delta(Vector2(200.0, 0.0))
-	_check(hud.move_vector.is_equal_approx(Vector2.RIGHT), "摇杆越界后方向错误")
+	_check(hud.stick_vector.is_equal_approx(Vector2.RIGHT), "摇杆越界后方向错误")
+	hud.apply_move_input(sim)
+	sim.tick()
+	_check(_vel(sim).x > 0.0 and _vel(sim).y == 0.0, "HUD 屏幕输入没有交给模拟层")
 	hud.set_enabled(false)
 	_check(hud.move_vector.is_equal_approx(Vector2.ZERO), "HUD 禁用后仍保留摇杆输入")
+	hud.free()
+
+
+func _test_screen_mapping() -> void:
+	var sim := _sim()
+	_put(sim, Vector2(16.0, 20.0))
+	var vertical := sin(deg_to_rad(40.0))
+	var max_speed := float(sim.tuning.get("move_speed", 5.2))
+	sim.set_move_screen(Vector2.RIGHT, vertical)
+	for i in range(12):
+		sim.tick()
+	_check(absf(_vel(sim).x - max_speed) < 0.1 and absf(_vel(sim).y) < 0.05, "屏幕向右映射不是全速水平")
+	_put(sim, Vector2(16.0, 20.0))
+	sim.set_move_screen(Vector2.DOWN, vertical)
+	for i in range(12):
+		sim.tick()
+	var screen_down := absf(_vel(sim).y) * vertical
+	_check(absf(screen_down - max_speed) < 0.15, "屏幕向下速度没有补偿到水平速度")
+	_put(sim, Vector2(16.0, 20.0))
+	sim.set_move_screen(Vector2(1.0, 1.0).normalized(), vertical)
+	for i in range(12):
+		sim.tick()
+	var screen_vec := Vector2(_vel(sim).x, _vel(sim).y * vertical)
+	var screen_angle := rad_to_deg(atan2(screen_vec.y, screen_vec.x))
+	_check(absf(screen_angle - 45.0) < 3.0, "45° 摇杆屏幕角度不是 45°: %.1f" % screen_angle)
+	_check(absf(screen_vec.length() - max_speed) < 0.2, "45° 摇杆屏幕速度偏离水平速度")
+	# 模拟量：0.3 偏转应是步行。
+	_put(sim, Vector2(16.0, 20.0))
+	sim.set_move_screen(Vector2(0.3, 0.0), vertical)
+	for i in range(12):
+		sim.tick()
+	_check(_vel(sim).length() > 1.0 and _vel(sim).length() < 2.6, "屏幕 0.3 偏转没有形成步行速度")
+
+
+func _test_camera_clamp() -> void:
+	var gate := PuffWorldView.camera_center_for(Vector2(7.0, 10.0), 72.0, 52.0, 4.0)
+	_check(gate.is_equal_approx(Vector2(7.0, 10.0)), "相机没有把返航门放回中心")
+	var far := PuffWorldView.camera_center_for(Vector2(71.5, 50.5), 72.0, 52.0, 4.0)
+	_check(far.is_equal_approx(Vector2(68.0, 48.0)), "相机边缘安全距不是 4 m")
+	var corner := PuffWorldView.camera_center_for(Vector2(1.0, 2.0), 72.0, 52.0, 4.0)
+	_check(corner.is_equal_approx(Vector2(4.0, 4.0)), "相机左上安全距不是 4 m")
+
+
+func _test_fire_drag() -> void:
+	var sim := _sim()
+	var hud := PuffRunHud.new()
+	root.add_child(hud)
+	hud.attach(sim, null)
+	hud.set_enabled(true)
+	hud.begin_fire_drag(Vector2(900, 600), 12)
+	hud.update_fire_drag(Vector2(960, 600))
+	_check(sim.aim_override.x > 0.9, "fire-drag 向右没有设置正向瞄准")
+	hud.update_fire_drag(Vector2(900, 540))
+	_check(sim.aim_override.y < -0.9, "fire-drag 向上没有设置向上瞄准")
+	hud.end_fire_drag(12)
+	_check(sim.aim_override.length() < 0.01, "松开开火拖动后瞄准 override 没清空")
+	hud.free()
+
+
+func _test_feedback() -> void:
+	var sim := _sim()
+	var hud := PuffRunHud.new()
+	root.add_child(hud)
+	hud.attach(sim, null)
+	hud.set_enabled(true)
+	sim.player["shields"] = 2
+	hud._process(0.1)
+	_check(hud.low_shield_announced, "低护盾没有触发一次性提示")
+	hud.show_hit_direction(Vector2.RIGHT)
+	_check(hud.hit_dir_time > 0.0 and hud.hit_dir_screen.x > 0.9, "受击方向没有转成屏幕方向提示")
 	hud.free()
 
 

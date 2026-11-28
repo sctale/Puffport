@@ -219,7 +219,7 @@ func _prepare_tutorial() -> void:
 		return
 	# 第一次进关的三段式引导：操作 → 拾取/满包 → 核心/返航。
 	tutorial_queue = [
-		{"at": 3.0, "text": "推摇杆移动；子弹朝移动方向", "color": "#FFF3D6"},
+		{"at": 3.0, "text": "推摇杆移动；按住开火拖动可瞄准", "color": "#FFF3D6"},
 		{"at": 14.0, "text": "走到发光物资旁会自动拾取；满包时交给豆豆", "color": "#FFD166"},
 		{"at": 30.0, "text": "拿到核心后，沿箭头回码头站 2 秒", "color": "#8FF5CF"}
 	]
@@ -322,7 +322,7 @@ func _process(delta: float) -> void:
 			elif demo_mode:
 				sim.set_move_vec(demo_move_vec)
 			else:
-				sim.set_move_vec(ui.run_hud.move_vector)
+				ui.run_hud.apply_move_input(sim)
 			accumulator = minf(accumulator + delta, STEP * 6.0)
 			var steps := 0
 			while accumulator >= STEP and steps < 6:
@@ -404,6 +404,7 @@ func _handle_events(events: Array[Dictionary]) -> void:
 			"gate_enter":
 				ui.push_toast("站住，正在返航", "#9EE7D6", 1.8)
 			"player_hit":
+				ui.run_hud.show_hit_direction(Vector2(ev.get("dir", Vector2.ZERO)))
 				ui.push_toast("护盾抵挡了一次冲击", "#FFD166", 1.0)
 			"tool_empty":
 				ui.push_toast("附近没有目标", "#FFF3D6", 1.2)

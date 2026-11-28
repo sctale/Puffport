@@ -46,6 +46,10 @@ var pursuit_low_announced := false
 var input_move := 0.0
 var input_move_y := 0.0
 var input_vector := Vector2.ZERO
+var input_strength := 0.0
+var input_speed_scale := 1.0
+var aim_override := Vector2.ZERO
+var fire_hold_time := 0.0
 # 与萌兽峡谷一致：逻辑位置和渲染位置分离，表现层只读取插值结果。
 var interp_alpha := 0.0
 var fire_held := false
@@ -238,6 +242,7 @@ func tick() -> void:
 		fire_held = false
 		fire_pressed = false
 		fire_released = false
+		fire_hold_time = 0.0
 		switch_requested = false
 		tool_requested = false
 	# 每个固定步先保存旧位置；渲染帧再在前后位置之间插值。
@@ -254,6 +259,8 @@ func tick() -> void:
 		enemy["prev_walk_time"] = float(enemy.get("walk_time", 0.0))
 	var dt := float(tuning.get("fixed_dt", 0.0166666667))
 	elapsed += dt
+	if fire_held:
+		fire_hold_time += dt
 	if not is_range:
 		time_left = maxf(0.0, time_left - dt)
 	player["invuln"] = maxf(0.0, float(player["invuln"]) - dt)
@@ -323,17 +330,52 @@ func set_move(value: float, vertical: float = 0.0) -> void:
 
 func set_move_vec(value: Vector2) -> void:
 	if state != "playing" or paused or awaiting_choice:
-		input_vector = Vector2.ZERO
-		input_move = 0.0
-		input_move_y = 0.0
+		_clear_move_input()
 		return
-	# 输入契约只维护一次：死区以下归零，超过死区统一为方向输入。
-	# 触屏、键盘与 bot 因此获得相同速度，斜向不会变慢或变快。
 	var length := value.length()
+	if length <= 0.000001:
+		_clear_move_input()
+		return
+	_set_move_input(value / length, length, 1.0)
+
+
+func set_move_screen(screen_vec: Vector2, vertical_scale: float) -> void:
+	# 触屏/键盘：屏幕向量先按相机 pitch 反投影到地面，再补偿屏幕速度，
+	# 让 45° 摇杆在屏幕上也是 45°，上下与左右看起来一样快。
+	if state != "playing" or paused or awaiting_choice:
+		_clear_move_input()
+		return
+	var strength := screen_vec.length()
+	if strength <= 0.000001:
+		_clear_move_input()
+		return
+	var vertical := maxf(0.2, vertical_scale)
+	var world := Vector2(screen_vec.x, screen_vec.y / vertical)
+	var direction := world.normalized()
+	var projected := Vector2(direction.x, direction.y * vertical).length()
+	var speed_scale := 1.0 / maxf(0.2, projected)
+	_set_move_input(direction, strength, clampf(speed_scale, 1.0, 1.55))
+
+
+func _set_move_input(direction: Vector2, strength: float, speed_scale: float) -> void:
 	var deadzone := float(tuning.get("move_input_deadzone", 0.12))
-	input_vector = Vector2.ZERO if length <= deadzone else value / length
+	if strength <= deadzone or direction.length_squared() <= 0.000001:
+		_clear_move_input()
+		return
+	var magnitude := clampf((strength - deadzone) / maxf(0.0001, 1.0 - deadzone), 0.0, 1.0)
+	input_vector = direction.normalized()
+	input_strength = magnitude
+	input_speed_scale = maxf(1.0, speed_scale)
 	input_move = input_vector.x
 	input_move_y = input_vector.y
+
+
+func _clear_move_input() -> void:
+	input_vector = Vector2.ZERO
+	input_strength = 0.0
+	input_speed_scale = 1.0
+	input_move = 0.0
+	input_move_y = 0.0
 
 
 func set_fire(held: bool) -> void:
@@ -341,12 +383,20 @@ func set_fire(held: bool) -> void:
 		fire_held = false
 		fire_pressed = false
 		fire_released = false
+		fire_hold_time = 0.0
 		return
 	if held and not fire_held:
 		fire_pressed = true
+		fire_hold_time = 0.0
 	if not held and fire_held:
 		fire_released = true
+		fire_hold_time = 0.0
 	fire_held = held
+
+
+func set_aim_override(value: Vector2) -> void:
+	# 只在按住开火拖动时生效；零向量表示回到“移动/最后朝向”的手动瞄准。
+	aim_override = value.normalized() if value.length() > 0.08 else Vector2.ZERO
 
 
 func request_jump() -> void:
@@ -424,17 +474,22 @@ func _update_emergency_ammo(dt: float) -> void:
 
 func _update_player(dt: float) -> void:
 	var speed := float(tuning.get("move_speed", 5.6))
-	var move := input_vector.limit_length(1.0)
-	var move_ratio := move.length()
+	var move_ratio := clampf(input_strength, 0.0, 1.0)
 	player["move_ratio"] = move_ratio
-	if move_ratio > 0.12:
-		player["dir"] = move
-		player["facing"] = 1 if move.x >= 0.0 else -1
-	var target_velocity := move * speed
-	# 与萌兽峡谷一致：普通移动直接响应输入，固定步长 + 渲染插值负责顺滑。
-	# 不再叠加第二层加速度，避免起步发飘、转向发黏。
-	player["vx"] = target_velocity.x
-	player["vy"] = target_velocity.y
+	var direction := input_vector if move_ratio > 0.001 else Vector2.ZERO
+	if move_ratio > 0.02:
+		player["dir"] = direction
+		player["facing"] = 1 if direction.x >= 0.0 else -1
+	var speed_factor := 0.0
+	if move_ratio > 0.001:
+		var floor_factor := float(tuning.get("move_curve_floor", 0.25))
+		speed_factor = floor_factor + (1.0 - floor_factor) * pow(move_ratio, 1.1)
+	var target_velocity := direction * speed * speed_factor * input_speed_scale
+	# 起步/停下/转向用有限加速度；贴墙的受阻轴仍在下面立即归零。
+	var current := Vector2(float(player["vx"]), float(player["vy"]))
+	var rate := float(tuning.get("move_decel", 75.0)) if target_velocity.length_squared() < current.length_squared() else float(tuning.get("move_accel", 55.0))
+	player["vx"] = move_toward(current.x, target_velocity.x, rate * dt)
+	player["vy"] = move_toward(current.y, target_velocity.y, rate * dt)
 	var dash_time := float(player["dash_time"])
 	if dash_time > 0.0:
 		var dash_dir: Vector2 = player["dash_dir"]
@@ -512,8 +567,8 @@ func _update_partner(dt: float) -> void:
 
 func _update_aim() -> void:
 	var origin := Vector2(float(player["x"]), float(player["y"]))
-	var moving := input_vector.length() > 0.1
-	var direction := input_vector.normalized() if moving else Vector2(float(player["dir"].x), float(player["dir"].y))
+	var moving := input_strength > 0.02
+	var direction := aim_override if aim_override.length_squared() > 0.001 else (input_vector if moving else Vector2(float(player["dir"].x), float(player["dir"].y)))
 	if direction.length_squared() < 0.001:
 		direction = Vector2(float(player["facing"]), 0.0)
 	direction = direction.normalized()
@@ -599,7 +654,7 @@ func _update_weapon(dt: float) -> void:
 				_fire_weapon(weapon_state, slot, clampf(float(weapon_state["charge"]), 0.0, 1.0))
 			weapon_state["charge"] = 0.0
 		return
-	var wants_fire := fire_held if bool(stats.get("auto", false)) else fire_pressed
+	var wants_fire := fire_held if bool(stats.get("auto", false)) else (fire_pressed or (fire_held and fire_hold_time >= float(tuning.get("semi_hold_delay", 0.22))))
 	if not wants_fire:
 		return
 	if float(weapon_state["reload_left"]) > 0.0:
@@ -1058,7 +1113,10 @@ func _damage_player(amount: int, source: Vector2) -> void:
 		gate_reentry_pending = true
 		events.append({"type": "gate_interrupted", "position": Vector2(float(player["x"]), float(player["y"]))})
 	damage_taken += amount
-	events.append({"type": "player_hit", "shields": int(player["shields"]), "position": Vector2(float(player["x"]), float(player["y"]))})
+	var player_pos := Vector2(float(player["x"]), float(player["y"]))
+	var hit_dir := (source - player_pos)
+	hit_dir = hit_dir.normalized() if hit_dir.length_squared() > 0.0001 else Vector2(float(player["facing"]), 0.0)
+	events.append({"type": "player_hit", "shields": int(player["shields"]), "position": player_pos, "dir": hit_dir})
 	if int(player["shields"]) <= 0 and not is_range:
 		_finish_failure("shields")
 

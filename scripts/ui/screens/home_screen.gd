@@ -122,14 +122,6 @@ func _build() -> void:
 	runs_label = PuffUIParts.label("还没有出发记录", "caption", PuffDesignTokens.color("ink_soft").to_html())
 	best_box.add_child(runs_label)
 
-	var footer := HBoxContainer.new()
-	box.add_child(footer)
-	var version := str(ProjectSettings.get_setting("application/config/version", "0.0.1"))
-	footer.add_child(PuffUIParts.label("v%s · MIT / CC BY 4.0" % version, "caption", PuffDesignTokens.color("ink_soft").to_html()))
-	footer.add_child(PuffUIParts.h_expander())
-	footer.add_child(PuffUIParts.label("原创美术与音频", "caption", PuffDesignTokens.color("ink_soft").to_html()))
-
-
 func set_data(data: Dictionary) -> void:
 	if best_label == null:
 		return

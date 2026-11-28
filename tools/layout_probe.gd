@@ -141,6 +141,15 @@ func _audit_screen(main: Node, screen_name: String, setup: Callable, required_bu
 func _audit_weapon_cards(main: Node, screen_name: String) -> void:
 	var clip: Rect2 = main.ui.prep_component.library_scroll.get_global_rect()
 	var large := screen_name.begins_with("large")
+	var details_screen := screen_name.contains("prep_details")
+	if details_screen:
+		var overlay: Control = main.ui.prep_component.details_overlay
+		var modal: Control = main.ui.prep_component.details_modal
+		var details: Control = main.ui.prep_component.details_box
+		checks += 1
+		var first_row: Control = details.get_child(0) as Control if details != null and details.get_child_count() > 0 else null
+		if overlay == null or not overlay.is_visible_in_tree() or modal == null or first_row == null or not modal.get_global_rect().grow(1.0).encloses(first_row.get_global_rect()):
+			failures.append("%s 展开后的改装弹窗/首排不在可视区" % screen_name)
 	var clipped_second_row := false
 	for index in main.ui.prep_cards.size():
 		var card: PuffWeaponCard = main.ui.prep_cards[index]
@@ -194,6 +203,14 @@ func _audit_hud(main: Node, screen_name: String) -> void:
 	checks += 1
 	if hud._timer_rect().intersects(hud._inventory_rect()) or hud._inventory_rect().position.y - hud._timer_rect().end.y < 8.0:
 		failures.append("%s HUD 顶部面板重叠或间距不足 8 px" % screen_name)
+	var weapon_bar := hud._weapon_panel_rect()
+	checks += 1
+	for rect in rects:
+		if rect.intersects(weapon_bar):
+			failures.append("%s 武器条与操作按钮重叠" % screen_name)
+	checks += 1
+	if weapon_bar.end.y > hud.size.y - float(hud._safe.get("bottom", 0.0)) + 1.0:
+		failures.append("%s 武器条越出安全区" % screen_name)
 	checks += 1
 	if hud._ammo_bar_rect().intersects(hud._status_rect()):
 		failures.append("%s HUD 状态字与弹药条重叠" % screen_name)

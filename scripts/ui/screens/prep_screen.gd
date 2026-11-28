@@ -15,6 +15,9 @@ var stats_label: Label
 var weapon_icon: PuffWeaponIcon
 var details_box: VBoxContainer
 var details_button: Button
+var details_overlay: Control
+var details_modal: PanelContainer
+var details_close_button: Button
 var role_label: Label
 var desc_label: Label
 var hint_label: Label
@@ -184,16 +187,11 @@ func _build() -> void:
 	right_box.add_child(desc_label)
 	details_button = PuffUIParts.button("改装与工具", PuffDesignTokens.color("primary").to_html(), false, "button_md", 68)
 	details_button.accessibility_description = "展开或收起模块与随身工具"
-	details_button.pressed.connect(func() -> void:
-		details_box.visible = not details_box.visible
-		details_button.text = "收起改装" if details_box.visible else "改装与工具"
-		PuffTheme.sync_button_accessibility(details_button, "改装详情已展开，按下收起" if details_box.visible else "改装详情已收起，按下展开")
-	)
+	details_button.pressed.connect(_toggle_details_overlay)
 	right_box.add_child(details_button)
 	details_box = VBoxContainer.new()
 	details_box.add_theme_constant_override("separation", 6)
 	details_box.visible = false
-	right_box.add_child(details_box)
 	details_box.add_child(PuffUIParts.label("瞄具", "body_sm", PuffDesignTokens.color("ink").to_html(), true))
 	var optic_row := HFlowContainer.new()
 	optic_row.add_theme_constant_override("h_separation", 6)
@@ -267,6 +265,9 @@ func _build() -> void:
 	launch.accessibility_description = "使用当前主副武器、模块和工具开始回收"
 	launch.pressed.connect(_request_launch)
 	footer.add_child(launch)
+	_build_details_overlay()
+
+
 func _process(_delta: float) -> void:
 	if library_scroll == null or scroll_hint == null:
 		return
@@ -280,7 +281,19 @@ func set_loadout(data: Dictionary, save_data: Dictionary) -> void:
 	current_loadout = PuffLoadout.new(data).to_dict()
 	active_slot = 0
 	best_label.text = "本机最佳 %d 分" % int(save_data.get("best_score", 0))
+	if details_overlay != null:
+		details_overlay.visible = false
+	if details_box != null:
+		details_box.visible = true
+	if details_button != null:
+		details_button.text = "改装与工具"
 	_refresh()
+	call_deferred("_reset_scroll")
+
+
+func _reset_scroll() -> void:
+	if library_scroll != null:
+		library_scroll.scroll_vertical = 0
 
 
 func get_loadout() -> Dictionary:
@@ -372,6 +385,70 @@ func _refresh() -> void:
 	var b: Dictionary = weapons.get(secondary, {})
 	hint_label.text = "主 %s · 副 %s" % [str(a.get("name", "")), str(b.get("name", ""))]
 	loadout_changed.emit(current_loadout.duplicate(true), active_slot)
+
+
+func _build_details_overlay() -> void:
+	details_overlay = Control.new()
+	details_overlay.name = "DetailsOverlay"
+	details_overlay.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	details_overlay.mouse_filter = Control.MOUSE_FILTER_STOP
+	details_overlay.visible = false
+	add_child(details_overlay)
+	var dim := ColorRect.new()
+	dim.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	dim.color = Color(0.04, 0.13, 0.12, 0.58)
+	dim.mouse_filter = Control.MOUSE_FILTER_STOP
+	details_overlay.add_child(dim)
+	details_modal = PanelContainer.new()
+	details_modal.custom_minimum_size = Vector2(780, 600)
+	details_modal.size = Vector2(780, 600)
+	details_modal.position = (Vector2(1280, 720) - details_modal.size) * 0.5
+	details_modal.add_theme_stylebox_override("panel", PuffUIParts.panel_style(PuffDesignTokens.color("surface").to_html(), PuffDesignTokens.color("border").to_html(), 1, PuffDesignTokens.radius("lg", 24), true, 0))
+	details_overlay.add_child(details_modal)
+	var margin := MarginContainer.new()
+	PuffUIParts.margin(margin, 22, 16, 22, 16)
+	details_modal.add_child(margin)
+	var box := VBoxContainer.new()
+	box.add_theme_constant_override("separation", 10)
+	margin.add_child(box)
+	var header := HBoxContainer.new()
+	header.add_theme_constant_override("separation", 12)
+	box.add_child(header)
+	header.add_child(PuffUIParts.label("改装与工具", "heading_md", PuffDesignTokens.color("ink").to_html(), true))
+	header.add_child(PuffUIParts.h_expander())
+	details_close_button = PuffUIParts.button("完成", PuffDesignTokens.color("mint").to_html(), false, "button_sm", 68)
+	details_close_button.custom_minimum_size.x = 110
+	details_close_button.accessibility_description = "收起改装与工具"
+	details_close_button.pressed.connect(_close_details_overlay)
+	header.add_child(details_close_button)
+	var scroll := PuffUIParts.scroll()
+	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	box.add_child(scroll)
+	details_box.visible = true
+	details_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	scroll.add_child(details_box)
+
+
+func _toggle_details_overlay() -> void:
+	if details_overlay == null:
+		return
+	if details_overlay.visible:
+		_close_details_overlay()
+	else:
+		details_overlay.visible = true
+		details_button.text = "收起改装"
+		PuffTheme.sync_button_accessibility(details_button, "改装详情已展开，按下收起")
+		if details_close_button != null:
+			details_close_button.grab_focus()
+
+
+func _close_details_overlay() -> void:
+	if details_overlay != null:
+		details_overlay.visible = false
+	if details_button != null:
+		details_button.text = "改装与工具"
+		PuffTheme.sync_button_accessibility(details_button, "改装详情已收起，按下展开")
+		details_button.grab_focus()
 
 
 func _make_module_button(module: Dictionary) -> Button:

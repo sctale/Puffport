@@ -92,12 +92,12 @@ func _run() -> void:
 		failures += 1
 		push_error("FLOW module/tool chips count mismatch")
 	checks += 1
-	if scene.ui.prep_details_box.visible:
+	if scene.ui.prep_component.details_overlay.visible:
 		failures += 1
 		push_error("FLOW prep details should start collapsed")
 	scene.ui.prep_details_button.pressed.emit()
 	checks += 1
-	if not scene.ui.prep_details_box.visible:
+	if not scene.ui.prep_component.details_overlay.visible or not scene.ui.prep_details_box.visible:
 		failures += 1
 		push_error("FLOW prep details toggle did not open")
 	var module_entry: Dictionary = scene.ui.prep_module_buttons[0]
@@ -308,14 +308,18 @@ func _run() -> void:
 		failures += 1
 		push_error("FLOW joystick did not reach sim")
 	hud._handle_touch_up(102)
-	# 二维摇杆：固定底座；向上拖 = 地图 y 减小（屏幕上方）
-	var expected_base: Vector2 = hud._joystick_base()
-	hud._handle_touch_down(Vector2(220, 520), 104)
+	# 浮动摇杆：触点即底座；向上拖 = 屏幕上方（地图 y 减小）
+	var expected_base := Vector2(220, 520)
+	hud._handle_touch_down(expected_base, 104)
 	await process_frame
 	checks += 1
 	if hud.joy_center.distance_to(expected_base) > 1.0:
 		failures += 1
-		push_error("FLOW joystick base is not fixed")
+		push_error("FLOW joystick base did not follow touch")
+	checks += 1
+	if hud.stick_vector.length() > 0.001:
+		failures += 1
+		push_error("FLOW joystick moved on touch-down without drag")
 	hud._handle_drag(Vector2(220, 460), 104)
 	await process_frame
 	checks += 1

@@ -1,0 +1,17 @@
+{
+    "version":  "0.9.1",
+    "version_code":  17,
+    "package":  "com.sctale.puffport",
+    "label":  "泡泡港回收队",
+    "apk":  "Puffport-v0.9.1.apk",
+    "bytes":  28186122,
+    "sha256":  "6af1098680c339c573682e362577402c1cb1f7aac02216e312122f5ce37100d0",
+    "certificate_sha256":  "73fd3b92ffb71b115bd2395b0c4f522412a5318549e9b046052384f28ea085fb",
+    "abi":  "arm64-v8a",
+    "min_sdk":  24,
+    "target_sdk":  36,
+    "orientation":  "landscape",
+    "git_head":  "a560b172a66874aee2429349008d24b14014a23b",
+    "built_utc":  "2026-11-28T10:25:49.2181606Z",
+    "gate_report":  "build/gate-report.json"
+}

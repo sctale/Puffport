@@ -45,5 +45,10 @@
   "elite_speed_mult": 1.05,
   "elite_ammo_mult": 2.0,
   "mobile_3d_scale": 0.85,
-  "elite_interval_mult": 0.7
+  "elite_interval_mult": 0.7,
+  "move_curve_floor": 0.25,
+  "move_accel": 55.0,
+  "move_decel": 75.0,
+  "semi_hold_delay": 0.22,
+  "camera_safe_margin": 4.0
 }
