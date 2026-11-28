@@ -15,7 +15,7 @@ func _ready() -> void:
 
 
 func refresh_layout() -> void:
-	custom_minimum_size.y = maxf(28.0, float(PuffTheme.font_size("caption")) + 10.0)
+	custom_minimum_size.y = maxf(30.0, float(PuffTheme.font_size("caption")) + 12.0)
 	queue_redraw()
 
 
@@ -36,7 +36,7 @@ func _draw() -> void:
 	draw_string(f, Vector2(size.x - value_width, text_size), value_text, HORIZONTAL_ALIGNMENT_LEFT, -1, text_size, ink)
 	var left := 42.0
 	var right := value_width + 6.0
-	var bar := Rect2(left, 6.0, maxf(12.0, size.x - left - right), 10.0)
+	var bar := Rect2(left, 6.0, maxf(12.0, size.x - left - right), 12.0)
 	draw_style_box(PuffTheme.stylebox(PuffDesignTokens.color("border").to_html(), "", 0, PuffDesignTokens.radius("xs", 8), false, 0), bar)
 	var fill_rect := Rect2(bar.position, Vector2(bar.size.x * value, bar.size.y))
 	if value > 0.001:

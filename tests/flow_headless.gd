@@ -25,14 +25,19 @@ func _run() -> void:
 		failures += 1
 		push_error("FLOW primary action is not keyboard/readscreen accessible")
 	var accessible_buttons := true
+	var inaccessible_detail := ""
 	for node in scene.ui.root.find_children("*", "Button", true, false):
 		var button := node as Button
+		if not button.is_visible_in_tree():
+			continue
 		if button.focus_mode == Control.FOCUS_NONE or button.accessibility_name.is_empty() or button.custom_minimum_size.y < PuffDesignTokens.touch_min():
 			accessible_buttons = false
+			inaccessible_detail = "%s name=%s focus=%d height=%.1f" % [node.name, button.accessibility_name, button.focus_mode, button.custom_minimum_size.y]
+			break
 	checks += 1
 	if not accessible_buttons:
 		failures += 1
-		push_error("FLOW button accessibility or touch target contract failed")
+		push_error("FLOW button accessibility or touch target contract failed: " + inaccessible_detail)
 	scene.ui.home_motion_button.pressed.emit()
 	checks += 1
 	if not PuffAccessibility.reduced_motion or not bool(scene.save.data.get("reduced_motion", false)):
@@ -53,10 +58,10 @@ func _run() -> void:
 		failures += 1
 		push_error("FLOW reduced motion still advances HUD pulse")
 	PuffAccessibility.reduced_motion = false
-	var readable_label := PuffTheme.make_label("测试", 12)
-	var readable_button := PuffTheme.make_button("测试", PuffTheme.TEAL, false, 12, 40)
+	var readable_label := PuffTheme.make_label("测试", "caption")
+	var readable_button := PuffTheme.make_button("测试", PuffTheme.TEAL, false, "button_md", 40)
 	checks += 1
-	if readable_label.get_theme_font_size("font_size") < 18 or readable_button.get_theme_font_size("font_size") < 20 or readable_button.custom_minimum_size.y < 56.0:
+	if readable_label.get_theme_font_size("font_size") < 20 or readable_button.get_theme_font_size("font_size") < 24 or readable_button.custom_minimum_size.y < PuffDesignTokens.touch_min():
 		failures += 1
 		push_error("FLOW child-readable UI minimum sizes not enforced")
 	readable_label.free()
@@ -230,8 +235,8 @@ func _run() -> void:
 		failures += 1
 		push_error("FLOW dash touch did not reach sim")
 	hud._handle_touch_up(103)
-	scene.sim.paused = true
-	scene.ui.run_hud.set_enabled(false)
+	scene.sim.paused = false
+	scene.ui.run_hud.set_enabled(true)
 
 	# 满包面板
 	for item_id in ["star_seed", "gear_flower", "glass_shard", "spring_ball", "bubble_gum", "magnet_fish"]:
@@ -252,9 +257,9 @@ func _run() -> void:
 		push_error("FLOW HUD still accepts input behind bag")
 	scene._notification(Node.NOTIFICATION_WM_GO_BACK_REQUEST)
 	checks += 1
-	if not scene.bag_open or scene.sim.paused or not scene.ui.bag_panel.visible:
+	if scene.bag_open or scene.sim.awaiting_choice or not scene.sim.pending_pickup.is_empty() or scene.ui.bag_panel.visible or not scene.ui.run_hud.enabled:
 		failures += 1
-		push_error("FLOW back request lost the active bag choice")
+		push_error("FLOW bag back did not leave the item and continue")
 	scene.ui.hide_overlay_only()
 	scene.sim.awaiting_choice = false
 	scene.sim.pending_pickup = {}

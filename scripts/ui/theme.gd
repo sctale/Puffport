@@ -71,13 +71,14 @@ static func font_size(value: Variant, fallback_role: String = "body_md") -> int:
 			requested = float(PuffDesignTokens.font_size(matched_role, base, PuffAccessibility.large_text))
 		elif PuffAccessibility.large_text:
 			requested *= 1.25
-	return maxi(18, int(round(requested)))
+	var minimum := int(PuffDesignTokens.font_size("caption", 20, PuffAccessibility.large_text))
+	return maxi(minimum, int(round(requested)))
 
 
 static func stylebox(bg_hex: String, border_hex: String = "", border_width: int = 0, radius: int = -1, shadow: bool = false, padding: int = -1) -> StyleBoxFlat:
 	var box := StyleBoxFlat.new()
 	box.bg_color = color(bg_hex)
-	var actual_radius := PuffDesignTokens.radius("md", 16) if radius < 0 else radius
+	var actual_radius := PuffDesignTokens.radius("lg", 24) if radius < 0 else radius
 	var actual_padding := int(PuffDesignTokens.spacing("md", 16)) if padding < 0 else padding
 	box.corner_radius_top_left = actual_radius
 	box.corner_radius_top_right = actual_radius
@@ -149,7 +150,7 @@ static func _build_theme() -> void:
 
 
 static func _focus_style() -> StyleBoxFlat:
-	var focus := stylebox("", token_color("focus").to_html(), 4, PuffDesignTokens.radius("sm", 12), false, int(PuffDesignTokens.spacing("md", 16)))
+	var focus := stylebox("", token_color("focus").to_html(), 4, PuffDesignTokens.radius("lg", 24), false, int(PuffDesignTokens.spacing("md", 16)))
 	focus.bg_color = Color(0, 0, 0, 0)
 	return focus
 
@@ -157,7 +158,7 @@ static func _focus_style() -> StyleBoxFlat:
 static func _button_style(accent: String, brightness: float, filled: bool, disabled: bool = false) -> StyleBoxFlat:
 	var accent_color := token_color("coral_action") if accent == "" else color(accent)
 	if disabled:
-		var box := stylebox(token_color("surface").to_html(), token_color("border").to_html(), 1, PuffDesignTokens.radius("md", 16), false, int(PuffDesignTokens.spacing("md", 16)))
+		var box := stylebox(token_color("surface").to_html(), token_color("border").to_html(), 1, PuffDesignTokens.radius("lg", 24), false, int(PuffDesignTokens.spacing("md", 16)))
 		box.content_margin_top += int(PuffDesignTokens.spacing("sm", 12))
 		box.content_margin_bottom += int(PuffDesignTokens.spacing("sm", 12))
 		return box
@@ -165,7 +166,7 @@ static func _button_style(accent: String, brightness: float, filled: bool, disab
 		var bg := accent_color.lightened(0.04) if brightness >= 1.0 else accent_color.darkened(0.08)
 		if brightness > 1.0:
 			bg = accent_color.lightened(0.08)
-		var box := stylebox(bg.to_html(), "", 0, PuffDesignTokens.radius("md", 16), true, int(PuffDesignTokens.spacing("md", 16)))
+		var box := stylebox(bg.to_html(), "", 0, PuffDesignTokens.radius("lg", 24), true, int(PuffDesignTokens.spacing("md", 16)))
 		box.content_margin_top += int(PuffDesignTokens.spacing("sm", 12))
 		box.content_margin_bottom += int(PuffDesignTokens.spacing("sm", 12))
 		if brightness < 1.0:
@@ -173,7 +174,7 @@ static func _button_style(accent: String, brightness: float, filled: bool, disab
 			box.content_margin_top += int(PuffDesignTokens.spacing("xxs", 4))
 			box.content_margin_bottom = maxi(0, box.content_margin_bottom - int(PuffDesignTokens.spacing("xxs", 4)))
 		return box
-	var box := stylebox(token_color("surface").to_html(), accent_color.darkened(0.12).to_html(), 2, PuffDesignTokens.radius("md", 16), false, int(PuffDesignTokens.spacing("md", 16)))
+	var box := stylebox(token_color("surface").to_html(), accent_color.darkened(0.12).to_html(), 2, PuffDesignTokens.radius("lg", 24), false, int(PuffDesignTokens.spacing("md", 16)))
 	box.content_margin_top += int(PuffDesignTokens.spacing("sm", 12))
 	box.content_margin_bottom += int(PuffDesignTokens.spacing("sm", 12))
 	if brightness > 1.0:
@@ -216,7 +217,42 @@ static func is_light(hex: String) -> bool:
 
 
 static func text_on(hex: String) -> String:
-	return token_color("ink").to_html() if is_light(hex) else token_color("surface").to_html()
+	var c := color(hex)
+	var dark := token_color("on_action", token_color("ink"))
+	var light := token_color("surface")
+	return dark.to_html() if contrast_ratio(c, dark) >= contrast_ratio(c, light) else light.to_html()
+
+
+static func contrast_ratio(a: Color, b: Color) -> float:
+	var la := _luminance(a)
+	var lb := _luminance(b)
+	return (maxf(la, lb) + 0.05) / (minf(la, lb) + 0.05)
+
+
+static func _luminance(c: Color) -> float:
+	var values := [c.r, c.g, c.b]
+	for i in values.size():
+		values[i] = values[i] / 12.92 if values[i] <= 0.04045 else pow((values[i] + 0.055) / 1.055, 2.4)
+	return 0.2126 * values[0] + 0.7152 * values[1] + 0.0722 * values[2]
+
+
+static func accessible_ink(hex: String, background: Color, minimum_ratio: float = 4.5) -> String:
+	var candidate := color(hex)
+	if contrast_ratio(candidate, background) >= minimum_ratio:
+		return hex
+	for i in range(10):
+		candidate = candidate.darkened(0.08)
+		if contrast_ratio(candidate, background) >= minimum_ratio:
+			return candidate.to_html()
+	return token_color("ink").to_html()
+
+
+static func sync_button_accessibility(button: Button, description: String = "") -> void:
+	if button == null:
+		return
+	var clean_name := button.text.replace("\n", " ").strip_edges()
+	button.accessibility_name = clean_name
+	button.accessibility_description = description if not description.is_empty() else "按下“%s”按钮" % clean_name
 
 
 static func make_button(text: String, accent: String = "", filled: bool = true, font_size: Variant = "button_md", min_height: float = -1.0) -> Button:
@@ -236,9 +272,7 @@ static func make_button(text: String, accent: String = "", filled: bool = true, 
 	button.add_theme_stylebox_override("pressed", _button_style(accent, 0.9, filled))
 	button.add_theme_stylebox_override("disabled", _button_style(accent, 1.0, filled, true))
 	button.add_theme_stylebox_override("focus", _focus_style())
-	var clean_name := text.replace("\n", " ").strip_edges()
-	button.accessibility_name = clean_name
-	button.accessibility_description = "按下“%s”按钮" % clean_name
+	sync_button_accessibility(button)
 	button.focus_mode = Control.FOCUS_ALL
 	button.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
 	return button

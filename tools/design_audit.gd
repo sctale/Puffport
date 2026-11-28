@@ -42,6 +42,10 @@ func _run() -> void:
 		failures += 1
 		push_error("DESIGN button type scale too small")
 	checks += 1
+	if PuffDesignTokens.font_size("caption") < 20:
+		failures += 1
+		push_error("DESIGN caption type scale too small")
+	checks += 1
 	if PuffDesignTokens.touch_min() < 68.0:
 		failures += 1
 		push_error("DESIGN touch target too small")
@@ -51,6 +55,22 @@ func _run() -> void:
 		failures += 1
 		push_error("DESIGN button accessibility contract failed")
 	sample_button.free()
+	var action_button := PuffTheme.make_button("开始", PuffDesignTokens.color("coral_action").to_html(), true, "button_lg")
+	var action_bg: Color = action_button.get_theme_stylebox("normal").bg_color
+	var action_ink: Color = action_button.get_theme_color("font_color")
+	checks += 1
+	if _contrast(action_ink, action_bg) < 3.0:
+		failures += 1
+		push_error("DESIGN primary CTA contrast %.2f < 3.0" % _contrast(action_ink, action_bg))
+	action_button.free()
+	for item in PuffData.items_doc().get("items", []):
+		var rarity_hex := str(item.get("rarity_color", "#E4D3B8"))
+		var rarity_ink := PuffTheme.accessible_ink(rarity_hex, PuffDesignTokens.color("surface"), 4.5)
+		var ratio := _contrast(PuffTheme.color(rarity_ink), PuffDesignTokens.color("surface"))
+		checks += 1
+		if ratio < 4.5:
+			failures += 1
+			push_error("DESIGN rarity contrast %s %.2f < 4.5" % [str(item.get("id", "")), ratio])
 	var normal_size := PuffTheme.font_size("body_md")
 	PuffAccessibility.large_text = true
 	var large_size := PuffTheme.font_size("body_md")

@@ -52,6 +52,7 @@ var _pause_center := Vector2.ZERO
 var _pause_radius := 30.0
 var _pulse := 0.0
 var _a11y_status := ""
+var action_buttons: Dictionary = {}
 
 
 func _ready() -> void:
@@ -77,6 +78,7 @@ func _ready() -> void:
 	weapon_icon.custom_minimum_size = Vector2(150, 46)
 	weapon_icon.size = Vector2(150, 46)
 	add_child(weapon_icon)
+	_build_action_buttons()
 	accessibility_live = AccessibilityServer.LIVE_POLITE
 	resized.connect(_on_resized)
 	_on_resized()
@@ -84,7 +86,70 @@ func _ready() -> void:
 
 func _on_resized() -> void:
 	_safe = PuffPlatformInfo.safe_insets(size)
+	_update_action_button_layout()
 	queue_redraw()
+
+
+func _build_action_buttons() -> void:
+	action_buttons["pause"] = _make_action_button("暂停", "暂停当前回收行动")
+	action_buttons["pause"].pressed.connect(func() -> void: pause_pressed.emit())
+	action_buttons["back"] = _make_action_button("返回准备", "离开试射台，返回准备页")
+	action_buttons["back"].pressed.connect(func() -> void: back_pressed.emit())
+	action_buttons["fire"] = _make_action_button("开火", "按住开火，松手停止")
+	action_buttons["fire"].button_down.connect(func() -> void: fire_changed.emit(true))
+	action_buttons["fire"].button_up.connect(func() -> void: fire_changed.emit(false))
+	action_buttons["jump"] = _make_action_button("冲刺", "向移动方向冲刺")
+	action_buttons["jump"].pressed.connect(func() -> void: jump_pressed.emit())
+	action_buttons["switch"] = _make_action_button("换枪", "切换主武器和副武器")
+	action_buttons["switch"].pressed.connect(func() -> void: switch_pressed.emit())
+	action_buttons["tool"] = _make_action_button("工具", "使用当前随身工具")
+	action_buttons["tool"].pressed.connect(func() -> void: tool_pressed.emit())
+
+
+func _make_action_button(label: String, description: String) -> Button:
+	var button := Button.new()
+	button.text = ""
+	button.focus_mode = Control.FOCUS_ALL
+	button.mouse_filter = Control.MOUSE_FILTER_PASS
+	button.custom_minimum_size = Vector2(PuffDesignTokens.touch_min(), PuffDesignTokens.touch_min())
+	button.accessibility_name = label
+	button.accessibility_description = description
+	var empty := StyleBoxFlat.new()
+	button.add_theme_stylebox_override("normal", empty)
+	button.add_theme_stylebox_override("hover", empty)
+	button.add_theme_stylebox_override("pressed", empty)
+	button.add_theme_stylebox_override("disabled", empty)
+	var focus := StyleBoxFlat.new()
+	focus.bg_color = Color(0, 0, 0, 0)
+	focus.border_color = PuffDesignTokens.color("focus")
+	focus.set_border_width_all(4)
+	focus.set_corner_radius_all(40)
+	button.add_theme_stylebox_override("focus", focus)
+	add_child(button)
+	return button
+
+
+func _update_action_button_layout() -> void:
+	if action_buttons.is_empty():
+		return
+	var layout := _button_layout()
+	_place_action_button("pause", _pause_center, _pause_radius + 10.0)
+	var back_button := action_buttons["back"] as Button
+	back_button.position = _range_back_rect.position
+	back_button.size = _range_back_rect.size
+	_place_action_button("fire", layout["fire"], float(layout["fire_r"]) + 10.0)
+	_place_action_button("jump", layout["jump"], float(layout["jump_r"]) + 10.0)
+	_place_action_button("switch", layout["switch"], float(layout["switch_r"]) + 10.0)
+	_place_action_button("tool", layout["tool"], float(layout["tool_r"]) + 10.0)
+	action_buttons["pause"].visible = not range_mode
+	action_buttons["back"].visible = range_mode
+
+
+func _place_action_button(key: String, center: Vector2, radius: float) -> void:
+	var button := action_buttons[key] as Button
+	var diameter := maxf(PuffDesignTokens.touch_min(), radius * 2.0)
+	button.position = center - Vector2(diameter, diameter) * 0.5
+	button.size = Vector2(diameter, diameter)
 
 
 func attach(run_sim: PuffRunSim, run_world: PuffWorldView) -> void:
@@ -123,6 +188,10 @@ func _update_accessibility_status() -> void:
 
 func set_enabled(value: bool) -> void:
 	enabled = value
+	for key in action_buttons:
+		var button := action_buttons[key] as Button
+		button.disabled = not value
+		button.focus_mode = Control.FOCUS_ALL if value else Control.FOCUS_NONE
 	if not enabled:
 		_release_all()
 	queue_redraw()
@@ -345,17 +414,18 @@ func _near(pos: Vector2, center: Vector2, radius: float) -> bool:
 
 
 func _button_layout() -> Dictionary:
-	var fire_r: float = clampf(minf(size.x, size.y) * 0.095, 58.0, 72.0)
+	var touch := PuffDesignTokens.touch_min()
+	var fire_r: float = clampf(minf(size.x, size.y) * 0.095, touch, 72.0)
 	var fire := Vector2(size.x - _safe.right - fire_r - 34.0, size.y - _safe.bottom - fire_r - 34.0)
 	return {
 		"fire": fire,
 		"fire_r": fire_r,
 		"jump": Vector2(fire.x - fire_r - 60.0, fire.y + fire_r * 0.38),
-		"jump_r": 46.0,
+		"jump_r": maxf(46.0, touch * 0.5),
 		"switch": Vector2(fire.x - fire_r - 54.0, fire.y - fire_r * 0.94),
-		"switch_r": 38.0,
+		"switch_r": maxf(38.0, touch * 0.5),
 		"tool": Vector2(fire.x - fire_r - 154.0, fire.y - 12.0),
-		"tool_r": 40.0
+		"tool_r": maxf(40.0, touch * 0.5)
 	}
 
 
@@ -364,6 +434,7 @@ func _draw() -> void:
 		return
 	_update_accessibility_status()
 	_update_layout()
+	_update_action_accessibility()
 	_draw_hit_flash()
 	_draw_weapon_panel()
 	if not range_mode:
@@ -382,9 +453,9 @@ func _draw() -> void:
 
 
 func _update_layout() -> void:
-	_pause_radius = 32.0
+	_pause_radius = PuffDesignTokens.touch_min() * 0.5
 	_pause_center = Vector2(size.x - _safe.right - 46.0, _safe.top + 46.0)
-	_range_back_rect = Rect2(_safe.left + 24.0, _safe.top + 22.0, 174.0, 52.0)
+	_range_back_rect = Rect2(_safe.left + 24.0, _safe.top + 18.0, 190.0, PuffDesignTokens.touch_min())
 	var layout := _button_layout()
 	weapon_icon.size = Vector2(134, 38)
 	if range_mode:
@@ -392,6 +463,27 @@ func _update_layout() -> void:
 	else:
 		weapon_icon.position = Vector2(size.x - float(_safe.get("right", 0.0)) - 396.0, size.y - float(_safe.get("bottom", 0.0)) - 330.0)
 	weapon_icon.visible = true
+	_update_action_button_layout()
+
+
+func _update_action_accessibility() -> void:
+	if action_buttons.is_empty() or sim == null:
+		return
+	var state: Dictionary = sim.current_weapon_state()
+	var stats: Dictionary = sim.current_stats()
+	var fire_desc := "开火，当前弹药 %d" % int(state["mag"])
+	if sim.is_reloading():
+		fire_desc = "换弹中，进度 %d%%" % int(sim.reload_progress() * 100.0)
+	elif sim.charge_ratio() > 0.01:
+		fire_desc = "蓄力 %d%%" % int(sim.charge_ratio() * 100.0)
+	action_buttons["fire"].accessibility_description = fire_desc
+	var dash_cd := float(sim.player.get("dash_cd", 0.0))
+	action_buttons["jump"].accessibility_description = "冲刺，冷却 %.1f 秒" % dash_cd if dash_cd > 0.0 else "冲刺，可以使用"
+	var tool: Dictionary = sim.current_tool()
+	action_buttons["tool"].accessibility_name = str(tool.get("short", "工具"))
+	action_buttons["tool"].accessibility_description = "%s，冷却 %.1f 秒" % [str(tool.get("name", "工具")), sim.tool_cooldown] if sim.tool_cooldown > 0.0 else "%s，可以使用" % str(tool.get("name", "工具"))
+	var other: Dictionary = sim.weapon_states[1 - sim.current_weapon]["stats"]
+	action_buttons["switch"].accessibility_description = "换枪，当前 %s，下一把 %s" % [str(stats.get("name", "")), str(other.get("name", ""))]
 
 
 func _draw_timer() -> void:
@@ -412,7 +504,12 @@ func _draw_shields() -> void:
 	var current := int(sim.player["shields"])
 	var total_width := count * 40.0
 	var start_x := size.x * 0.5 - total_width * 0.5
-	var y: float = float(_safe.get("top", 0.0)) + 46.0
+	var label := "护盾 %d/%d" % [current, count]
+	var label_size := PuffTheme.font_size("body_sm")
+	var label_width := font_bold.get_string_size(label, HORIZONTAL_ALIGNMENT_LEFT, -1, label_size).x
+	draw_string(font_bold, Vector2(size.x * 0.5 - label_width * 0.5 + 1.0, float(_safe.get("top", 0.0)) + 27.0), label, HORIZONTAL_ALIGNMENT_LEFT, -1, label_size, PuffDesignTokens.color("overlay"))
+	draw_string(font_bold, Vector2(size.x * 0.5 - label_width * 0.5, float(_safe.get("top", 0.0)) + 26.0), label, HORIZONTAL_ALIGNMENT_LEFT, -1, label_size, PuffDesignTokens.color("surface"))
+	var y: float = float(_safe.get("top", 0.0)) + 56.0
 	for i in count:
 		var center := Vector2(start_x + i * 40.0 + 17.0, y)
 		var filled := i < current
@@ -427,6 +524,7 @@ func _draw_shields() -> void:
 			var empty := PuffDesignTokens.color("surface")
 			empty.a = 0.32
 			draw_arc(center, 10.5, 0, TAU, 20, empty, 2.0)
+			draw_line(center + Vector2(-6, -6), center + Vector2(6, 6), empty, 2.0)
 	# 目标胶囊只保留当前目标和一句短提示。
 	var has_core := sim.inventory.has_core() or sim.partner_inventory.has_core()
 	var has_any_loot: bool = not sim.inventory.items.is_empty() or not sim.partner_inventory.items.is_empty()
@@ -658,11 +756,13 @@ func _item_slot_style(color: Color) -> StyleBoxFlat:
 
 
 func _draw_weapon_panel() -> void:
+	var caption_size := PuffTheme.font_size("caption")
+	var panel_height := 128.0 + caption_size * 2.3
 	var panel: Rect2
 	if range_mode:
-		panel = Rect2(size.x - float(_safe.get("right", 0.0)) - 450.0, float(_safe.get("top", 0.0)) + 88.0, 420.0, 180.0)
+		panel = Rect2(size.x - float(_safe.get("right", 0.0)) - 450.0, float(_safe.get("top", 0.0)) + 88.0, 420.0, panel_height)
 	else:
-		panel = Rect2(size.x - float(_safe.get("right", 0.0)) - 404.0, size.y - float(_safe.get("bottom", 0.0)) - 420.0, 380.0, 180.0)
+		panel = Rect2(size.x - float(_safe.get("right", 0.0)) - 404.0, size.y - float(_safe.get("bottom", 0.0)) - panel_height - 240.0, 380.0, panel_height)
 	draw_style_box(_style_dark, panel)
 	var state := sim.current_weapon_state()
 	var stats: Dictionary = sim.current_stats()
@@ -673,11 +773,11 @@ func _draw_weapon_panel() -> void:
 	var ammo := "%d / %s" % [mag, "∞" if reserve < 0 else str(reserve)]
 	var ammo_color := PuffDesignTokens.color("gold_action") if not low_ammo else PuffDesignTokens.color("coral_action")
 	draw_string(font_bold, panel.position + Vector2(16, 34), str(stats.get("name", "")), HORIZONTAL_ALIGNMENT_LEFT, 206, PuffTheme.font_size("hud_lg"), PuffDesignTokens.color("surface"))
-	draw_string(font, panel.position + Vector2(16, 59), str(stats.get("class", "")), HORIZONTAL_ALIGNMENT_LEFT, -1, PuffTheme.font_size("caption"), PuffDesignTokens.color("mint"))
+	draw_string(font, panel.position + Vector2(16, 59), str(stats.get("class", "")), HORIZONTAL_ALIGNMENT_LEFT, -1, caption_size, PuffDesignTokens.color("mint"))
 	draw_string(font_bold, panel.position + Vector2(panel.size.x - 184, 36), ammo, HORIZONTAL_ALIGNMENT_RIGHT, 168, PuffTheme.font_size("hud_lg"), ammo_color)
-	weapon_icon.position = Vector2(panel.position.x + 16.0, panel.position.y + 74.0)
+	weapon_icon.position = Vector2(panel.position.x + 16.0, panel.position.y + 70.0)
 	weapon_icon.size = Vector2(160, 54)
-	var bar := Rect2(panel.position.x + 196.0, panel.position.y + 76.0, 168.0, 10.0)
+	var bar := Rect2(panel.position.x + 196.0, panel.position.y + 78.0, 168.0, 12.0)
 	var track := PuffDesignTokens.color("surface")
 	track.a = 0.18
 	draw_rect(bar, track)
@@ -693,19 +793,21 @@ func _draw_weapon_panel() -> void:
 		fill_color = PuffDesignTokens.color("surface")
 		status = "蓄力 %d%%" % int(fill_ratio * 100.0)
 	draw_rect(Rect2(bar.position, Vector2(bar.size.x * fill_ratio, bar.size.y)), fill_color)
-	draw_string(font, panel.position + Vector2(196, 101), status, HORIZONTAL_ALIGNMENT_LEFT, 168, PuffTheme.font_size("caption"), PuffDesignTokens.color("surface"))
-	# 威力条独立于弹药状态，加粗并始终显示实际数值。
+	var status_y := 78.0 + caption_size + 6.0
+	draw_string(font, panel.position + Vector2(196, status_y), status, HORIZONTAL_ALIGNMENT_LEFT, 168, caption_size, PuffDesignTokens.color("surface"))
 	var damage := float(stats.get("damage", 0.0)) * float(stats.get("pellets", 1))
 	var power := clampf(damage / 38.0, 0.08, 1.0)
-	var power_bar := Rect2(panel.position.x + 196.0, panel.position.y + 113.0, 168.0, 12.0)
+	var power_bar := Rect2(panel.position.x + 196.0, panel.position.y + status_y + 8.0, 168.0, 12.0)
 	draw_rect(power_bar, track)
 	draw_rect(Rect2(power_bar.position, Vector2(power_bar.size.x * power, power_bar.size.y)), PuffDesignTokens.color("mint"))
-	draw_string(font_bold, panel.position + Vector2(196, 145), "威力 %.1f" % damage, HORIZONTAL_ALIGNMENT_LEFT, 168, PuffTheme.font_size("caption"), PuffDesignTokens.color("surface"))
+	var damage_y := power_bar.position.y - panel.position.y + caption_size + 8.0
+	draw_string(font_bold, panel.position + Vector2(196, damage_y), "威力 %.1f" % damage, HORIZONTAL_ALIGNMENT_LEFT, 168, caption_size, PuffDesignTokens.color("surface"))
+	var footer_y := panel.size.y - 12.0
 	if not range_mode:
 		var other: Dictionary = sim.weapon_states[1 - sim.current_weapon]["stats"]
-		draw_string(font, panel.position + Vector2(16, 169), "副 · " + str(other.get("name", "")), HORIZONTAL_ALIGNMENT_LEFT, 348, PuffTheme.font_size("caption"), PuffDesignTokens.color("mint"))
+		draw_string(font, panel.position + Vector2(16, footer_y), "副 · " + str(other.get("name", "")), HORIZONTAL_ALIGNMENT_LEFT, 348, caption_size, PuffDesignTokens.color("mint"))
 	else:
-		draw_string(font, panel.position + Vector2(16, 169), "无限试射", HORIZONTAL_ALIGNMENT_LEFT, -1, PuffTheme.font_size("caption"), PuffDesignTokens.color("mint"))
+		draw_string(font, panel.position + Vector2(16, footer_y), "无限试射", HORIZONTAL_ALIGNMENT_LEFT, -1, caption_size, PuffDesignTokens.color("mint"))
 
 
 func _draw_pause_or_back() -> void:
@@ -804,6 +906,12 @@ func _draw_buttons() -> void:
 	_draw_round_button(layout["jump"], layout["jump_r"], PuffDesignTokens.color("mint"), "冲刺", "heading_md", PuffDesignTokens.color("ink"), false)
 	if dash_cd > 0.0:
 		draw_arc(layout["jump"], layout["jump_r"] + 6.0, -PI * 0.5, -PI * 0.5 + TAU * (1.0 - dash_cd), 32, PuffDesignTokens.color("surface"), 3.0)
+		var dash_text := "%.1fs" % float(sim.player.get("dash_cd", 0.0))
+		var dash_size := PuffTheme.font_size("caption")
+		var dash_width := font_bold.get_string_size(dash_text, HORIZONTAL_ALIGNMENT_LEFT, -1, dash_size).x
+		var dash_pos: Vector2 = layout["jump"] + Vector2(-dash_width * 0.5, float(layout["jump_r"]) + 22.0)
+		draw_string(font_bold, dash_pos + Vector2(1, 1), dash_text, HORIZONTAL_ALIGNMENT_LEFT, -1, dash_size, PuffDesignTokens.color("overlay"))
+		draw_string(font_bold, dash_pos, dash_text, HORIZONTAL_ALIGNMENT_LEFT, -1, dash_size, PuffDesignTokens.color("surface"))
 	# 切枪
 	_draw_round_button(layout["switch"], layout["switch_r"], PuffDesignTokens.color("surface"), "换枪", "body_md", PuffDesignTokens.color("ink"), false)
 	# 工具
@@ -865,13 +973,35 @@ func _draw_toast() -> void:
 		return
 	var text_size := PuffTheme.font_size("body_sm")
 	var max_width := minf(size.x - 48.0, 820.0)
-	var width := minf(max_width, font_bold.get_string_size(toast_text, HORIZONTAL_ALIGNMENT_LEFT, -1, text_size).x + 56.0)
+	var lines := _wrap_text(toast_text, max_width - 48.0, text_size)
+	var line_height := text_size + 8
+	var content_width := 0.0
+	for line in lines:
+		content_width = maxf(content_width, font_bold.get_string_size(line, HORIZONTAL_ALIGNMENT_LEFT, -1, text_size).x)
+	var width := minf(max_width, content_width + 48.0)
+	var height := lines.size() * line_height + 24.0
 	var top := float(_safe.get("top", 0.0)) + 198.0
 	if sim.pursuit_active:
 		top = maxf(top, _pursuit_top() + (66.0 if pursuit_alert > 0.0 else 44.0) + PuffDesignTokens.spacing("xs", 8))
 	var pos := Vector2(size.x * 0.5 - width * 0.5, top)
-	draw_style_box(_style_toast, Rect2(pos, Vector2(width, 60.0)))
-	draw_string(font_bold, pos + Vector2(24, 39), toast_text, HORIZONTAL_ALIGNMENT_LEFT, width - 40.0, text_size, PuffTheme.color(toast_color))
+	draw_style_box(_style_toast, Rect2(pos, Vector2(width, height)))
+	for i in lines.size():
+		draw_string(font_bold, pos + Vector2(24, 24 + text_size + i * line_height), lines[i], HORIZONTAL_ALIGNMENT_LEFT, -1, text_size, PuffTheme.color(toast_color))
+
+
+func _wrap_text(text: String, max_width: float, text_size: int) -> Array[String]:
+	var lines: Array[String] = []
+	var current := ""
+	for character in text:
+		var candidate := current + character
+		if not current.is_empty() and font_bold.get_string_size(candidate, HORIZONTAL_ALIGNMENT_LEFT, -1, text_size).x > max_width:
+			lines.append(current)
+			current = character
+		else:
+			current = candidate
+	if not current.is_empty():
+		lines.append(current)
+	return lines
 
 
 func _draw_range_hint() -> void:

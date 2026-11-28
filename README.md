@@ -10,10 +10,16 @@
 
 ## 下载
 
-- GitHub Releases：https://github.com/sctale/Puffport/releases/tag/v0.6.0
+- GitHub Releases：https://github.com/sctale/Puffport/releases/tag/v0.7.0
 - SCTale 工坊下载页：https://pocket-workshop-oepevwxacy6.qoder.zone/#puffport
-- 本地最新 APK：`Puffport-v0.6.0.apk`（Android arm64，42.06 MB，versionCode 9，SHA-256 `6fb78e260d304ac16b1a812555c070d6398acb42467f5d8aafe78969940a0a6c`）
-- 当前 Android 验收状态：x86_64 模拟器已安装、触屏移动/开火/换枪、成功与失败结算走通；arm64 真机触屏待下载者首轮补验。
+- 本地最新 APK：`Puffport-v0.7.0.apk`（Android arm64，42.07 MB，versionCode 12，SHA-256 `bc8f4d80c58e7d22bf4a65646d53738035b03148132ea8e744e4ae29ac628cc4`）
+- 当前 Android 验收状态：本地门禁、16:9 与严格 20:9 布局探针通过；arm64 真机触屏与 TalkBack 待下载者补验。
+
+## v0.7.0：页面与 UI 全面优化
+
+- 首页、准备、HUD、背包、结算、图鉴、说明、暂停与退出确认统一视觉层级和状态表达。
+- 主 CTA/稀有度文字对比度、弹窗焦点陷阱、HUD 可访问操作、设置开关与背包返回行为全面修复。
+- 标准/大字、16:9/严格 2400×1080、运行时切换、安全区和动态 HUD 状态纳入门禁。
 
 ## v0.6.0：Design Review 全面修复
 
@@ -141,20 +147,20 @@ python tools\audio_gen.py
 # keystore.properties
 
 # 一键：导入资产 → 全部门禁 → 导出签名 APK → 校验 → 根目录 Puffport-v<版本>.apk
-powershell -ExecutionPolicy Bypass -File .\tools\build.ps1 -VersionCode 9
+powershell -ExecutionPolicy Bypass -File .\tools\build.ps1 -VersionCode 12
 ```
 
-构建脚本只使用本地流程，**没有 GitHub Actions**。APK 固定命名为 `Puffport-v<version>.apk`，签名证书 `CN=Puffport`，包名 `com.sctale.puffport`。v0.6.0 使用 `-VersionCode 9`。
+构建脚本只使用本地流程，**没有 GitHub Actions**。APK 固定命名为 `Puffport-v<version>.apk`，签名证书 `CN=Puffport`，包名 `com.sctale.puffport`。v0.7.0 使用 `-VersionCode 12`。
 
 ## 测试与门禁
 
 ```powershell
-godot --headless --path . --script res://tools/verify_numbers.gd   # VERIFY_OK 498
+godot --headless --path . --script res://tools/verify_numbers.gd   # VERIFY_OK 497
 godot --headless --path . --script res://tests/sim_headless.gd     # SIM_OK 20 局
 godot --headless --path . --script res://tests/weapons_headless.gd # WEAPONS_OK 8 把
-godot --headless --path . --script res://tests/systems_headless.gd # SYSTEMS_OK 103
+godot --headless --path . --script res://tests/systems_headless.gd # SYSTEMS_OK 107
 godot --headless --path . --script res://tests/flow_headless.gd    # FLOW_OK 48
-godot --headless --path . --script res://tools/design_audit.gd     # DESIGN_OK 17
+godot --headless --path . --script res://tools/design_audit.gd     # DESIGN_OK 29
 python tools\content_check.py                                     # CONTENT_OK 37
 python tools\shot_check.py                                        # SHOT_OK 15
 godot --headless --path . --script res://tools/art_report.gd      # ART_OK 8

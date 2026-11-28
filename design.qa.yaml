@@ -33,6 +33,66 @@ screens:
     command: godot --path . -- --shot=pause
     viewport: [1280, 720]
     artifact: docs/shots/ui_pause.png
+  prep_details:
+    command: godot --path . -- --shot=prep_details
+    viewport: [1280, 720]
+    artifact: docs/shots/ui_prep_details.png
+  settings:
+    command: godot --path . -- --shot=settings
+    viewport: [1280, 720]
+    artifact: docs/shots/ui_settings.png
+  exit_confirm:
+    command: godot --path . -- --shot=exit_confirm
+    viewport: [1280, 720]
+    artifact: docs/shots/ui_exit_confirm.png
+  range:
+    command: godot --path . -- --shot=range
+    viewport: [1280, 720]
+    artifact: docs/shots/ui_range.png
+  fail:
+    command: godot --path . -- --shot=fail
+    viewport: [1280, 720]
+    artifact: docs/shots/ui_fail.png
+  chase:
+    command: godot --path . -- --shot=chase
+    viewport: [1280, 720]
+    artifact: docs/shots/ui_chase.png
+  return:
+    command: godot --path . -- --shot=return
+    viewport: [1280, 720]
+    artifact: docs/shots/ui_return.png
+  atrium:
+    command: godot --path . -- --shot=atrium
+    viewport: [1280, 720]
+    artifact: docs/shots/ui_atrium.png
+  tower:
+    command: godot --path . -- --shot=tower
+    viewport: [1280, 720]
+    artifact: docs/shots/ui_tower.png
+  hud_focus:
+    command: godot --path . -- --shot=hud_focus
+    viewport: [1280, 720]
+    artifact: docs/shots/ui_hud_focus.png
+  hud_low_ammo:
+    command: godot --path . -- --shot=hud_low_ammo
+    viewport: [1280, 720]
+    artifact: docs/shots/ui_hud_low_ammo.png
+  hud_reload:
+    command: godot --path . -- --shot=hud_reload
+    viewport: [1280, 720]
+    artifact: docs/shots/ui_hud_reload.png
+  hud_charge:
+    command: godot --path . -- --shot=hud_charge
+    viewport: [1280, 720]
+    artifact: docs/shots/ui_hud_charge.png
+  hud_dash:
+    command: godot --path . -- --shot=hud_dash
+    viewport: [1280, 720]
+    artifact: docs/shots/ui_hud_dash.png
+  hud_toast:
+    command: godot --path . -- --shot=hud_toast
+    viewport: [1280, 720]
+    artifact: docs/shots/ui_hud_toast.png
 accessibility:
   mode: manual-godot
   checks:

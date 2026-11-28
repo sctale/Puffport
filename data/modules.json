@@ -61,7 +61,7 @@
     {
       "id": "bubble",
       "name": "泡泡网",
-      "short": "罩住",
+      "short": "泡泡网",
       "color": "#9EE7D6",
       "desc": "罩住前方 4 米的机器人 4 秒，冷却 6 秒。",
       "cooldown": 6.0,

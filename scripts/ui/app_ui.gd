@@ -40,6 +40,11 @@ var home_motion_button: Button
 var home_text_button: Button
 var home_primary_button: Button
 var home_collection_button: Button
+var home_settings_button: Button
+var settings_panel: PanelContainer
+var settings_sound_button: Button
+var settings_motion_button: Button
+var settings_text_button: Button
 var collection_panel: PanelContainer
 var collection_grid: GridContainer
 var collection_progress_label: Label
@@ -62,6 +67,7 @@ var prep_cards: Array[PuffWeaponCard] = []
 var prep_module_buttons: Array[Dictionary] = []
 var prep_tool_buttons: Array[Dictionary] = []
 var prep_grid: GridContainer
+var prep_grid_hint_label: Label
 var prep_active_slot := 0
 var current_loadout: Dictionary = {}
 
@@ -100,6 +106,7 @@ var result_items_title: Label
 var result_empty: Label
 var overlay_panels: Array[Control] = []
 var _overlay_stack: Array[Dictionary] = []
+var _focus_backup: Dictionary = {}
 var sound_enabled := true
 var pending_bag_sim: PuffRunSim
 var _last_root_size := Vector2.ZERO
@@ -148,6 +155,7 @@ func _ready() -> void:
 	_build_home()
 	_build_prep()
 	_build_pause_panel()
+	_build_settings_panel()
 	_build_exit_confirm_panel()
 	_build_bag_panel()
 	_build_info_panel()
@@ -246,9 +254,8 @@ func handle_system_back() -> bool:
 			_resume_from_pause()
 			return true
 		if kind == "bag":
-			# 满包选择是主状态，不能关闭后丢失待选物资。
-			_show_overlay(panel, kind, 0.6)
-			bag_back_requested.emit()
+			# 返回等于“先放着并继续”，避免同一选择面板反复打开。
+			_bag_pick("drop")
 			return true
 		if kind == "result":
 			return false
@@ -276,8 +283,7 @@ func _label(text: String, size_value: Variant, ink: String = PuffTheme.INK, bold
 
 
 func _rarity_ink(hex: String) -> String:
-	var c := PuffTheme.color(hex)
-	return c.darkened(0.32).to_html() if c.get_luminance() > 0.56 else hex
+	return PuffTheme.accessible_ink(hex, PuffDesignTokens.color("surface"), 4.5)
 
 
 func _spacer(height: float) -> Control:
@@ -328,6 +334,7 @@ func _build_home() -> void:
 	var scroll := ScrollContainer.new()
 	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_AUTO
+	scroll.follow_focus = true
 	scroll.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	margin.add_child(scroll)
@@ -353,7 +360,7 @@ func _build_home() -> void:
 	brand.add_child(_pill("无内购", PuffDesignTokens.color("surface_mint").to_html(), PuffDesignTokens.color("success").to_html()))
 
 	box.add_child(_spacer(4))
-	var title := _label("泡泡港回收队", "heading_md", PuffDesignTokens.color("ink").to_html(), true)
+	var title := _label("泡泡港回收队", "display_lg", PuffDesignTokens.color("ink").to_html(), true)
 	box.add_child(title)
 	var subtitle := PuffTheme.make_label("带上豆豆，拿核心，赶在巨像醒来前返航。", "body_sm", PuffDesignTokens.color("ink_soft").to_html(), false)
 	subtitle.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
@@ -375,7 +382,7 @@ func _build_home() -> void:
 	home_primary_button.pressed.connect(func() -> void: start_requested.emit())
 	box.add_child(home_primary_button)
 	var secondary := HBoxContainer.new()
-	secondary.add_theme_constant_override("separation", 8)
+	secondary.add_theme_constant_override("separation", 10)
 	box.add_child(secondary)
 	var info_button := PuffTheme.make_button("玩法", PuffDesignTokens.color("primary").to_html(), false, "button_sm", 68)
 	info_button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -386,18 +393,11 @@ func _build_home() -> void:
 	home_collection_button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	home_collection_button.pressed.connect(show_collection)
 	secondary.add_child(home_collection_button)
-	home_sound_button = PuffTheme.make_button("声音", PuffDesignTokens.color("primary").to_html(), false, "button_sm", 68)
-	home_sound_button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	home_sound_button.pressed.connect(_on_sound_pressed)
-	secondary.add_child(home_sound_button)
-	home_motion_button = PuffTheme.make_button("动效", PuffDesignTokens.color("primary").to_html(), false, "button_sm", 68)
-	home_motion_button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	home_motion_button.pressed.connect(_on_motion_pressed)
-	secondary.add_child(home_motion_button)
-	home_text_button = PuffTheme.make_button("大字", PuffDesignTokens.color("primary").to_html(), false, "button_sm", 68)
-	home_text_button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	home_text_button.pressed.connect(_on_text_pressed)
-	secondary.add_child(home_text_button)
+	home_settings_button = PuffTheme.make_button("设置", PuffDesignTokens.color("primary").to_html(), false, "button_sm", 68)
+	home_settings_button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	home_settings_button.accessibility_description = "打开声音、减少动画和大字设置"
+	home_settings_button.pressed.connect(show_settings)
+	secondary.add_child(home_settings_button)
 	box.add_child(_expander())
 
 	var best_card := PanelContainer.new()
@@ -443,7 +443,7 @@ func _build_prep() -> void:
 	var outer := PanelContainer.new()
 	outer.position = Vector2(28, 4)
 	outer.size = Vector2(1224, 700)
-	outer.add_theme_stylebox_override("panel", _translucent_style("#FFF8E8", 0.975, "#E3CAA6", 1, 30, true))
+	outer.add_theme_stylebox_override("panel", _translucent_style(PuffDesignTokens.color("surface_warm").to_html(), 0.975, PuffDesignTokens.color("border_warm").to_html(), 1, PuffDesignTokens.radius("xl", 32), true))
 	prep_screen.add_child(outer)
 	var margin := MarginContainer.new()
 	puff_margins(margin, 22, 8, 22, 8)
@@ -477,6 +477,7 @@ func _build_prep() -> void:
 	var main_scroll := ScrollContainer.new()
 	main_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	main_scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_AUTO
+	main_scroll.follow_focus = true
 	main_scroll.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	main_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	box.add_child(main_scroll)
@@ -504,6 +505,8 @@ func _build_prep() -> void:
 	left.add_child(left_title_row)
 	var left_hint := _label("点卡片，装入当前槽位", "body_sm", PuffDesignTokens.color("ink_soft").to_html(), false)
 	left.add_child(left_hint)
+	prep_grid_hint_label = _label("共 8 把 · 下滑查看更多", "caption", PuffDesignTokens.color("success").to_html(), true)
+	left.add_child(prep_grid_hint_label)
 	prep_grid = GridContainer.new()
 	prep_grid.columns = 4
 	prep_grid.add_theme_constant_override("h_separation", 8)
@@ -520,7 +523,7 @@ func _build_prep() -> void:
 	left.add_child(_label("手枪备弹无限；配装可先试射。", "caption", PuffDesignTokens.color("ink_soft").to_html(), false))
 	left.add_child(_spacer(4))
 	var hero_card := PanelContainer.new()
-	hero_card.add_theme_stylebox_override("panel", PuffTheme.stylebox("#FFF8E9", "#E2D4B9", 1, 16, false, 0))
+	hero_card.add_theme_stylebox_override("panel", PuffTheme.stylebox(PuffDesignTokens.color("surface_warm").to_html(), PuffDesignTokens.color("border").to_html(), 1, PuffDesignTokens.radius("md", 16), false, 0))
 	left.add_child(hero_card)
 	var hero_margin := MarginContainer.new()
 	puff_margins(hero_margin, 16, 10, 16, 10)
@@ -528,9 +531,9 @@ func _build_prep() -> void:
 	var hero_box := VBoxContainer.new()
 	hero_box.add_theme_constant_override("separation", 2)
 	hero_margin.add_child(hero_box)
-	prep_role_label = _label("", 17, PuffTheme.TEAL, true)
+	prep_role_label = _label("", "body_sm", PuffTheme.TEAL, true)
 	hero_box.add_child(prep_role_label)
-	prep_desc_label = _label("", 14, PuffTheme.INK_SOFT, false)
+	prep_desc_label = _label("", "caption", PuffTheme.INK_SOFT, false)
 	prep_desc_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	hero_box.add_child(prep_desc_label)
 	left.add_child(_expander())
@@ -540,7 +543,7 @@ func _build_prep() -> void:
 	right_panel.custom_minimum_size = Vector2(400, 0)
 	right_panel.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	right_panel.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	right_panel.add_theme_stylebox_override("panel", _translucent_style("#F1FBF4", 1.0, "#CFE4D4", 1, 20, false))
+	right_panel.add_theme_stylebox_override("panel", _translucent_style(PuffDesignTokens.color("surface_mint").to_html(), 1.0, PuffDesignTokens.color("border_strong").to_html(), 1, PuffDesignTokens.radius("lg", 24), false))
 	main_row.add_child(right_panel)
 	var right_margin := MarginContainer.new()
 	puff_margins(right_margin, 14, 12, 14, 12)
@@ -561,7 +564,7 @@ func _build_prep() -> void:
 	prep_summary_label = _label("", "caption", PuffDesignTokens.color("ink_soft").to_html(), false)
 	right_box.add_child(prep_summary_label)
 	var icon_card := PanelContainer.new()
-	icon_card.add_theme_stylebox_override("panel", PuffTheme.stylebox("#EAF7F1", "#CFE4D4", 1, 18, false, 10))
+	icon_card.add_theme_stylebox_override("panel", PuffTheme.stylebox(PuffDesignTokens.color("surface_mint").to_html(), PuffDesignTokens.color("border_strong").to_html(), 1, PuffDesignTokens.radius("md", 16), false, 10))
 	right_box.add_child(icon_card)
 	prep_weapon_icon = PuffWeaponIcon.new()
 	prep_weapon_icon.custom_minimum_size = Vector2(300, 104)
@@ -572,6 +575,7 @@ func _build_prep() -> void:
 	prep_details_button.pressed.connect(func() -> void:
 		prep_details_box.visible = not prep_details_box.visible
 		prep_details_button.text = "收起" if prep_details_box.visible else "改装"
+		PuffTheme.sync_button_accessibility(prep_details_button, "改装详情已展开，按下收起" if prep_details_box.visible else "改装详情已收起，按下展开")
 	)
 	right_box.add_child(prep_details_button)
 	prep_details_box = VBoxContainer.new()
@@ -607,7 +611,7 @@ func _build_prep() -> void:
 		tool_row.add_child(button)
 		prep_tool_buttons.append({"button": button, "tool": tool})
 	var stats_card := PanelContainer.new()
-	stats_card.add_theme_stylebox_override("panel", PuffTheme.stylebox("#FFF8E9", "#E2D4B9", 1, 14, false, 0))
+	stats_card.add_theme_stylebox_override("panel", PuffTheme.stylebox(PuffDesignTokens.color("surface_warm").to_html(), PuffDesignTokens.color("border").to_html(), 1, PuffDesignTokens.radius("sm", 12), false, 0))
 	prep_details_box.add_child(stats_card)
 	var stats_margin := MarginContainer.new()
 	puff_margins(stats_margin, 12, 8, 12, 8)
@@ -621,7 +625,7 @@ func _build_prep() -> void:
 	stats_box.add_child(prep_stats_label)
 	right_box.add_child(_spacer(2))
 	var goal_card := PanelContainer.new()
-	goal_card.add_theme_stylebox_override("panel", PuffTheme.stylebox("#EAF7F1", "", 0, 14, false, 0))
+	goal_card.add_theme_stylebox_override("panel", PuffTheme.stylebox(PuffDesignTokens.color("surface_mint").to_html(), "", 0, PuffDesignTokens.radius("sm", 12), false, 0))
 	right_box.add_child(goal_card)
 	var goal_margin := MarginContainer.new()
 	puff_margins(goal_margin, 12, 7, 12, 7)
@@ -689,7 +693,7 @@ func _short_module_text(module_id: String) -> String:
 
 func _short_tool_text(tool_id: String) -> String:
 	match tool_id:
-		"bubble": return "护盾"
+		"bubble": return "泡泡网"
 		"sonic": return "推开"
 		"magnet": return "吸取"
 		_: return ""
@@ -783,7 +787,7 @@ func _refresh_prep() -> void:
 		var w: Dictionary = weapons.get(id, {})
 		var selected := i == prep_active_slot
 		prep_slot_tabs[i].text = ("✓ " if selected else "") + ("主 · " if i == 0 else "副 · ") + str(w.get("name", ""))
-		prep_slot_tabs[i].accessibility_description = "%s，%s" % ["主武器槽" if i == 0 else "副武器槽", "已选中" if selected else "按下切换"]
+		PuffTheme.sync_button_accessibility(prep_slot_tabs[i], "%s，%s，当前武器 %s" % ["主武器槽" if i == 0 else "副武器槽", "已选中" if selected else "按下切换", str(w.get("name", ""))])
 		_style_tab(prep_slot_tabs[i], selected)
 	prep_mode_chip.text = "当前：主武器" if prep_active_slot == 0 else "当前：副武器"
 	prep_summary_label.text = "%s · %s" % [str(wdata.get("name", "")), str(wdata.get("class", ""))]
@@ -810,14 +814,14 @@ func _refresh_prep() -> void:
 		var slot := str(module.get("slot", "part"))
 		var selected := str(weapon_slot.get(slot, "")) == str(module.get("id", ""))
 		button.text = ("✓ " if selected else "") + str(button.get_meta("base_text", ""))
-		button.accessibility_description = "%s，%s" % [str(module.get("name", "")), "已安装" if selected else "按下安装"]
+		PuffTheme.sync_button_accessibility(button, "%s，%s" % [str(module.get("name", "")), "已安装" if selected else "按下安装"])
 		_style_chip(button, selected, str(module.get("color", PuffTheme.TEAL)))
 	for entry in prep_tool_buttons:
 		var tool: Dictionary = entry["tool"]
 		var button: Button = entry["button"]
 		var selected := str(current_loadout.get("tool", "bubble")) == str(tool.get("id", ""))
 		button.text = ("✓ " if selected else "") + str(button.get_meta("base_text", ""))
-		button.accessibility_description = "%s，%s" % [str(tool.get("name", "")), "已选择" if selected else "按下选择"]
+		PuffTheme.sync_button_accessibility(button, "%s，%s" % [str(tool.get("name", "")), "已选择" if selected else "按下选择"])
 		_style_chip(button, selected, str(tool.get("color", PuffTheme.TEAL)))
 	var a: Dictionary = weapons.get(primary, {})
 	var b: Dictionary = weapons.get(secondary, {})
@@ -924,24 +928,30 @@ func set_sound_enabled(value: bool) -> void:
 
 
 func _refresh_setting_buttons() -> void:
+	var sound_text := "声音：开" if sound_enabled else "声音：关"
+	var sound_desc := "声音已开启，按下关闭" if sound_enabled else "声音已关闭，按下开启"
+	var motion_text := "减少动画：开" if PuffAccessibility.reduced_motion else "减少动画：关"
+	var motion_desc := "减少动画已开启，按下恢复动效" if PuffAccessibility.reduced_motion else "减少动画已关闭，按下关闭脉冲、呼吸和闪烁"
+	var text_text := "大字：开" if PuffAccessibility.large_text else "大字：关"
+	var text_desc := "大字号已开启，按下恢复" if PuffAccessibility.large_text else "大字号已关闭，按下放大文字"
 	if home_sound_button != null:
-		home_sound_button.text = "声音" if sound_enabled else "✓静音"
-		home_sound_button.accessibility_description = "声音已开启，按下关闭" if sound_enabled else "声音已关闭，按下开启"
+		home_sound_button.text = sound_text
+		PuffTheme.sync_button_accessibility(home_sound_button, sound_desc)
 	if pause_sound_button != null:
-		pause_sound_button.text = "声音" if sound_enabled else "✓静音"
-		pause_sound_button.accessibility_description = home_sound_button.accessibility_description if home_sound_button != null else "切换声音"
+		pause_sound_button.text = sound_text
+		PuffTheme.sync_button_accessibility(pause_sound_button, sound_desc)
 	if home_motion_button != null:
-		home_motion_button.text = "✓动效" if PuffAccessibility.reduced_motion else "动效"
-		home_motion_button.accessibility_description = "减少动画已开启，按下恢复动效" if PuffAccessibility.reduced_motion else "减少动画已关闭，按下关闭脉冲、呼吸和闪烁"
+		home_motion_button.text = motion_text
+		PuffTheme.sync_button_accessibility(home_motion_button, motion_desc)
 	if pause_motion_button != null:
-		pause_motion_button.text = home_motion_button.text if home_motion_button != null else ("✓动效" if PuffAccessibility.reduced_motion else "动效")
-		pause_motion_button.accessibility_description = home_motion_button.accessibility_description if home_motion_button != null else "切换减少动画"
+		pause_motion_button.text = motion_text
+		PuffTheme.sync_button_accessibility(pause_motion_button, motion_desc)
 	if home_text_button != null:
-		home_text_button.text = "✓大字" if PuffAccessibility.large_text else "大字"
-		home_text_button.accessibility_description = "大字号已开启，按下恢复" if PuffAccessibility.large_text else "大字号已关闭，按下放大文字"
+		home_text_button.text = text_text
+		PuffTheme.sync_button_accessibility(home_text_button, text_desc)
 	if pause_text_button != null:
-		pause_text_button.text = home_text_button.text if home_text_button != null else ("✓大字" if PuffAccessibility.large_text else "大字")
-		pause_text_button.accessibility_description = home_text_button.accessibility_description if home_text_button != null else "切换大字号"
+		pause_text_button.text = text_text
+		PuffTheme.sync_button_accessibility(pause_text_button, text_desc)
 
 
 func _on_motion_pressed() -> void:
@@ -983,6 +993,7 @@ func _build_pause_panel() -> void:
 	var scroll := ScrollContainer.new()
 	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_AUTO
+	scroll.follow_focus = true
 	scroll.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	margin.add_child(scroll)
@@ -1017,6 +1028,39 @@ func _build_pause_panel() -> void:
 	_refresh_setting_buttons()
 
 
+func _build_settings_panel() -> void:
+	settings_panel = _make_overlay_panel(Vector2(560, 520), PuffDesignTokens.color("surface_warm").to_html())
+	var margin := MarginContainer.new()
+	puff_margins(margin, 28, 24, 28, 24)
+	settings_panel.add_child(margin)
+	var box := VBoxContainer.new()
+	box.add_theme_constant_override("separation", 10)
+	margin.add_child(box)
+	box.add_child(_label("设置", "heading_lg", PuffDesignTokens.color("ink").to_html(), true))
+	box.add_child(_label("声音、动画和字号都只保存在本机。", "body_sm", PuffDesignTokens.color("ink_soft").to_html(), false))
+	settings_sound_button = PuffTheme.make_button("声音：开", PuffDesignTokens.color("primary").to_html(), false, "button_md", 68)
+	settings_sound_button.pressed.connect(_on_sound_pressed)
+	box.add_child(settings_sound_button)
+	settings_motion_button = PuffTheme.make_button("减少动画：关", PuffDesignTokens.color("primary").to_html(), false, "button_md", 68)
+	settings_motion_button.pressed.connect(_on_motion_pressed)
+	box.add_child(settings_motion_button)
+	settings_text_button = PuffTheme.make_button("大字：关", PuffDesignTokens.color("primary").to_html(), false, "button_md", 68)
+	settings_text_button.pressed.connect(_on_text_pressed)
+	box.add_child(settings_text_button)
+	box.add_child(_expander())
+	var done := PuffTheme.make_button("完成", PuffDesignTokens.color("coral_action").to_html(), true, "button_md", 68)
+	done.pressed.connect(_close_top_overlay)
+	box.add_child(done)
+	home_sound_button = settings_sound_button
+	home_motion_button = settings_motion_button
+	home_text_button = settings_text_button
+	_refresh_setting_buttons()
+
+
+func show_settings() -> void:
+	_show_overlay(settings_panel, "settings", 0.58)
+
+
 func _build_exit_confirm_panel() -> void:
 	exit_confirm_panel = _make_overlay_panel(Vector2(480, 380), PuffDesignTokens.color("surface").to_html())
 	var margin := MarginContainer.new()
@@ -1025,6 +1069,7 @@ func _build_exit_confirm_panel() -> void:
 	var scroll := ScrollContainer.new()
 	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_AUTO
+	scroll.follow_focus = true
 	scroll.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	margin.add_child(scroll)
@@ -1035,12 +1080,12 @@ func _build_exit_confirm_panel() -> void:
 	box.add_child(_label("结束本局？", "heading_md", PuffDesignTokens.color("ink").to_html(), true))
 	box.add_child(_label("当前进度不会保存。", "body_sm", PuffDesignTokens.color("ink_soft").to_html(), false))
 	box.add_child(_spacer(8))
-	var cancel := PuffTheme.make_button("继续本局", PuffDesignTokens.color("primary").to_html(), false, "button_md", 68)
+	var cancel := PuffTheme.make_button("继续本局", PuffDesignTokens.color("coral_action").to_html(), true, "button_md", 68)
 	cancel.accessibility_description = "取消结束，回到暂停页"
 	cancel.pressed.connect(_cancel_exit)
 	box.add_child(cancel)
-	var confirm := PuffTheme.make_button("结束", PuffDesignTokens.color("coral_action").to_html(), true, "button_md", 68)
-	confirm.accessibility_description = "确认结束本局并返回港口"
+	var confirm := PuffTheme.make_button("结束", PuffDesignTokens.color("danger").to_html(), false, "button_md", 68)
+	confirm.accessibility_description = "确认结束本局并返回港口，当前进度不会保存"
 	confirm.pressed.connect(_confirm_exit)
 	box.add_child(confirm)
 
@@ -1078,6 +1123,7 @@ func _build_bag_panel() -> void:
 	var scroll := ScrollContainer.new()
 	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_AUTO
+	scroll.follow_focus = true
 	scroll.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	layout.add_child(scroll)
@@ -1116,14 +1162,14 @@ func _build_bag_panel() -> void:
 	var slot_row := HBoxContainer.new()
 	slot_row.add_theme_constant_override("separation", 4)
 	box.add_child(slot_row)
-	var bag_caption := _label("背包", 13, PuffTheme.INK_SOFT, true)
+	var bag_caption := _label("背包", "caption", PuffTheme.INK_SOFT, true)
 	bag_caption.custom_minimum_size.x = 36
 	slot_row.add_child(bag_caption)
 	for i in 6:
 		var slot := _make_bag_slot()
 		slot_row.add_child(slot)
 		bag_slot_nodes.append(slot)
-	var partner_caption := _label("豆豆", 13, PuffTheme.INK_SOFT, true)
+	var partner_caption := _label("豆豆", "caption", PuffTheme.INK_SOFT, true)
 	partner_caption.custom_minimum_size.x = 40
 	slot_row.add_child(partner_caption)
 	for i in 2:
@@ -1157,15 +1203,15 @@ func _build_bag_panel() -> void:
 func _make_bag_slot() -> PanelContainer:
 	var slot := PanelContainer.new()
 	slot.custom_minimum_size = Vector2(31, 27)
-	slot.add_theme_stylebox_override("panel", PuffTheme.stylebox("#FFF6E1", "#D8C9AC", 1, 7, false, 0))
+	slot.add_theme_stylebox_override("panel", PuffTheme.stylebox(PuffDesignTokens.color("surface_warm").to_html(), PuffDesignTokens.color("border").to_html(), 1, PuffDesignTokens.radius("xs", 8), false, 0))
 	return slot
 
 
 func _refresh_bag_slots(inv: PuffInventory, partner: PuffInventory) -> void:
 	for slot in bag_slot_nodes:
-		slot.add_theme_stylebox_override("panel", PuffTheme.stylebox("#FFF6E1", "#D8C9AC", 1, 7, false, 0))
+		slot.add_theme_stylebox_override("panel", PuffTheme.stylebox(PuffDesignTokens.color("surface_warm").to_html(), PuffDesignTokens.color("border").to_html(), 1, PuffDesignTokens.radius("xs", 8), false, 0))
 	for slot in bag_partner_slot_nodes:
-		slot.add_theme_stylebox_override("panel", PuffTheme.stylebox("#FFF6E1", "#D8C9AC", 1, 7, false, 0))
+		slot.add_theme_stylebox_override("panel", PuffTheme.stylebox(PuffDesignTokens.color("surface_warm").to_html(), PuffDesignTokens.color("border").to_html(), 1, PuffDesignTokens.radius("xs", 8), false, 0))
 	var cursor := 0
 	for item in inv.items:
 		var slots := maxi(1, int(item.get("slots", 1)))
@@ -1188,7 +1234,10 @@ func _inventory_summary(inv: PuffInventory, capacity: int) -> String:
 	var names: Array[String] = []
 	for item in inv.items:
 		names.append(str(item.get("name", "物资")))
-	return "背包 %d/%d：%s" % [inv.used_slots(), capacity, "、".join(names) if not names.is_empty() else "空"]
+	var lines: Array[String] = []
+	for i in range(0, names.size(), 2):
+		lines.append("、".join(names.slice(i, mini(names.size(), i + 2))))
+	return "背包 %d/%d：%s" % [inv.used_slots(), capacity, "\n".join(lines) if not lines.is_empty() else "空"]
 
 
 func show_bag_prompt(run_sim: PuffRunSim) -> void:
@@ -1213,20 +1262,26 @@ func show_bag_prompt(run_sim: PuffRunSim) -> void:
 	if bag_swap_button.disabled:
 		bag_swap_button.text = "还差 %d 格" % int(plan.get("need", 0))
 		bag_swap_detail.text = "核心不能丢；放不下就先留着。"
+		PuffTheme.sync_button_accessibility(bag_swap_button, "还差 %d 格，核心不能丢，放不下就先留着" % int(plan.get("need", 0)))
 	elif plan_entries.is_empty():
 		bag_swap_button.text = "收进背包"
 		bag_swap_detail.text = "拿后 %d/%d 格。" % [run_sim.inventory.used_slots() + slots, run_sim.inventory.capacity]
+		PuffTheme.sync_button_accessibility(bag_swap_button, "收进背包，拿后 %d/%d 格" % [run_sim.inventory.used_slots() + slots, run_sim.inventory.capacity])
 	else:
 		var names: Array[String] = []
 		for item in plan_entries:
 			names.append(str(item.get("name", "物资")))
-		bag_swap_button.text = "换下「%s」" % names[0] if names.size() == 1 else "换下 %d 件" % names.size()
+		var freed := int(plan.get("freed", 0))
+		bag_swap_button.text = "换下 %d 件，腾 %d 格" % [names.size(), freed]
 		bag_swap_detail.text = "会放下：%s" % "、".join(names)
+		PuffTheme.sync_button_accessibility(bag_swap_button, "换下 %d 件，腾出 %d 格。会放下：%s" % [names.size(), freed, "、".join(names)])
 	bag_partner_button.disabled = not run_sim.can_partner_take_pending()
 	if bag_partner_button.disabled:
 		bag_partner_button.text = "豆豆没空位"
+		PuffTheme.sync_button_accessibility(bag_partner_button, "豆豆没空位，当前物资交给豆豆会超容量")
 	else:
 		bag_partner_button.text = "交给豆豆 %d/2" % run_sim.partner_inventory.used_slots()
+		PuffTheme.sync_button_accessibility(bag_partner_button, "交给豆豆，当前 %d/2 格" % run_sim.partner_inventory.used_slots())
 	run_hud.set_bag_open(true)
 	run_hud.set_enabled(false)
 	_show_overlay(bag_panel, "bag", 0.6)
@@ -1238,7 +1293,7 @@ func _bag_pick(mode: String) -> void:
 
 
 func _build_info_panel() -> void:
-	info_panel = _make_overlay_panel(Vector2(1040, 680), "#FFF8E8")
+	info_panel = _make_overlay_panel(Vector2(1040, 680), PuffDesignTokens.color("surface_warm").to_html())
 	var margin := MarginContainer.new()
 	puff_margins(margin, 30, 24, 30, 24)
 	info_panel.add_child(margin)
@@ -1248,6 +1303,7 @@ func _build_info_panel() -> void:
 	var scroll := ScrollContainer.new()
 	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_AUTO
+	scroll.follow_focus = true
 	scroll.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	layout.add_child(scroll)
@@ -1262,10 +1318,11 @@ func _build_info_panel() -> void:
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", 12)
 	box.add_child(row)
-	row.add_child(_info_step("1", "收集", "靠近发光物资自动拾取。背包 6 格，豆豆 2 格。", PuffDesignTokens.color("surface").to_html()))
-	row.add_child(_info_step("2", "开火", "选 2 把枪。自动瞄准；护盾机器人绕侧或推开。", PuffDesignTokens.color("surface_mint").to_html()))
+	row.add_child(_info_step("1", "探索", "靠近发光物资自动拾取。背包 6 格，豆豆 2 格。", PuffDesignTokens.color("surface").to_html()))
+	row.add_child(_info_step("2", "开路", "选 2 把枪。自动瞄准；护盾机器人绕侧或推开。", PuffDesignTokens.color("surface_mint").to_html()))
 	row.add_child(_info_step("3", "返航", "核心在右下塔。带回后到左上门站 2.5 秒。", PuffDesignTokens.color("surface").to_html()))
 	box.add_child(_spacer(4))
+	box.add_child(_label("下滑查看操作说明", "caption", PuffDesignTokens.color("success").to_html(), true))
 	var controls := _label("触屏：左摇杆移动，右侧开火、冲刺、换枪、工具。
 键盘：WASD/方向键，空格冲刺，J 开火，Q 换枪，E 工具，R 换弹，Esc 暂停。", "caption", PuffDesignTokens.color("ink_soft").to_html(), false)
 	controls.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
@@ -1280,7 +1337,7 @@ func _build_info_panel() -> void:
 func _info_step(number: String, title: String, body: String, bg: String) -> PanelContainer:
 	var panel := PanelContainer.new()
 	panel.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	panel.add_theme_stylebox_override("panel", PuffTheme.stylebox(bg, "#E3D2B5", 1, 18, false, 0))
+	panel.add_theme_stylebox_override("panel", PuffTheme.stylebox(bg, PuffDesignTokens.color("border").to_html(), 1, PuffDesignTokens.radius("md", 16), false, 0))
 	var margin := MarginContainer.new()
 	puff_margins(margin, 16, 14, 16, 14)
 	panel.add_child(margin)
@@ -1302,7 +1359,7 @@ func show_info() -> void:
 
 
 func _build_result_panel() -> void:
-	result_panel = _make_overlay_panel(Vector2(1020, 680), "#FFF8E8")
+	result_panel = _make_overlay_panel(Vector2(1020, 680), PuffDesignTokens.color("surface_warm").to_html())
 	var margin := MarginContainer.new()
 	puff_margins(margin, 28, 24, 28, 22)
 	result_panel.add_child(margin)
@@ -1312,6 +1369,7 @@ func _build_result_panel() -> void:
 	var main_scroll := ScrollContainer.new()
 	main_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	main_scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_AUTO
+	main_scroll.follow_focus = true
 	main_scroll.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	main_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	box.add_child(main_scroll)
@@ -1343,21 +1401,23 @@ func _build_result_panel() -> void:
 	badge_row.add_theme_constant_override("separation", 8)
 	left.add_child(badge_row)
 	result_badge_panel = PanelContainer.new()
-	result_badge_panel.add_theme_stylebox_override("panel", PuffTheme.stylebox("#E7F7EF", "#B7D8C4", 1, 12, false, 0))
+	result_badge_panel.add_theme_stylebox_override("panel", PuffTheme.stylebox(PuffDesignTokens.color("surface_mint").to_html(), PuffDesignTokens.color("border_strong").to_html(), 1, PuffDesignTokens.radius("sm", 12), false, 0))
 	var badge_margin := MarginContainer.new()
 	puff_margins(badge_margin, 10, 3, 10, 3)
 	result_badge_panel.add_child(badge_margin)
 	result_badge = _label("新纪录", "caption", PuffDesignTokens.color("success").to_html(), true)
 	badge_margin.add_child(result_badge)
 	badge_row.add_child(result_badge_panel)
-	var stat_row := HBoxContainer.new()
-	stat_row.add_theme_constant_override("separation", 6)
+	var stat_row := GridContainer.new()
+	stat_row.columns = 2
+	stat_row.add_theme_constant_override("h_separation", 6)
+	stat_row.add_theme_constant_override("v_separation", 6)
 	left.add_child(stat_row)
-	for caption in ["击败", "命中率", "剩余", "带回"]:
+	for caption in ["击败", "命中率", "剩余时间", "带回种类"]:
 		var stat_pill := PanelContainer.new()
-		stat_pill.custom_minimum_size = Vector2(87, 58)
+		stat_pill.custom_minimum_size = Vector2(170, 58)
 		stat_pill.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		stat_pill.add_theme_stylebox_override("panel", PuffTheme.stylebox("#F2E9D6", "#E2D4B9", 1, 14, false, 0))
+		stat_pill.add_theme_stylebox_override("panel", PuffTheme.stylebox(PuffDesignTokens.color("surface_soft").to_html(), PuffDesignTokens.color("border").to_html(), 1, PuffDesignTokens.radius("sm", 12), false, 0))
 		var stat_margin := MarginContainer.new()
 		puff_margins(stat_margin, 8, 5, 8, 5)
 		stat_pill.add_child(stat_margin)
@@ -1379,7 +1439,7 @@ func _build_result_panel() -> void:
 	left.add_child(result_new_label)
 	left.add_child(_spacer(2))
 	var best_note := PanelContainer.new()
-	best_note.add_theme_stylebox_override("panel", PuffTheme.stylebox("#E7F7EF", "", 0, 16, false, 0))
+	best_note.add_theme_stylebox_override("panel", PuffTheme.stylebox(PuffDesignTokens.color("surface_mint").to_html(), "", 0, PuffDesignTokens.radius("md", 16), false, 0))
 	left.add_child(best_note)
 	var best_margin := MarginContainer.new()
 	puff_margins(best_margin, 14, 10, 14, 10)
@@ -1433,7 +1493,7 @@ func show_result(result: Dictionary, best_before: int = 0) -> void:
 	if success:
 		result_message.text = "平安返航，物资已登记。"
 	elif reason == "pursuit":
-		result_message.text = "巨像追上了，保住 %d 件物资。" % carried_count
+		result_message.text = "%d 件普通物资已保住，核心下次再带回来。" % carried_count
 	elif reason == "shields":
 		result_message.text = "豆豆拉你们返航，保住 %d 件物资。" % carried_count
 	else:
@@ -1542,7 +1602,7 @@ func _result_item(item: Dictionary) -> PanelContainer:
 	var panel := PanelContainer.new()
 	panel.custom_minimum_size = Vector2(226, 62)
 	var rarity_color := str(item.get("rarity_color", "#E4D3B8"))
-	panel.add_theme_stylebox_override("panel", PuffTheme.stylebox("#F2E9D6", rarity_color, 2, 14, false, 0))
+	panel.add_theme_stylebox_override("panel", PuffTheme.stylebox(PuffDesignTokens.color("surface_soft").to_html(), rarity_color, 2, PuffDesignTokens.radius("sm", 12), false, 0))
 	var margin := MarginContainer.new()
 	puff_margins(margin, 10, 7, 10, 7)
 	panel.add_child(margin)
@@ -1558,13 +1618,13 @@ func _result_item(item: Dictionary) -> PanelContainer:
 	text_box.add_theme_constant_override("separation", 0)
 	text_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	row.add_child(text_box)
-	text_box.add_child(_label(str(item.get("name", "")), 15, PuffTheme.INK, true))
-	text_box.add_child(_label("%s · %d 分" % [str(item.get("rarity_name", "普通")), int(item.get("value", 0))], 12, _rarity_ink(rarity_color), false))
+	text_box.add_child(_label(str(item.get("name", "")), "body_sm", PuffTheme.INK, true))
+	text_box.add_child(_label("%s · %d 分" % [str(item.get("rarity_name", "普通")), int(item.get("value", 0))], "caption", _rarity_ink(rarity_color), false))
 	return panel
 
 
 func _build_collection_panel() -> void:
-	collection_panel = _make_overlay_panel(Vector2(1020, 680), "#FFF8E8")
+	collection_panel = _make_overlay_panel(Vector2(1020, 680), PuffDesignTokens.color("surface_warm").to_html())
 	var margin := MarginContainer.new()
 	puff_margins(margin, 28, 20, 28, 18)
 	collection_panel.add_child(margin)
@@ -1583,7 +1643,7 @@ func _build_collection_panel() -> void:
 	collection_progress_bar = ProgressBar.new()
 	collection_progress_bar.custom_minimum_size = Vector2(0, 12)
 	collection_progress_bar.show_percentage = false
-	collection_progress_bar.add_theme_stylebox_override("background", PuffTheme.stylebox("#E8DCC6", "", 0, 6, false, 0))
+	collection_progress_bar.add_theme_stylebox_override("background", PuffTheme.stylebox(PuffDesignTokens.color("surface_soft").to_html(), "", 0, PuffDesignTokens.radius("xs", 8), false, 0))
 	var fill_style := PuffTheme.stylebox(PuffTheme.TEAL, "", 0, 6, false, 0)
 	collection_progress_bar.add_theme_stylebox_override("fill", fill_style)
 	box.add_child(collection_progress_bar)
@@ -1596,6 +1656,7 @@ func _build_collection_panel() -> void:
 	var scroll := ScrollContainer.new()
 	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_AUTO
+	scroll.follow_focus = true
 	scroll.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	box.add_child(scroll)
@@ -1654,7 +1715,7 @@ func _collection_card(item: Dictionary, count: int) -> PanelContainer:
 	var rarity_color := str(item.get("rarity_color", "#A8C7B5"))
 	var card := PanelContainer.new()
 	card.custom_minimum_size = Vector2(425, 76)
-	card.add_theme_stylebox_override("panel", PuffTheme.stylebox("#F4EAD6", rarity_color if found else "#D9CCB2", 2 if found else 1, 16, false, 0))
+	card.add_theme_stylebox_override("panel", PuffTheme.stylebox(PuffDesignTokens.color("surface_soft").to_html(), rarity_color if found else PuffDesignTokens.color("border").to_html(), 2 if found else 1, PuffDesignTokens.radius("md", 16), false, 0))
 	var margin := MarginContainer.new()
 	puff_margins(margin, 10, 6, 10, 6)
 	card.add_child(margin)
@@ -1671,7 +1732,7 @@ func _collection_card(item: Dictionary, count: int) -> PanelContainer:
 		var unknown := PanelContainer.new()
 		unknown.custom_minimum_size = Vector2(48, 48)
 		unknown.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-		unknown.add_theme_stylebox_override("panel", PuffTheme.stylebox("#E8DCC6", "#D1C3A8", 1, 14, false, 0))
+		unknown.add_theme_stylebox_override("panel", PuffTheme.stylebox(PuffDesignTokens.color("surface_soft").to_html(), PuffDesignTokens.color("border").to_html(), 1, PuffDesignTokens.radius("sm", 12), false, 0))
 		var q := _label("?", "heading_md", PuffDesignTokens.color("ink_soft").to_html(), true)
 		q.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		q.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
@@ -1687,7 +1748,7 @@ func _collection_card(item: Dictionary, count: int) -> PanelContainer:
 		info.add_child(_label(str(item.get("desc", "")), "caption", PuffDesignTokens.color("ink_soft").to_html(), false))
 	else:
 		info.add_child(_label("继续探索回收港", "caption", PuffDesignTokens.color("ink_soft").to_html(), false))
-	var value := _label(("%d 分" % int(item.get("value", 0))) if found else "?", "body_sm", PuffDesignTokens.color("success").to_html() if found else PuffDesignTokens.color("ink_soft").to_html(), true)
+	var value := _label(("%d 分" % int(item.get("value", 0))) if found else "", "body_sm", PuffDesignTokens.color("success").to_html() if found else PuffDesignTokens.color("ink_soft").to_html(), true)
 	value.custom_minimum_size.x = 58
 	value.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	row.add_child(value)
@@ -1701,7 +1762,7 @@ func _make_overlay_panel(panel_size: Vector2, bg: String) -> PanelContainer:
 	panel.custom_minimum_size = safe_size
 	panel.size = safe_size
 	panel.position = (DESIGN - safe_size) * 0.5
-	panel.add_theme_stylebox_override("panel", _translucent_style(bg, 0.985, "#E3CAAB", 1, 30, true))
+	panel.add_theme_stylebox_override("panel", _translucent_style(bg, 0.985, PuffDesignTokens.color("border_warm").to_html(), 1, PuffDesignTokens.radius("xl", 32), true))
 	overlay_design.add_child(panel)
 	overlay_panels.append(panel)
 	return panel
@@ -1734,6 +1795,7 @@ func _show_overlay(panel: Control, kind: String = "", dim_alpha: float = 0.6) ->
 		run_hud.visible = false
 	elif run_hud.visible:
 		run_hud.set_enabled(false)
+	_disable_background_focus()
 	call_deferred("_relayout")
 	call_deferred("_finalize_overlay_layout", panel)
 	call_deferred("_focus_first_button", panel)
@@ -1758,6 +1820,7 @@ func _close_top_overlay() -> void:
 		panel.visible = false
 	if _overlay_stack.is_empty():
 		overlay_host.visible = false
+		_restore_background_focus()
 		_restore_focus(entry.get("focus") as Control)
 	else:
 		var top: Dictionary = _overlay_stack.back()
@@ -1774,10 +1837,31 @@ func _hide_overlay() -> void:
 	for panel in overlay_panels:
 		panel.visible = false
 	_overlay_stack.clear()
+	_restore_background_focus()
 	if _result_fx_layer != null and is_instance_valid(_result_fx_layer):
 		_result_fx_layer.queue_free()
 		_result_fx_layer = null
 	_restore_focus(restore)
+
+
+func _disable_background_focus() -> void:
+	if root == null or overlay_host == null:
+		return
+	for node in root.find_children("*", "Button", true, false):
+		var button := node as Button
+		if button == null or overlay_host.is_ancestor_of(button):
+			continue
+		if not _focus_backup.has(button):
+			_focus_backup[button] = button.focus_mode
+		button.focus_mode = Control.FOCUS_NONE
+
+
+func _restore_background_focus() -> void:
+	for key in _focus_backup:
+		var button := key as Button
+		if is_instance_valid(button):
+			button.focus_mode = int(_focus_backup[key])
+	_focus_backup.clear()
 
 
 func _focus_first_button(container: Node) -> void:

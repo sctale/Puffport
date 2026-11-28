@@ -429,6 +429,9 @@ func _run_shot() -> void:
 		"collection":
 			open_home()
 			ui.show_collection()
+		"settings":
+			open_home()
+			ui.show_settings()
 		"keyart":
 			_shot_keyart()
 		"prep":
@@ -445,6 +448,28 @@ func _run_shot() -> void:
 		"range":
 			var lo := PuffLoadout.new(PuffData.default_loadout()).to_dict()
 			start_run(lo, true)
+		"hud_focus":
+			start_run(PuffData.default_loadout(), false)
+			ui.run_hud.action_buttons["fire"].grab_focus()
+		"hud_low_ammo":
+			start_run(PuffData.default_loadout(), false)
+			sim.current_weapon_state()["mag"] = 1
+		"hud_reload":
+			start_run(PuffData.default_loadout(), false)
+			sim.current_weapon_state()["mag"] = 0
+			sim.current_weapon_state()["reserve"] = 30
+			sim.request_reload()
+		"hud_charge":
+			var charge_loadout := PuffLoadout.new(PuffData.default_loadout()).to_dict()
+			charge_loadout["weapons"][0]["id"] = "rail"
+			start_run(charge_loadout, false)
+			sim.current_weapon_state()["charge"] = 0.65
+		"hud_dash":
+			start_run(PuffData.default_loadout(), false)
+			sim.player["dash_cd"] = 0.65
+		"hud_toast":
+			start_run(PuffData.default_loadout(), false)
+			ui.push_toast("豆豆已收好物资，拿到能量核心后沿箭头返回码头。", "#FFF3D6", 10.0)
 		"run":
 			start_run(PuffData.default_loadout(), false)
 		"chase":

@@ -11,15 +11,19 @@ colors:
   surface: "#FFF9E9"
   surface-elevated: "#FFFCF2"
   surface-mint: "#EAF7F1"
+  surface-warm: "#FFF8E8"
+  surface-soft: "#F4EAD6"
   mint: "#9EE7D6"
   coral-action: "#F28C7A"
   coral-text: "#A94738"
+  on-action: "#173C3A"
   gold-action: "#FFD166"
   gold-text: "#7A5112"
   danger: "#A63D32"
   success: "#1F6F5F"
   warning: "#7A5112"
   hairline: "#D8C9AC"
+  border-warm: "#E3CAA6"
   focus: "#FFD166"
 typography:
   display-lg:
@@ -205,6 +209,8 @@ Puffport 是面向 8–12 岁儿童的原创低模 2.5D 搜集返航游戏。视
 - `{components.button-secondary}`：返回、设置、次要操作；禁用态不得捕获焦点。
 - `{components.card-weapon}`：选中时显示“✓ 主/✓ 副”形状徽章，不能只靠边框颜色。
 - `{components.dialog}`：打开时聚焦首个动作，关闭后恢复原焦点；返回键关闭最上层。
+- 弹窗打开时背景控件退出焦点链；嵌套弹窗关闭后回到下层原焦点。
+- HUD 绘制型热区必须同时有真实可聚焦控件、可访问名称和可见焦点环。
 - `{components.hud-objective}`：目标、下一步和距离同卡显示；不与其他提示重叠。
 - `{components.meter}`：轨道高度至少 12px，并显示数值或文字，不只靠颜色长度。
 - `{components.toast}`：短句、单事件、不堆叠；关键提示同时提供静态形状。
