@@ -53,24 +53,13 @@ static func color(hex: String, fallback: Color = Color.WHITE) -> Color:
 
 
 static func font_size(value: Variant, fallback_role: String = "body_md") -> int:
-	var requested: float = float(PuffDesignTokens.font_size(fallback_role, 24.0, PuffAccessibility.large_text))
+	var requested := float(PuffDesignTokens.font_size(fallback_role, 24.0, PuffAccessibility.large_text))
 	if value is String:
 		requested = float(PuffDesignTokens.font_size(str(value), requested, PuffAccessibility.large_text))
 	else:
-		# 旧调用传入具体字号时，仍优先匹配最近的字号 token；未登记的小字号只做大字缩放。
-		var base := float(value)
-		var typography: Dictionary = PuffDesignTokens.data().get("typography", {})
-		var matched_role := ""
-		var matched_distance := INF
-		for role in typography:
-			var distance := absf(float(typography[role]) - base)
-			if distance < matched_distance:
-				matched_distance = distance
-				matched_role = str(role)
-		if matched_role != "" and matched_distance <= 2.0:
-			requested = float(PuffDesignTokens.font_size(matched_role, base, PuffAccessibility.large_text))
-		elif PuffAccessibility.large_text:
-			requested *= 1.25
+		# 裸字号只按原值缩放，不再误兜底到 body_md；门禁会阻止新增裸字号。
+		requested = float(value) * (1.25 if PuffAccessibility.large_text else 1.0)
+		push_warning("PuffTheme.font_size: 请使用字号 token，不要传裸数字 %s" % str(value))
 	return maxi(18, int(round(requested)))
 
 
@@ -165,17 +154,17 @@ static func _button_style(accent: String, brightness: float, filled: bool, disab
 		var bg := accent_color.lightened(0.04) if brightness >= 1.0 else accent_color.darkened(0.08)
 		if brightness > 1.0:
 			bg = accent_color.lightened(0.08)
-		var box := stylebox(bg.to_html(), "", 0, PuffDesignTokens.radius("md", 16), true, int(PuffDesignTokens.spacing("md", 16)))
-		box.content_margin_top += int(PuffDesignTokens.spacing("sm", 12))
-		box.content_margin_bottom += int(PuffDesignTokens.spacing("sm", 12))
+		var box := stylebox(bg.to_html(), "", 0, PuffDesignTokens.radius("md", 16), true, int(PuffDesignTokens.spacing("xs", 8)))
+		box.content_margin_top += int(PuffDesignTokens.spacing("xxs", 4))
+		box.content_margin_bottom += int(PuffDesignTokens.spacing("xxs", 4))
 		if brightness < 1.0:
 			# 按压时内容下沉、底色变暗，不依赖颜色单独传达状态。
 			box.content_margin_top += int(PuffDesignTokens.spacing("xxs", 4))
 			box.content_margin_bottom = maxi(0, box.content_margin_bottom - int(PuffDesignTokens.spacing("xxs", 4)))
 		return box
-	var box := stylebox(token_color("surface").to_html(), accent_color.darkened(0.12).to_html(), 2, PuffDesignTokens.radius("md", 16), false, int(PuffDesignTokens.spacing("md", 16)))
-	box.content_margin_top += int(PuffDesignTokens.spacing("sm", 12))
-	box.content_margin_bottom += int(PuffDesignTokens.spacing("sm", 12))
+	var box := stylebox(token_color("surface").to_html(), accent_color.darkened(0.12).to_html(), 2, PuffDesignTokens.radius("md", 16), false, int(PuffDesignTokens.spacing("xs", 8)))
+	box.content_margin_top += int(PuffDesignTokens.spacing("xxs", 4))
+	box.content_margin_bottom += int(PuffDesignTokens.spacing("xxs", 4))
 	if brightness > 1.0:
 		box.bg_color = token_color("surface_elevated")
 	elif brightness < 1.0:

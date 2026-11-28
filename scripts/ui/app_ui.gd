@@ -23,12 +23,14 @@ signal large_text_changed(enabled: bool)
 signal exit_run_confirmed
 
 const DESIGN := Vector2(1280, 720)
+const AccessibilityBridge = preload("res://scripts/ui/accessibility_bridge.gd")
 
 var root: Control
 var design_root: Control
 var overlay_host: Control
 var overlay_design: Control
 var overlay_dim: ColorRect
+var accessibility_bridge: Control
 var run_hud: PuffRunHud
 
 var home_component: PuffHomeScreen
@@ -99,6 +101,12 @@ func _ready() -> void:
 	root.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	root.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(root)
+	accessibility_bridge = AccessibilityBridge.new()
+	accessibility_bridge.name = "AccessibilityBridge"
+	accessibility_bridge.mouse_filter = Control.MOUSE_FILTER_PASS
+	accessibility_bridge.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	root.add_child(accessibility_bridge)
+	accessibility_bridge.update_requested.connect(_flush_accessibility_elements)
 	PuffTheme.apply_theme(root)
 	_build_vignette()
 	design_root = Control.new()
@@ -117,6 +125,52 @@ func _ready() -> void:
 	show_home({})
 	call_deferred("_relayout")
 	get_viewport().size_changed.connect(_relayout)
+
+
+func _ensure_overlay_element(panel: Control) -> RID:
+	var element_id := panel.get_meta("accessibility_element_id", RID()) as RID
+	if element_id.is_valid():
+		return element_id
+	if not AccessibilityServer.is_supported():
+		return RID()
+	var window_root := AccessibilityServer.get_window_root(get_viewport().get_window_id())
+	if not window_root.is_valid():
+		return RID()
+	element_id = AccessibilityServer.create_sub_element(window_root, AccessibilityServer.ROLE_DIALOG, -1)
+	if element_id.is_valid():
+		panel.set_meta("accessibility_element_id", element_id)
+		panel.set_meta("accessibility_element_pending", false)
+		panel.set_meta("accessibility_element_pending_free", false)
+		# 名称/描述/边界只能在 NOTIFICATION_ACCESSIBILITY_UPDATE 内更新，
+		# 这里只创建元素，属性更新交给 bridge 驱动的 _flush_accessibility_elements。
+		print("A11Y_ELEMENT %s id=%s" % [panel.name, element_id])
+	return element_id
+
+
+func _flush_accessibility_elements() -> void:
+	if not AccessibilityServer.is_supported():
+		return
+	for panel in overlay_panels:
+		if panel == null:
+			continue
+		var element_id := panel.get_meta("accessibility_element_id", RID()) as RID
+		if not panel.is_visible_in_tree():
+			if element_id.is_valid() and bool(panel.get_meta("accessibility_element_pending_free", false)):
+				AccessibilityServer.free_element(element_id)
+				panel.set_meta("accessibility_element_id", RID())
+				panel.set_meta("accessibility_element_pending", false)
+				panel.set_meta("accessibility_element_pending_free", false)
+			continue
+		if bool(panel.get_meta("accessibility_element_pending", false)) and not element_id.is_valid():
+			element_id = _ensure_overlay_element(panel)
+		if not element_id.is_valid():
+			continue
+		panel.set_meta("accessibility_element_pending", false)
+		panel.set_meta("accessibility_element_pending_free", false)
+		AccessibilityServer.update_set_role(element_id, AccessibilityServer.ROLE_DIALOG)
+		AccessibilityServer.update_set_name(element_id, panel.accessibility_name)
+		AccessibilityServer.update_set_description(element_id, panel.accessibility_description)
+		AccessibilityServer.update_set_bounds(element_id, panel.get_global_rect())
 
 
 func _build_vignette() -> void:
@@ -288,6 +342,10 @@ func _relayout() -> void:
 	overlay_design.scale = Vector2(factor, factor)
 	overlay_design.position = offset
 	for panel in overlay_panels:
+		if panel == exit_confirm_panel:
+			# 声明尺寸跟随真实内容最小高度，避免大字模式被强制压回 300。
+			panel.custom_minimum_size = Vector2(480, 0)
+			panel.custom_minimum_size = Vector2(480, maxf(300.0, panel.get_combined_minimum_size().y))
 		panel.reset_size()
 		panel.size = panel.custom_minimum_size
 		panel.position = (DESIGN - panel.size) * 0.5
@@ -522,9 +580,35 @@ func _make_overlay_panel(panel_size: Vector2, bg: String) -> PanelContainer:
 	return panel
 
 
+func _configure_overlay_accessibility(panel: Control, kind: String) -> void:
+	var names := {
+		"pause": "暂停菜单",
+		"exit_confirm": "结束本局确认",
+		"bag": "背包满，选择物资",
+		"info": "玩法说明",
+		"result": "本局结算",
+		"collection": "回收图鉴",
+	}
+	var dialog_name := str(names.get(kind, panel.name))
+	panel.accessibility_name = dialog_name
+	panel.accessibility_description = dialog_name
+	panel.set_meta("accessibility_role", AccessibilityServer.ROLE_DIALOG)
+	panel.set_meta("accessibility_modal", true)
+	panel.set_meta("accessibility_element_pending", true)
+	panel.set_meta("accessibility_element_pending_free", false)
+	var controls: Array[NodePath] = []
+	for node in panel.find_children("*", "Button", true, false):
+		var button := node as Button
+		if button != null and button.visible and button.focus_mode != Control.FOCUS_NONE:
+			controls.append(panel.get_path_to(button))
+	panel.set("accessibility_controls_nodes", controls)
+	_ensure_overlay_element(panel)
+
+
 func _show_overlay(panel: Control, kind: String = "", dim_alpha: float = 0.6) -> void:
 	if panel == null:
 		return
+	_configure_overlay_accessibility(panel, kind)
 	if _overlay_stack.is_empty() or (_overlay_stack.back().get("panel") as Control) != panel:
 		_overlay_stack.append({"panel": panel, "kind": kind, "focus": get_viewport().gui_get_focus_owner()})
 	for item in overlay_panels:
@@ -545,6 +629,8 @@ func _show_overlay(panel: Control, kind: String = "", dim_alpha: float = 0.6) ->
 		var panel_tween := create_tween().set_parallel(true)
 		panel_tween.tween_property(panel, "modulate:a", 1.0, PuffDesignTokens.motion("standard", 0.16))
 		panel_tween.tween_property(panel, "scale", Vector2.ONE, PuffDesignTokens.motion("standard", 0.16)).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+	if panel == exit_confirm_panel:
+		exit_component.set_run_data(run_hud.sim)
 	if kind == "result":
 		run_hud.visible = false
 	elif run_hud.visible:
@@ -564,6 +650,13 @@ func _finalize_overlay_layout(panel: Control) -> void:
 	panel.position = (DESIGN - panel.size) * 0.5
 
 
+func _release_overlay_accessibility(panel: Control) -> void:
+	if panel == null:
+		return
+	panel.set_meta("accessibility_element_pending", false)
+	panel.set_meta("accessibility_element_pending_free", true)
+
+
 func _close_top_overlay() -> void:
 	if _overlay_stack.is_empty():
 		_hide_overlay()
@@ -572,6 +665,7 @@ func _close_top_overlay() -> void:
 	var panel := entry.get("panel") as Control
 	if panel != null:
 		panel.visible = false
+		_release_overlay_accessibility(panel)
 	if _overlay_stack.is_empty():
 		overlay_host.visible = false
 		_restore_background_focus()
@@ -590,6 +684,7 @@ func _hide_overlay() -> void:
 	overlay_host.visible = false
 	for panel in overlay_panels:
 		panel.visible = false
+		_release_overlay_accessibility(panel)
 	_overlay_stack.clear()
 	_restore_background_focus()
 	if _result_fx_layer != null and is_instance_valid(_result_fx_layer):

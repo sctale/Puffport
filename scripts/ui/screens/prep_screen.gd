@@ -23,6 +23,8 @@ var cards: Array[PuffWeaponCard] = []
 var module_buttons: Array[Dictionary] = []
 var tool_buttons: Array[Dictionary] = []
 var grid: GridContainer
+var library_scroll: ScrollContainer
+var scroll_hint: Control
 var current_loadout: Dictionary = {}
 var active_slot := 0
 
@@ -61,9 +63,9 @@ func _build() -> void:
 	var title_box := VBoxContainer.new()
 	title_box.add_theme_constant_override("separation", 0)
 	header.add_child(title_box)
-	title_label = PuffUIParts.label("选择武器", "heading_lg", PuffDesignTokens.color("ink").to_html(), true)
+	title_label = PuffUIParts.label("选择武器", "heading_md", PuffDesignTokens.color("ink").to_html(), true)
 	title_box.add_child(title_label)
-	title_box.add_child(PuffUIParts.label("主武器 + 副武器 · 点卡片装入当前槽位", "body_sm", PuffDesignTokens.color("ink_soft").to_html()))
+	title_box.add_child(PuffUIParts.label("先选主武器，再切副武器；同枪自动交换", "body_sm", PuffDesignTokens.color("ink_soft").to_html()))
 	header.add_child(PuffUIParts.h_expander())
 	best_label = PuffUIParts.label("最佳 0 分", "caption", PuffDesignTokens.color("success").to_html(), true)
 	best_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
@@ -71,7 +73,30 @@ func _build() -> void:
 	header.add_child(best_label)
 
 	var main_scroll := PuffUIParts.scroll()
+	library_scroll = main_scroll
 	box.add_child(main_scroll)
+	scroll_hint = Control.new()
+	scroll_hint.name = "LibraryScrollHint"
+	scroll_hint.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	scroll_hint.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_WIDE)
+	scroll_hint.offset_top = -24.0
+	scroll_hint.offset_bottom = 0.0
+	scroll_hint.custom_minimum_size.y = 24.0
+	add_child(scroll_hint)
+	for i in 3:
+		var fade := ColorRect.new()
+		fade.color = Color(PuffDesignTokens.color("surface_warm"), 0.18 * float(i + 1))
+		fade.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_WIDE)
+		fade.offset_top = -8.0 * float(3 - i)
+		fade.offset_bottom = 0.0
+		fade.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		scroll_hint.add_child(fade)
+	var scroll_label := PuffUIParts.label("↓ 滑动查看", "caption", PuffDesignTokens.color("primary").to_html(), true)
+	scroll_label.set_anchors_and_offsets_preset(Control.PRESET_CENTER_BOTTOM)
+	scroll_label.position = Vector2(-56, -27)
+	scroll_label.custom_minimum_size = Vector2(112, 27)
+	scroll_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	scroll_hint.add_child(scroll_label)
 	var main_row := HBoxContainer.new()
 	main_row.add_theme_constant_override("separation", 20)
 	main_row.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -92,9 +117,6 @@ func _build() -> void:
 	recommend.accessibility_description = "恢复推荐的主副武器与模块"
 	recommend.pressed.connect(_apply_recommended)
 	library_header.add_child(recommend)
-	var library_hint := PuffUIParts.label("先选主武器，再切到副武器；同枪会自动交换。", "body_sm", PuffDesignTokens.color("ink_soft").to_html())
-	library_hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	left.add_child(library_hint)
 	grid = GridContainer.new()
 	grid.columns = 4
 	grid.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
@@ -240,11 +262,20 @@ func _build() -> void:
 	hint_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	hint_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	footer.add_child(hint_label)
-	var launch := PuffUIParts.button("出发 →", PuffDesignTokens.color("coral_action").to_html(), true, "button_lg", 68)
+	var launch := PuffUIParts.button("出发 →", PuffDesignTokens.color("coral_action").to_html(), true, "button_md", 68)
 	launch.custom_minimum_size.x = 190
 	launch.accessibility_description = "使用当前主副武器、模块和工具开始回收"
 	launch.pressed.connect(_request_launch)
 	footer.add_child(launch)
+func _process(_delta: float) -> void:
+	if library_scroll == null or scroll_hint == null:
+		return
+	var bar: VScrollBar = library_scroll.get_v_scroll_bar()
+	scroll_hint.global_position = library_scroll.global_position + Vector2(0, library_scroll.size.y - 24.0)
+	scroll_hint.size = Vector2(library_scroll.size.x, 24.0)
+	scroll_hint.visible = bar.max_value > bar.min_value + 1.0 and library_scroll.scroll_vertical < bar.max_value - library_scroll.size.y - 1.0
+
+
 func set_loadout(data: Dictionary, save_data: Dictionary) -> void:
 	current_loadout = PuffLoadout.new(data).to_dict()
 	active_slot = 0

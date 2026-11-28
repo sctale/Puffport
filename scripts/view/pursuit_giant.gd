@@ -12,6 +12,10 @@ const GOLD := "#FFC24A"
 const MINT := "#7FE3D4"
 
 var body_root: Node3D
+var hull: MeshInstance3D
+var _occlusion_outline: MeshInstance3D
+var _body_meshes: Array[MeshInstance3D] = []
+var _body_visibility: Dictionary = {}
 var claw: Node3D
 var beacon: Node3D
 var eye_glow: MeshInstance3D
@@ -21,6 +25,8 @@ var search_disc: MeshInstance3D
 var jets: Array[MeshInstance3D] = []
 var bob_time := 0.0
 var was_active := false
+var _camera: Camera3D
+var _player_rig: Node3D
 
 
 func _ready() -> void:
@@ -33,7 +39,7 @@ func _build() -> void:
 	body_root.name = "Body"
 	add_child(body_root)
 	# 长条回收舱
-	var hull := PuffMeshKit.cylinder(body_root, Vector3.ZERO, 1.42, 4.8, RUST, 10, Vector3(0, 0, 90), 0.0, "Hull")
+	hull = PuffMeshKit.cylinder(body_root, Vector3.ZERO, 1.42, 4.8, RUST, 10, Vector3(0, 0, 90), 0.0, "Hull")
 	hull.scale = Vector3(1.0, 0.9, 0.88)
 	PuffMeshKit.ico(body_root, Vector3(2.28, 0.0, 0), 1.24, RUST, 0.0, "Nose")
 	PuffMeshKit.ico(body_root, Vector3(-2.28, 0.0, 0), 1.1, RUST_DARK, 0.0, "Tail")
@@ -88,10 +94,10 @@ func _build() -> void:
 	# 底部吊网
 	for i in 3:
 		PuffMeshKit.box(body_root, Vector3(-0.65 + i * 0.65, -1.28, 0.7), Vector3(0.05, 0.5, 0.05), TEAL_DARK, Vector3(0, 0, 8 - i * 8), 0.0, "NetRope")
-	# 地面元素不随漂浮身体升降；根 y=2.6 时局部 -2.58 正好贴地。
+	# 地面元素不随漂浮身体升降；根 y=3.4 时局部 -3.38 正好贴地。
 	ground_root = Node3D.new()
 	ground_root.name = "GroundContact"
-	ground_root.position.y = -2.58
+	ground_root.position.y = -3.38
 	add_child(ground_root)
 	var shadow := PuffMeshKit.shadow_blob(ground_root, Vector3(0, 0.01, 0), 2.0)
 	shadow.scale = Vector3(2.0, 1.0, 1.3)
@@ -104,9 +110,35 @@ func _build() -> void:
 	search_disc.material_override = light_mat
 	search_disc.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	PuffMeshKit.heroify(self)
+	# Compatibility 渲染器忽略 GeometryInstance3D.transparency；遮挡时切换为线框轮廓。
+	for node in body_root.find_children("*", "MeshInstance3D", true, false):
+		var mesh := node as MeshInstance3D
+		_body_meshes.append(mesh)
+		_body_visibility[mesh] = mesh.visible
+	_occlusion_outline = MeshInstance3D.new()
+	_occlusion_outline.name = "PlayerOcclusionOutline"
+	_occlusion_outline.mesh = hull.mesh
+	_occlusion_outline.transform = hull.transform
+	_occlusion_outline.scale = hull.scale * 1.04
+	var outline_mat := StandardMaterial3D.new()
+	outline_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	outline_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	outline_mat.albedo_color = Color(GOLD, 0.55)
+	outline_mat.wireframe = true
+	_occlusion_outline.material_override = outline_mat
+	_occlusion_outline.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	body_root.add_child(_occlusion_outline)
+	_occlusion_outline.visible = false
 
 
-static func follow_offset(player: Dictionary) -> Vector2:
+static func follow_offset(player: Dictionary, camera: Camera3D = null) -> Vector2:
+	if camera != null:
+		# 相机右向侧移，沿相机前向推开，保证巨像留在玩家上方。
+		var right := camera.global_transform.basis.x
+		var back := camera.global_transform.basis.z
+		var right_ground := Vector2(right.x, right.z).normalized()
+		var back_ground := Vector2(back.x, back.z).normalized()
+		return right_ground * 2.2 - back_ground * 1.8
 	var raw_dir: Variant = player.get("dir", Vector2.RIGHT)
 	var dir := raw_dir as Vector2 if raw_dir is Vector2 else Vector2(float(player.get("facing", 1.0)), 0.0)
 	if float(player.get("actual_speed", 0.0)) > 0.2:
@@ -118,7 +150,9 @@ static func follow_offset(player: Dictionary) -> Vector2:
 	return -dir.normalized() * 3.0 + Vector2(-dir.y, dir.x) * 2.0
 
 
-func update_from_sim(sim: PuffRunSim, delta: float) -> void:
+func update_from_sim(sim: PuffRunSim, delta: float, camera: Camera3D = null, player_rig: Node3D = null) -> void:
+	_camera = camera if camera != null else get_viewport().get_camera_3d()
+	_player_rig = player_rig
 	var active := sim.pursuit_active and sim.state == "playing"
 	visible = active
 	if not active:
@@ -136,12 +170,12 @@ func update_from_sim(sim: PuffRunSim, delta: float) -> void:
 		desired_dir = follow_dir
 	# 方向本身也连续插值；停下时保留最后方向，不会在左右偏移之间跳变。
 	follow_dir = follow_dir.lerp(desired_dir.normalized(), 1.0 if reduced else 1.0 - exp(-3.0 * delta)).normalized()
-	var offset := follow_offset({"dir": follow_dir, "actual_speed": 1.0})
-	var target := Vector3(player_pos.x + offset.x, 2.6, player_pos.y + offset.y)
+	var offset := follow_offset({"dir": follow_dir, "actual_speed": 1.0}, _camera)
+	var target := Vector3(player_pos.x + offset.x, 3.4, player_pos.y + offset.y)
 	if not was_active:
 		global_position = target + Vector3(-0.8, 1.2, 1.0)
 		follow_dir = desired_dir.normalized()
-		scale = Vector3.ONE * 1.3
+		scale = Vector3.ONE * 0.78
 		was_active = true
 	var speed := 1.0 if reduced else 1.0 - exp(-3.4 * delta)
 	global_position = global_position.lerp(target, speed)
@@ -159,3 +193,43 @@ func update_from_sim(sim: PuffRunSim, delta: float) -> void:
 	var gate: Dictionary = sim.level_data.get("return_gate", {})
 	var gate_pos := Vector2(float(gate.get("x", 0.0)), float(gate.get("y", 0.0)))
 	ground_root.visible = player_pos.distance_to(gate_pos) > float(sim.tuning.get("pursuit_gate_ground_clear", 7.0))
+	_update_player_occlusion_fade()
+
+
+func get_screen_bounds(camera: Camera3D) -> Rect2:
+	return _projected_bounds(body_root, camera)
+
+
+func _update_player_occlusion_fade() -> void:
+	if _camera == null or _player_rig == null:
+		return
+	var visual := _player_rig.get_node_or_null("VisualRoot") as Node3D
+	if visual == null:
+		return
+	var boss_rect := _projected_bounds(body_root, _camera)
+	var player_rect := _projected_bounds(visual, _camera)
+	var overlap := boss_rect.intersects(player_rect)
+	for mesh in _body_meshes:
+		if is_instance_valid(mesh):
+			mesh.visible = not overlap and bool(_body_visibility.get(mesh, true))
+	if _occlusion_outline != null:
+		_occlusion_outline.visible = overlap
+
+
+func _projected_bounds(root: Node3D, camera: Camera3D) -> Rect2:
+	var first := true
+	var rect := Rect2(Vector2.ZERO, Vector2.ZERO)
+	for node in root.find_children("*", "MeshInstance3D", true, false):
+		var mesh := node as MeshInstance3D
+		if not mesh.visible:
+			continue
+		var world_aabb := mesh.global_transform * mesh.get_aabb()
+		for i in 8:
+			var corner := world_aabb.get_endpoint(i)
+			var screen := camera.unproject_position(corner)
+			if first:
+				rect = Rect2(screen, Vector2.ZERO)
+				first = false
+			else:
+				rect = rect.expand(screen)
+	return rect

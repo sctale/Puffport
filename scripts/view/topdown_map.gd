@@ -6,7 +6,6 @@ extends RefCounted
 
 const CREAM := "#FFF0CE"
 const TEAL := "#2F5F5A"
-const DARK := "#1E3D43"
 const GOLD := "#FFC24A"
 const MINT := "#7FE3D4"
 const CORAL := "#F06B52"
@@ -18,6 +17,7 @@ static var blocker_visual_count := 0
 static func build(parent: Node3D, level: Dictionary, font: Font) -> Node3D:
 	var root := Node3D.new()
 	root.name = "TopdownMap"
+	root.set_meta("label_walls", level.get("walls", []))
 	parent.add_child(root)
 	blocker_visual_count = 0
 	var width := float(level.get("width", 72.0))
@@ -33,9 +33,8 @@ static func build(parent: Node3D, level: Dictionary, font: Font) -> Node3D:
 			continue
 		_build_prop(root, prop, font)
 	PuffMapDressing.build(root, level)
-	_build_zone_labels(root, level, font)
-	# navigation arrows reserved for a later pass; the minimap and signs carry wayfinding.
-	_shadows_off(root)
+	# 区名交给 HUD；地面只保留低对比色块与贴花，不再漂浮大字。
+	_configure_shadows(root)
 	return root
 
 
@@ -67,38 +66,57 @@ static func _build_floor(root: Node3D, zone: Dictionary) -> void:
 	var w := x1 - x0
 	var d := y1 - y0
 	var ground := str(zone.get("ground", "#6F9E7A"))
-	var accent := str(zone.get("accent", GOLD))
 	var floor_col := PuffMeshKit.color_of(ground)
+	var budget: Dictionary = PuffWorldLabel.budget().get("ground", {})
 	PuffMeshKit.box(root, Vector3(cx, -0.08, cz), Vector3(w - 0.08, 0.16, d - 0.08), "#" + floor_col.lightened(0.06).to_html(false), Vector3.ZERO, 0.0, "ZoneFloor")
-	# 大块地板拼缝：同色合并为一个 MultiMesh，减少静态绘制调用。
-	var step := 4.0
-	var seam := "#" + floor_col.darkened(0.13).to_html(false)
+	# 三档随机色块代替高密度直线网格；同材质盒体随后统一合批。
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 20261128 + int(hash(str(zone.get("id", "")))) % 997
+	var patch_count := maxi(6, int(w * d / 18.0))
+	var patch_colors := [
+		"#" + floor_col.darkened(0.035).to_html(false),
+		"#" + floor_col.to_html(false),
+		"#" + floor_col.lightened(0.035).to_html(false)
+	]
+	for i in patch_count:
+		var pw := rng.randf_range(1.2, 3.2)
+		var pd := rng.randf_range(0.9, 2.4)
+		var px := rng.randf_range(x0 + 0.35, maxf(x0 + 0.35, x1 - pw - 0.35))
+		var pz := rng.randf_range(y0 + 0.35, maxf(y0 + 0.35, y1 - pd - 0.35))
+		PuffMeshKit.box(root, Vector3(px + pw * 0.5, 0.003, pz + pd * 0.5), Vector3(pw, 0.006, pd), patch_colors[i % 3], Vector3(0, rng.randf_range(-4.0, 4.0), 0), 0.0, "FloorColorPatch")
+	# 只有 8 m 主缝，宽度与色差都明显降权。
+	var step := float(budget.get("main_seam_spacing", 8.0))
+	var seam_width := float(budget.get("seam_width", 0.02))
+	var seam := "#" + floor_col.darkened(float(budget.get("seam_darken", 0.055))).to_html(false)
 	var seam_transforms: Array[Transform3D] = []
-	var nx := maxi(1, int(w / step))
-	for i in range(1, nx):
-		var px := x0 + float(i) * w / float(nx)
-		seam_transforms.append(Transform3D(Basis.from_scale(Vector3(0.035, 0.012, d - 0.4)), Vector3(px, 0.006, cz)))
-	var nz := maxi(1, int(d / step))
-	for i in range(1, nz):
-		var pz := y0 + float(i) * d / float(nz)
-		seam_transforms.append(Transform3D(Basis.from_scale(Vector3(w - 0.4, 0.012, 0.035)), Vector3(cx, 0.006, pz)))
-	PuffMeshKit.multimesh_boxes(root, seam_transforms, seam, 0.0, "FloorSeams")
+	var nx := int(floor(w / step))
+	for i in range(1, nx + 1):
+		var px := x0 + float(i) * step
+		if px < x1 - 0.2:
+			seam_transforms.append(Transform3D(Basis.from_scale(Vector3(seam_width, 0.012, d - 0.4)), Vector3(px, 0.006, cz)))
+	var nz := int(floor(d / step))
+	for i in range(1, nz + 1):
+		var pz := y0 + float(i) * step
+		if pz < y1 - 0.2:
+			seam_transforms.append(Transform3D(Basis.from_scale(Vector3(w - 0.4, 0.012, seam_width)), Vector3(cx, 0.006, pz)))
+	var seam_node := PuffMeshKit.multimesh_boxes(root, seam_transforms, seam, 0.0, "FloorMainSeams")
+	if seam_node != null:
+		seam_node.set_meta("main_seam_spacing", step)
+		seam_node.set_meta("seam_width", seam_width)
+		seam_node.set_meta("seam_darken", float(budget.get("seam_darken", 0.055)))
+	# 低对比污渍贴花，避免地板只剩“缝”这一种结构信号。
+	for i in 2:
+		var stain := PuffMeshKit.ico(root, Vector3(rng.randf_range(x0 + 1.0, x1 - 1.0), 0.012, rng.randf_range(y0 + 1.0, y1 - 1.0)), 0.55 + i * 0.18, "#554B3E", 0.0, "FloorStainDecal")
+		stain.material_override = PuffMeshKit.material("#554B3E", 0.0, true, true)
+		stain.scale = Vector3(1.6 + i * 0.4, 0.025, 0.8 + i * 0.25)
+		stain.rotation.y = rng.randf_range(0.0, TAU)
 
 
 static func _build_floor_language(root: Node3D, zone: Dictionary) -> void:
 	# 五个分区各自的“地面语言”，避免全图都是一块同色地板。
 	var id := str(zone.get("id", ""))
-	var x0 := float(zone.get("x0", 0.0)); var x1 := float(zone.get("x1", 1.0))
-	var y0 := float(zone.get("y0", 0.0)); var y1 := float(zone.get("y1", 1.0))
-	var w := x1 - x0
-	var d := y1 - y0
-	var cx := (x0 + x1) * 0.5
-	var cz := (y0 + y1) * 0.5
-	var ink := "#4A3830"
 	match id:
 		"dock":
-			for i in range(1, maxi(2, int(w / 1.25))):
-				PuffMeshKit.box(root, Vector3(x0 + float(i) * 1.25, 0.014, cz), Vector3(0.035, 0.012, d - 0.7), "#6E4B36", Vector3.ZERO, 0.0, "DockPlankSeam")
 			for pos in [Vector3(13.4, 0.03, 16.8), Vector3(7.2, 0.03, 19.2)]:
 				var torus := TorusMesh.new()
 				torus.inner_radius = 0.34
@@ -116,24 +134,16 @@ static func _build_floor_language(root: Node3D, zone: Dictionary) -> void:
 			for i in 3:
 				PuffMeshKit.box(root, Vector3(15.2, 0.016, 11.8 + i * 0.26), Vector3(3.6, 0.012, 0.1), "#F0A15E", Vector3.ZERO, 0.15, "DockPaint")
 		"loft":
-			for i in range(1, maxi(2, int(d / 1.4))):
-				PuffMeshKit.box(root, Vector3(cx, 0.014, y0 + float(i) * 1.4), Vector3(w - 0.8, 0.012, 0.035), "#416B52", Vector3.ZERO, 0.0, "LoftBoardSeam")
 			PuffMeshKit.cylinder(root, Vector3(9.0, 0.022, 38.6), 2.3, 0.018, "#D9A08C", 24, Vector3.ZERO, 0.0, "LoftPlaymat")
 			PuffMeshKit.cylinder(root, Vector3(9.0, 0.026, 38.6), 1.75, 0.012, "#F3D8C3", 24, Vector3.ZERO, 0.0, "LoftPlaymatInner")
 			for i in 3:
 				PuffMeshKit.box(root, Vector3(13.8 + i * 0.28, 0.08, 40.2), Vector3(0.24, 0.02, 0.32), ["#F7B2D9", "#82C4F4", "#FFD166"][i], Vector3(0, 12 * i, 0), 0.0, "LoftBook")
 		"atrium":
-			for i in range(1, maxi(2, int(w / 2.0))):
-				PuffMeshKit.box(root, Vector3(x0 + float(i) * 2.0, 0.012, cz), Vector3(0.04, 0.012, d - 0.5), "#3F6455", Vector3.ZERO, 0.0, "AtriumTileX")
-			for i in range(1, maxi(2, int(d / 2.0))):
-				PuffMeshKit.box(root, Vector3(cx, 0.012, y0 + float(i) * 2.0), Vector3(w - 0.5, 0.012, 0.04), "#3F6455", Vector3.ZERO, 0.0, "AtriumTileY")
 			# 玻璃中庭下的圆形马赛克
 			PuffMeshKit.cylinder(root, Vector3(30.0, 0.025, 22.0), 3.6, 0.018, "#C9E5D4", 28, Vector3.ZERO, 0.0, "AtriumMosaic")
 			PuffMeshKit.cylinder(root, Vector3(30.0, 0.03, 22.0), 2.7, 0.012, "#A6D6C0", 28, Vector3.ZERO, 0.0, "AtriumMosaicInner")
 			PuffMeshKit.cylinder(root, Vector3(30.0, 0.034, 22.0), 1.1, 0.01, "#7FC9B8", 20, Vector3.ZERO, 0.2, "AtriumMosaicCore")
 		"pipe":
-			for i in range(1, maxi(2, int(w / 2.4))):
-				PuffMeshKit.box(root, Vector3(x0 + float(i) * 2.4, 0.014, cz), Vector3(0.06, 0.012, d - 0.6), "#38515A", Vector3.ZERO, 0.0, "PipePlateSeam")
 			for i in 3:
 				PuffMeshKit.box(root, Vector3(48.0 + i * 1.4, 0.02, 4.2), Vector3(0.7, 0.012, 0.14), "#FFC24A", Vector3(0, -38, 0), 0.3, "PipeHazard")
 			var run := PuffMeshKit.cylinder(root, Vector3(58.0, 0.09, 16.4), 0.16, 12.0, "#7A9AA6", 8, Vector3(90, 0, 0), 0.0, "FloorPipe")
@@ -201,7 +211,7 @@ static func _build_wall(root: Node3D, wall: Dictionary) -> void:
 			_shadow_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 			_shadow_mat.albedo_color = Color(0.04, 0.12, 0.11, 0.16)
 			_shadow_mat.cull_mode = BaseMaterial3D.CULL_DISABLED
-		var sh_pos := Vector3(cx, 0.018, cz + sz * 0.5 + 0.3) if wall_along_x else Vector3(cx + sx * 0.5 + 0.3, 0.018, cz)
+		var sh_pos := Vector3(cx, 0.018, cz) + PuffMeshKit.SHADOW_GROUND_DIR * 0.3
 		var sh_size := Vector3(sx + 0.6, 0.012, 0.45) if wall_along_x else Vector3(0.45, 0.012, sz + 0.6)
 		var sh := MeshInstance3D.new()
 		var sh_mesh := BoxMesh.new()
@@ -329,43 +339,12 @@ static func _build_prop(root: Node3D, prop: Dictionary, font: Font) -> void:
 			PuffMeshKit.cylinder(root, Vector3(x, 0.55, y), 0.06, 1.1, "#5A4338", 5, Vector3.ZERO, 0.0, "SignPost")
 			var board := PuffMeshKit.box(root, Vector3(x, 1.22, y + 0.06), Vector3(1.8, 0.7, 0.12), "#E4B176", Vector3.ZERO, 0.0, "Board")
 			board.rotation_degrees.x = -12.0
-			var label := Label3D.new()
-			label.text = str(prop.get("text", "回收港"))
-			label.font = font
-			label.font_size = 64
-			label.pixel_size = 0.005
-			label.modulate = PuffMeshKit.color_of(DARK)
-			label.outline_modulate = Color(1, 0.95, 0.8, 0.9)
-			label.outline_size = 5
-			label.billboard = BaseMaterial3D.BILLBOARD_ENABLED
-			label.no_depth_test = true
-			label.position = Vector3(x, 1.45, y + 0.2)
+			var label := PuffWorldLabel.new()
+			label.name = "WorldLabel"
+			label.setup(str(prop.get("text", "回收港")), Vector3(x, 1.55, y + 0.2), font, CREAM, 40, 0.005, root.get_meta("label_walls", []))
 			root.add_child(label)
 		_:
 			PuffMeshKit.ico(root, Vector3(x, 0.35, y), 0.25, MINT, 0.0, "PropBlob")
-
-
-static func _build_zone_labels(root: Node3D, level: Dictionary, font: Font) -> void:
-	for zone in level.get("zones", []):
-		var x0 := float(zone.get("x0", 0.0)); var x1 := float(zone.get("x1", 1.0))
-		var y0 := float(zone.get("y0", 0.0)); var y1 := float(zone.get("y1", 1.0))
-		var cx := (x0 + x1) * 0.5
-		var cz := (y0 + y1) * 0.5
-		if str(zone.get("id", "")) == "dock":
-			# 码头已有实体牌，地面不再重复写区名。
-			continue
-		var label := Label3D.new()
-		label.text = str(zone.get("name", ""))
-		label.font = font
-		label.font_size = 72
-		label.pixel_size = 0.006
-		label.modulate = Color(1, 1, 1, 0.4)
-		label.outline_modulate = Color(0.15, 0.3, 0.28, 0.28)
-		label.outline_size = 3
-		label.billboard = BaseMaterial3D.BILLBOARD_ENABLED
-		label.no_depth_test = true
-		label.position = Vector3(cx, 0.18, cz)
-		root.add_child(label)
 
 
 static func _build_navigation(root: Node3D, width: float, height: float) -> void:
@@ -395,6 +374,14 @@ static func _build_navigation(root: Node3D, width: float, height: float) -> void
 			bar.rotation.y = atan2((p2 - p1).z, (p2 - p1).x)
 
 
-static func _shadows_off(root: Node) -> void:
+static func _configure_shadows(root: Node) -> void:
+	# 只关闭地板贴花、透明件与岛底石块；墙、箱、道具恢复太阳投影。
 	for node in root.find_children("*", "MeshInstance3D", true, false):
-		(node as MeshInstance3D).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		var mesh := node as MeshInstance3D
+		var n := mesh.name
+		var mat := mesh.material_override as StandardMaterial3D
+		var decorative := n.begins_with("Floor") or n.begins_with("ZoneStripe") or n.contains("Decal") \
+			or n.contains("Light") or n.contains("Glow") or n.contains("Sticker") or n == "ContactShadow" \
+			or n in ["ZoneFloor", "IslandBase", "IslandRim", "IslandRock", "EdgeCloud", "LoftPlaymat", "LoftPlaymatInner", "LoftRug", "LoftRugInner", "Puddle", "Grate", "GrateBar", "AtriumMosaic", "AtriumMosaicInner", "AtriumMosaicCore"]
+		var transparent := mat != null and mat.transparency != BaseMaterial3D.TRANSPARENCY_DISABLED
+		mesh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF if decorative or transparent else GeometryInstance3D.SHADOW_CASTING_SETTING_ON

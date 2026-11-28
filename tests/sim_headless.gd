@@ -4,45 +4,45 @@ extends SceneTree
 # 验收 token：SIM_OK runs=N
 
 const RUNS := 20
+const MIN_SUCCESS := 12
 
 
 func _init() -> void:
-	var failures: Array[String] = []
+	var success_count := 0
+	var reasons: Dictionary = {}
 	for run_index in RUNS:
 		var seed_value := 8100 + run_index
 		var outcome := _run_once(seed_value)
-		if not outcome["ok"]:
-			failures.append("seed=%d reason=%s x=%.2f y=%.2f time=%.1f shields=%d" % [
-				seed_value, outcome["reason"], outcome["x"], outcome["y"], outcome["time"], outcome["shields"]
-			])
+		if bool(outcome["ok"]):
+			success_count += 1
 		else:
-			print("SIM_RUN seed=%d state=%s score=%d kills=%d time=%.1f hash=%s" % [
-				seed_value, outcome["state"], outcome["score"], outcome["kills"], outcome["time"], outcome["hash"]
-			])
-	if failures.is_empty():
-		print("SIM_OK runs=%d" % RUNS)
+			reasons[str(outcome["reason"])] = int(reasons.get(str(outcome["reason"]), 0)) + 1
+		print("SIM_RUN seed=%d state=%s reason=%s score=%d kills=%d time=%.1f shields=%d repairs=%d damage=%d hash=%s" % [
+			seed_value, outcome["state"], outcome["reason"], outcome["score"], outcome["kills"], outcome["time"],
+			outcome["shields"], outcome["repairs"], outcome["damage_taken"], outcome["hash"]
+		])
+	if success_count >= MIN_SUCCESS:
+		print("SIM_OK runs=%d success=%d" % [RUNS, success_count])
 		quit(0)
 	else:
-		for failure in failures:
-			push_error(failure)
-		print("SIM_FAIL runs=%d failures=%d" % [RUNS, failures.size()])
+		print("SIM_FAIL runs=%d success=%d reasons=%s" % [RUNS, success_count, str(reasons)])
 		quit(1)
 
 
-func _run_once(seed_value: int) -> Dictionary:
+static func _run_once(seed_value: int) -> Dictionary:
 	var loadout := PuffData.default_loadout()
 	loadout["weapons"][0]["id"] = "rifle"
 	loadout["weapons"][1]["id"] = "lmg"
 	loadout["tool"] = "sonic"
 	var sim := PuffRunSim.new(seed_value, loadout)
-	# 手动瞄准的方向契约由 systems 测试覆盖；路线回归避免 bot 因失去自动锁敌后战斗失败。
-	sim.player["invuln"] = 999.0
+	# 真实生存回归：不注入无敌，护盾、受击无敌帧与修理包都按玩家规则运行。
 	sim.set_fire(false)
 	var max_ticks := 250 * 60
 	var last_pos := Vector2(float(sim.player["x"]), float(sim.player["y"]))
 	var stuck_ticks := 0
 	var route_index := 0
 	var had_core := false
+	var repairs := 0
 	for tick_index in max_ticks:
 		if sim.state != "playing":
 			break
@@ -83,7 +83,9 @@ func _run_once(seed_value: int) -> Dictionary:
 						sim.request_tool()
 						break
 		sim.tick()
-		sim.drain_events()
+		for ev in sim.drain_events():
+			if str(ev.get("type", "")) == "repair":
+				repairs += 1
 		var now_pos := Vector2(float(sim.player["x"]), float(sim.player["y"]))
 		if now_pos.distance_to(last_pos) < 0.0005 and float(sim.player["dash_time"]) <= 0.0:
 			stuck_ticks += 1
@@ -102,13 +104,15 @@ func _run_once(seed_value: int) -> Dictionary:
 		"y": float(sim.player["y"]),
 		"time": float(sim.time_left),
 		"shields": int(sim.player["shields"]),
+		"repairs": repairs,
+		"damage_taken": sim.damage_taken,
 		"score": int(sim.result.get("score", 0)),
 		"kills": sim.kills,
 		"hash": sim.snapshot_hash()
 	}
 
 
-func _manual_combat_input(sim: PuffRunSim, route_move: Vector2, player_pos: Vector2, at_gate: bool) -> Dictionary:
+static func _manual_combat_input(sim: PuffRunSim, route_move: Vector2, player_pos: Vector2, at_gate: bool) -> Dictionary:
 	if at_gate:
 		return {"move": Vector2.ZERO, "fire": false}
 	var nearest: Dictionary = {}

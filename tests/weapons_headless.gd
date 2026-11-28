@@ -31,14 +31,14 @@ func _run() -> void:
 			enemy["attack_cd"] = 999.0
 		_aim_at_nearest(sim)
 		sim.set_fire(true)
-		for tick in 100:
+		for tick in 360:
 			sim.tick()
 		sim.set_fire(false)
 		for tick in 40:
 			sim.tick()
 		sim.drain_events()
 		var ok := sim.shots_fired > 0 and sim.shots_hit > 0 and sim.shots_hit <= sim.shots_fired
-		print("WEAPON %-9s shots=%d hits=%d ammo=%d" % [
+		print("WEAPON %-9s shots/6s=%d hits=%d ammo=%d" % [
 			id, sim.shots_fired, sim.shots_hit, int(sim.current_weapon_state()["mag"])
 		])
 		# 视觉接缝：每把枪都必须产生自己的弹道、枪口与命中签名。

@@ -12,6 +12,11 @@ func _init() -> void:
 
 
 func _run() -> void:
+	_test_enemy_projectile_damage()
+	_test_rail_cooldown_and_charge()
+	_test_enemy_depth_and_spawns()
+	_test_gate_interrupted()
+	_test_pursuit_choice_timer()
 	_test_gate_success()
 	_test_gate_blocked()
 	_test_partner_net()
@@ -58,6 +63,200 @@ func _put_player_at_gate(sim: PuffRunSim) -> void:
 	sim.player["vy"] = 0.0
 	sim.player["last_safe"] = Vector2(float(sim.player["x"]), float(sim.player["y"]))
 	sim.player["on_ground"] = true
+
+
+func _test_enemy_projectile_damage() -> void:
+	# 玻璃墙右侧的玩家不应被墙左侧到期的敌方弹丸误伤。
+	var wall_sim := PuffRunSim.new(9400, PuffData.default_loadout(), "level_01", true)
+	_disable_enemies(wall_sim)
+	wall_sim.player["x"] = 20.0
+	wall_sim.player["y"] = 5.0
+	wall_sim.player["invuln"] = 0.0
+	var wall_shields := int(wall_sim.player["shields"])
+	wall_sim.projectiles = [{
+		"uid": 1, "owner": "enemy", "kind": "enemy_glob", "pos": Vector2(17.7, 5.0),
+		"vel": Vector2.RIGHT * 8.2, "gravity": 0.0, "radius": 0.22,
+		"aoe": 0.0, "damage": 1, "life": 2.2, "color": "#4FA8E8"
+	}]
+	wall_sim.tick()
+	_check(int(wall_sim.player["shields"]) == wall_shields, "敌方弹丸撞墙仍扣护盾")
+	_check(wall_sim.projectiles.is_empty(), "撞墙的敌方弹丸没有从模拟中移除")
+
+	# 没有撞到玩家的到期弹丸只产生视觉反馈。
+	var expiry_sim := PuffRunSim.new(9400, PuffData.default_loadout(), "level_01", true)
+	_disable_enemies(expiry_sim)
+	expiry_sim.player["invuln"] = 0.0
+	var expiry_shields := int(expiry_sim.player["shields"])
+	expiry_sim.projectiles = [{
+		"uid": 2, "owner": "enemy", "kind": "enemy_glob", "pos": Vector2(30.0, 30.0),
+		"vel": Vector2.RIGHT * 8.2, "gravity": 0.0, "radius": 0.22,
+		"aoe": 0.0, "damage": 1, "life": 0.001, "color": "#4FA8E8"
+	}]
+	expiry_sim.tick()
+	var expiry_events := expiry_sim.drain_events()
+	var saw_enemy_splash := false
+	for ev in expiry_events:
+		if str(ev.get("type", "")) == "enemy_splash":
+			saw_enemy_splash = true
+	_check(int(expiry_sim.player["shields"]) == expiry_shields, "敌方弹丸到期仍扣护盾")
+	_check(saw_enemy_splash, "敌方弹丸到期没有产生视觉事件")
+
+	# 实际 intersect 玩家碰撞盒时必须扣 1 格。
+	var hit_sim := PuffRunSim.new(9400, PuffData.default_loadout(), "level_01", true)
+	_disable_enemies(hit_sim)
+	hit_sim.player["invuln"] = 0.0
+	var hit_shields := int(hit_sim.player["shields"])
+	hit_sim.projectiles = [{
+		"uid": 3, "owner": "enemy", "kind": "enemy_glob", "pos": Vector2(float(hit_sim.player["x"]), float(hit_sim.player["y"])),
+		"vel": Vector2.RIGHT * 8.2, "gravity": 0.0, "radius": 0.22,
+		"aoe": 0.0, "damage": 1, "life": 2.2, "color": "#4FA8E8"
+	}]
+	hit_sim.tick()
+	_check(int(hit_sim.player["shields"]) == hit_shields - 1, "敌方弹丸实际命中玩家未扣护盾")
+
+
+func _test_rail_cooldown_and_charge() -> void:
+	var loadout := PuffData.default_loadout()
+	loadout["weapons"][0]["id"] = "rail"
+	var tap_sim := PuffRunSim.new(9422, loadout, "level_01", true)
+	_disable_enemies(tap_sim)
+	tap_sim.current_weapon_state()["mag"] = 999
+	for tick_index in 360:
+		tap_sim.set_fire(tick_index % 2 == 1)
+		tap_sim.tick()
+	var stats: Dictionary = tap_sim.current_stats()
+	var max_shots := int(floor(6.0 / float(stats.get("fire_interval", 0.72)) * 1.1))
+	print("RAIL_TAP shots/6s=%d limit=%d" % [tap_sim.shots_fired, max_shots])
+	_check(tap_sim.shots_fired <= max_shots, "电磁钉枪连点绕过冷却: %d 发/6s" % tap_sim.shots_fired)
+
+	var damage_sim := PuffRunSim.new(9423, loadout, "level_01", true)
+	_disable_enemies(damage_sim)
+	var target: Dictionary = damage_sim.enemies[0]
+	target["alive"] = true
+	target["health"] = 10000.0
+	target["max_health"] = 10000.0
+	target["x"] = float(damage_sim.player["x"]) + 0.7
+	target["y"] = float(damage_sim.player["y"])
+	target["speed"] = 0.0
+	target["patrol_range"] = 0.0
+	damage_sim.set_move_vec(Vector2.RIGHT)
+	damage_sim.tick()
+	damage_sim.set_move_vec(Vector2.ZERO)
+	var base_damage := float(damage_sim.current_stats().get("damage", 1.0))
+	# 零蓄力直接松手，实际伤害必须为基准的 55%。
+	damage_sim.set_fire(true)
+	damage_sim.set_fire(false)
+	damage_sim.current_weapon_state()["charge"] = 0.0
+	damage_sim.tick()
+	var tap_damage := int(target["last_damage"])
+	_check(absf(float(tap_damage) - roundf(base_damage * 0.55)) <= 1.0, "电磁钉枪零蓄力伤害不是基准 55%%")
+	# 满蓄力为基准 100%，且按射击间隔计算的 DPS 至少比点射高 20%。
+	target["health"] = 10000.0
+	damage_sim.current_weapon_state()["mag"] = 3
+	damage_sim.current_weapon_state()["cooldown"] = 0.0
+	damage_sim.set_fire(true)
+	for i in 34:
+		damage_sim.tick()
+	damage_sim.set_fire(false)
+	damage_sim.tick()
+	var full_damage := int(target["last_damage"])
+	_check(absf(float(full_damage) - roundf(base_damage)) <= 1.0, "电磁钉枪满蓄力伤害不是基准 100%%")
+	var tap_dps := base_damage * 0.55 / float(damage_sim.current_stats().get("fire_interval", 0.72))
+	var full_dps := base_damage / float(damage_sim.current_stats().get("fire_interval", 0.72))
+	_check(full_dps >= tap_dps * 1.2, "电磁钉枪满蓄力 DPS 未达到点射 1.2 倍")
+	print("RAIL_DAMAGE tap=%d full=%d tap_dps=%.1f full_dps=%.1f" % [tap_damage, full_damage, tap_dps, full_dps])
+
+
+func _test_enemy_depth_and_spawns() -> void:
+	for robot_id in PuffData.robots().keys():
+		var depth := float(PuffData.robots()[robot_id].get("depth", 0.0))
+		_check(depth >= 0.5 and depth <= 0.7, "机器人 %s 缺少 0.5–0.7 平面 depth" % robot_id)
+	var sim := PuffRunSim.new(9424)
+	_disable_enemies(sim)
+	sim.player["x"] = 68.0
+	sim.player["y"] = 2.0
+	var tracked: Dictionary = {}
+	for enemy in sim.enemies:
+		var expected_depth := float(PuffData.robots()[str(enemy["type"])].get("depth", 0.0))
+		_check(is_equal_approx(float(enemy.get("depth", 0.0)), expected_depth), "敌人 %s 没有复制平面 depth" % str(enemy["id"]))
+		var rect := sim._enemy_rect(enemy)
+		_check(sim.geometry.rect_blocked(rect).is_empty(), "敌人 %s 出生 AABB 与墙相交" % str(enemy["id"]))
+		if str(enemy["id"]) in ["e06", "e10"]:
+			tracked[str(enemy["id"])] = enemy
+		if str(enemy["id"]) == "e10":
+			_check(Vector2(float(enemy["x"]), float(enemy["y"])).is_equal_approx(Vector2(10.0, 41.5)), "e10 未移到 (10,41.5)")
+		if str(enemy["id"]) == "e04":
+			_check(float(enemy["y"]) + float(enemy["patrol_range"]) * 0.55 < 4.0, "e04 巡逻范围没有限制在 y<4")
+	for enemy_id in tracked.keys():
+		var enemy: Dictionary = tracked[enemy_id]
+		enemy["alive"] = true
+		enemy["health"] = float(enemy["max_health"])
+		var max_step := 0.0
+		for tick_index in 3600:
+			var previous := Vector2(float(enemy["x"]), float(enemy["y"]))
+			sim.tick()
+			max_step = maxf(max_step, previous.distance_to(Vector2(float(enemy["x"]), float(enemy["y"]))))
+		_check(max_step <= 0.5, "敌人 %s 60 秒巡逻出现 %.2f m 单帧跳变" % [enemy_id, max_step])
+		print("ENEMY_PATROL id=%s max_step=%.4f" % [enemy_id, max_step])
+
+
+func _test_gate_interrupted() -> void:
+	var sim := PuffRunSim.new(9425, PuffData.default_loadout())
+	_disable_enemies(sim)
+	sim.inventory.add_item(PuffData.items()["core"], "gate_interrupt_core")
+	_put_player_at_gate(sim)
+	for i in 60:
+		sim.tick()
+	sim.drain_events()
+	_check(sim.gate_inside and sim.gate_hold > 0.5, "返航门内驻留状态没有建立")
+	sim._damage_player(1, Vector2(float(sim.player["x"]) + 1.0, float(sim.player["y"])))
+	var hit_events := sim.drain_events()
+	var interrupted := 0
+	for ev in hit_events:
+		if str(ev.get("type", "")) == "gate_interrupted":
+			interrupted += 1
+	_check(sim.gate_hold == 0.0, "返航门受击后进度没有归零")
+	_check(not sim.gate_inside, "返航门受击后 gate_inside 没有复位")
+	_check(interrupted == 1, "返航门受击没有且只发一次 gate_interrupted")
+	for i in 30:
+		sim.tick()
+	var follow_events := sim.drain_events()
+	var gate_enters := 0
+	for ev in follow_events:
+		if str(ev.get("type", "")) == "gate_enter":
+			gate_enters += 1
+		if str(ev.get("type", "")) == "gate_interrupted":
+			interrupted += 1
+	_check(gate_enters == 0, "受击后同一段门内停留重复播放 gate_enter")
+	_check(interrupted == 1, "一次受击重复发送 gate_interrupted")
+	_check(sim.state == "playing" and sim.gate_hold < float(sim.tuning.get("extract_hold", 2.5)), "2.5 秒站桩被中途打断后仍直接成功")
+
+
+func _test_pursuit_choice_timer() -> void:
+	var sim := PuffRunSim.new(9426, PuffData.default_loadout())
+	_disable_enemies(sim)
+	sim.partner_inventory.add_item(PuffData.items()["core"], "choice_core")
+	sim._start_pursuit()
+	sim.awaiting_choice = true
+	var start_pos := Vector2(float(sim.player["x"]), float(sim.player["y"]))
+	var start_pursuit := float(sim.pursuit_time)
+	var start_time := float(sim.time_left)
+	sim.set_move_vec(Vector2.RIGHT)
+	sim.set_fire(true)
+	sim.request_switch()
+	sim.request_tool()
+	for i in 300:
+		sim.tick()
+	var choice_events := sim.drain_events()
+	var stomp_count := 0
+	for ev in choice_events:
+		if str(ev.get("type", "")) == "giant_stomp":
+			stomp_count += 1
+	_check(Vector2(float(sim.player["x"]), float(sim.player["y"])).is_equal_approx(start_pos), "满包面板冻结输入时玩家仍移动")
+	_check(sim.shots_fired == 0 and sim.current_weapon == 0, "满包面板没有冻结开火与切换输入")
+	_check(absf(float(sim.time_left) - (start_time - 5.0)) < 0.05, "满包面板冻结了本局计时")
+	_check(absf(float(sim.pursuit_time) - (start_pursuit - 5.0)) < 0.05, "满包面板冻结了追逐倒计时")
+	_check(stomp_count == 0, "计时压力方案仍发送会造成震屏的 giant_stomp")
 
 
 func _test_gate_success() -> void:
@@ -378,10 +577,47 @@ func _test_pending_pickup() -> void:
 		"source": "swap_fan"
 	}
 	swap_sim.awaiting_choice = true
+	var loot_before := swap_sim.loot.size()
 	var swap_dropped := swap_sim.resolve_pending("swap")
 	_check(swap_sim.inventory.used_slots() <= swap_sim.inventory.capacity, "换包后背包超容量")
 	_check(swap_sim.inventory.has_core(), "换包时丢掉了能量核心")
 	_check(swap_dropped.size() >= 2, "两格物资只腾出了一格")
+	_check(swap_sim.loot.size() == loot_before + swap_dropped.size(), "换下件数与地上新增 loot 数不一致")
+	var dropped_ids: Dictionary = {}
+	var drop_events := swap_sim.drain_events()
+	for removed in swap_dropped:
+		var found := false
+		for entry in swap_sim.loot.slice(loot_before):
+			if str(entry.get("item", "")) != str(removed.get("id", "")):
+				continue
+			found = true
+			dropped_ids[str(entry["id"])] = true
+			var drop_pos := Vector2(float(entry["x"]), float(entry["y"]))
+			_check(drop_pos.distance_to(Vector2(float(swap_sim.player["x"]), float(swap_sim.player["y"]))) <= 1.5, "换下的物资没有落在玩家 1.5m 内")
+			_check(not swap_sim.geometry.point_blocked(drop_pos, 0.0), "换下的物资落在墙里")
+		_check(found, "换下的 %s 没有进入世界 loot" % str(removed.get("id", "")))
+	var saw_drop_position := false
+	for ev in drop_events:
+		if str(ev.get("type", "")) == "dropped" and ev.get("position") is Vector2:
+			saw_drop_position = true
+	_check(saw_drop_position, "dropped 事件缺少 Vector2 position")
+	_check(dropped_ids.size() == swap_dropped.size(), "换下的物资生成了重复 loot id")
+	swap_sim.tick()
+	_check(not swap_sim.awaiting_choice, "换下物资在原地立即触发第二次满包弹窗")
+
+	# 玩家异常贴墙时，换包落点也必须搜索到安全位置。
+	swap_sim.player["x"] = 18.0
+	swap_sim.player["y"] = 5.0
+	swap_sim.pending_pickup = {
+		"entry": {"id": "swap_solar", "x": 18.0, "y": 5.0},
+		"template": PuffData.items()["solar_plate"], "source": "swap_solar"
+	}
+	swap_sim.awaiting_choice = true
+	loot_before = swap_sim.loot.size()
+	var wall_dropped := swap_sim.resolve_pending("swap")
+	_check(swap_sim.loot.size() == loot_before + wall_dropped.size(), "贴墙换包仍销毁物资")
+	for entry in swap_sim.loot.slice(loot_before):
+		_check(not swap_sim.geometry.point_blocked(Vector2(float(entry["x"]), float(entry["y"])), 0.0), "贴墙换包把物资放进了墙里")
 
 	# 只有 1 格且全是核心时，换不下就不能硬塞
 	var tight := PuffRunSim.new(9411, PuffData.default_loadout())
@@ -640,7 +876,8 @@ func _test_giant_ground_contact() -> void:
 	var giant := PuffPursuitGiant.new()
 	root.add_child(giant)
 	giant.visible = true
-	giant.global_position = Vector3(20.0, 2.6, 16.0)
+	giant.global_position = Vector3(20.0, 3.4, 16.0)
+	giant.scale = Vector3.ONE
 	_check(absf(giant.ground_root.global_position.y - 0.02) < 0.001, "巨像阴影/探照灯没有贴地")
 	var stopped: Dictionary = sim.player.duplicate(true)
 	stopped["dir"] = Vector2.LEFT

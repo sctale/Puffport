@@ -59,6 +59,19 @@ static func panel_style(bg: String, border: String = "", border_width: int = 0, 
 	return PuffTheme.stylebox(bg, border, border_width, radius, shadow, padding)
 
 
+static func setting_button(name_text: String, enabled: bool, action: String) -> Button:
+	var button := PuffUIParts.button("%s：%s %s" % [name_text, "开" if enabled else "关", "●" if enabled else "○"], PuffDesignTokens.color("success").to_html() if enabled else PuffDesignTokens.color("border").to_html(), false, "button_sm", 68)
+	var normal := button.get_theme_stylebox("normal").duplicate() as StyleBoxFlat
+	normal.bg_color = PuffDesignTokens.color("surface_mint") if enabled else PuffDesignTokens.color("surface")
+	normal.border_color = PuffDesignTokens.color("success") if enabled else PuffDesignTokens.color("border")
+	button.add_theme_stylebox_override("normal", normal)
+	button.add_theme_color_override("font_color", PuffDesignTokens.color("success") if enabled else PuffDesignTokens.color("ink_soft"))
+	button.accessibility_name = "%s：%s" % [name_text, "开" if enabled else "关"]
+	button.accessibility_description = "%s，按下%s" % [button.accessibility_name, "关闭" if enabled else "开启"]
+	button.set_meta("setting_action", action)
+	return button
+
+
 static func chip(text: String, bg: String, ink: String = "") -> PanelContainer:
 	var panel := PanelContainer.new()
 	var box := panel_style(bg, "", 0, PuffDesignTokens.radius("full", 999), false, 0)

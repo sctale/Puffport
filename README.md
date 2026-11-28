@@ -10,10 +10,19 @@
 
 ## 下载
 
-- GitHub Releases：https://github.com/sctale/Puffport/releases/tag/v0.7.2
+- GitHub Releases：https://github.com/sctale/Puffport/releases/tag/v0.8.0
 - SCTale 工坊下载页：https://pocket-workshop-oepevwxacy6.qoder.zone/#puffport
-- 本地最新 APK：`Puffport-v0.7.2.apk`（Android arm64，42.08 MB，versionCode 14，SHA-256 `5d180622cb527ae1abeed0e48d3ddc4ffc636071d153ea38b63f87d6dadb03a7`）
-- 当前 Android 验收状态：本地门禁、16:9 与严格 20:9 布局探针通过；arm64 真机触屏与 TalkBack 待下载者补验。
+- 本地最新 APK：`Puffport-v0.8.0.apk`（Android arm64，42.12 MB，versionCode 15，SHA-256 `999fc8aae19eb70a3393b96cdf169bed817ce424ae9377f3f78d7a446bf039b1`）
+- 当前 Android 验收状态：19 道本地门禁、16:9 与严格 20:9 布局探针、窗口模式原生无障碍元素通过；arm64 真机触屏与 TalkBack 待下载者补验。
+
+## v0.8.0：全量 Review 修复与验收重建
+
+- 修复三条会骗人的玩法规则：敌方弹丸只在实际命中时扣护盾；电磁钉枪连点不再绕过冷却；换包时被换下的物资真的落在地上。
+- 敌人碰撞改用平面纵深，出生点不再卡进墙体；返航门受击会明确提示“被撞开了”；满包面板不再冻结追逐倒计时。
+- 画面地基：相机降到约 40°、顶部加入视差远景，地面拼缝降权，主光开启阴影，机器人与巨像的俯视识别重做。
+- UI 硬伤：结束本局降为危险次级、HUD 四个操作改为真实按钮、顶部面板不再叠压、准备页裁切与结果页裸字号修复。
+- 验收重建：删除 SIM 无敌、新增真实生存回归与存档迁移测试；截图带 sidecar、源码哈希与新鲜度；版本号/证书/权限硬断言；门禁按计数把关。
+- 修复存档类型判定：JSON 数字按 float 解析，旧档、`.bak` 与未来版本保护均按真实类型工作。
 
 ## v0.7.2：武器页重做与手动瞄准
 
@@ -159,26 +168,31 @@ python tools\audio_gen.py
 # keystore.properties
 
 # 一键：导入资产 → 全部门禁 → 导出签名 APK → 校验 → 根目录 Puffport-v<版本>.apk
-powershell -ExecutionPolicy Bypass -File .\tools\build.ps1 -VersionCode 14
+powershell -ExecutionPolicy Bypass -File .\tools\build.ps1 -VersionCode 15
 ```
 
-构建脚本只使用本地流程，**没有 GitHub Actions**。APK 固定命名为 `Puffport-v<version>.apk`，签名证书 `CN=Puffport`，包名 `com.sctale.puffport`。v0.7.2 使用 `-VersionCode 14`。
+构建脚本只使用本地流程，**没有 GitHub Actions**。APK 固定命名为 `Puffport-v<version>.apk`，签名证书 `CN=Puffport`，包名 `com.sctale.puffport`。v0.8.0 使用 `-VersionCode 15`，版本号与 VersionCode 的映射只写在 `data/release.json`，脚本会拒绝漏传或倒退的版本号。
 
 ## 测试与门禁
 
 ```powershell
+powershell -ExecutionPolicy Bypass -File .\tools\build.ps1 -VersionCode 15 -GateOnly  # 19 道门禁 + 计数比对
 godot --headless --path . --script res://tools/verify_numbers.gd   # VERIFY_OK 497
-godot --headless --path . --script res://tests/sim_headless.gd     # SIM_OK 20 局
-godot --headless --path . --script res://tests/weapons_headless.gd # WEAPONS_OK 8 把
-godot --headless --path . --script res://tests/systems_headless.gd # SYSTEMS_OK 107
-godot --headless --path . --script res://tests/flow_headless.gd    # FLOW_OK 48
+godot --headless --path . --script res://tests/sim_headless.gd     # SIM_OK 20/20
+godot --headless --path . --script res://tests/survival_headless.gd # SURVIVE_OK 20/20
+godot --headless --path . --script res://tests/weapons_headless.gd # WEAPONS_OK 8
+godot --headless --path . --script res://tests/systems_headless.gd # SYSTEMS_OK 192
+godot --headless --path . --script res://tests/save_migrate_headless.gd # SAVE_MIGRATE_OK 40
+godot --headless --path . --script res://tests/flow_headless.gd    # FLOW_OK 61
 godot --headless --path . --script res://tools/design_audit.gd     # DESIGN_OK 29
-python tools\content_check.py                                     # CONTENT_OK 37
-python tools\shot_check.py                                        # SHOT_OK 15
-godot --headless --path . --script res://tools/art_report.gd      # ART_OK 8
+godot --headless --path . --script res://tools/layout_probe.gd     # LAYOUT_OK 1212
+godot --headless --path . --script res://tools/accessibility_probe.gd # A11Y_OK 339
+python tools\content_check.py                                     # CONTENT_OK 51
+python tools\shot_check.py                                        # SHOT_OK 18 + sidecar
+godot --headless --path . --script res://tools/art_report.gd      # ART_OK 22
 ```
 
-自动化之外还必须验收：APK 签名 v2/v3、包名、versionCode/name、`arm64-v8a`、无 INTERNET 权限、横屏、首次冷启动与成功/失败一局。固定截图保存在 `docs/shots/`（不进入 Git）。
+自动化之外还必须验收：APK 签名 v2/v3、包名、versionCode/name、`arm64-v8a`、无 INTERNET 权限、横屏、首次冷启动与成功/失败一局。截图由 `tools/shots.ps1` 一条命令重建到 `docs/shots/`（不进入 Git），每张图旁有 `{version, git_head, seed, sha256, source_hash}` sidecar。
 
 ## 设计系统与无障碍
 

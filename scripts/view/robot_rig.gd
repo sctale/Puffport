@@ -8,7 +8,7 @@ var body_group: Node3D
 var face_group: Node3D
 var rotor: Node3D
 var stun_bubble: MeshInstance3D
-var stun_z: Label3D
+var stun_z: PuffWorldLabel
 var flash: MeshInstance3D
 var health_root: Node3D
 var health_fill: MeshInstance3D
@@ -67,15 +67,9 @@ func _build(hex: String, accent: String) -> void:
 	stun_bubble = PuffMeshKit.sphere(self, Vector3(0, local_height * 0.55, 0), local_height * 0.68, "#9EE7D6", 9, 5, 0.0, "StunBubble")
 	stun_bubble.material_override = PuffMeshKit.material("#9EE7D6", 0.25, true)
 	stun_bubble.visible = false
-	stun_z = Label3D.new()
-	stun_z.text = "z z"
-	stun_z.font_size = 40
-	stun_z.pixel_size = 0.006
-	stun_z.modulate = Color("#FFF3D6")
-	stun_z.outline_modulate = Color(0.1, 0.25, 0.25, 1)
-	stun_z.outline_size = 5
-	stun_z.position = Vector3(0.1, local_height + 0.42, 0.2)
-	stun_z.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	stun_z = PuffWorldLabel.new()
+	stun_z.name = "StunLabel"
+	stun_z.setup("z z", Vector3(0.1, local_height + 0.42, 0.2), null, "#FFF3D6", 34, 0.005, [])
 	stun_z.visible = false
 	add_child(stun_z)
 	flash = PuffMeshKit.ico(self, Vector3(0, local_height * 0.5, 0), local_height * 0.55, "#FFFFFF", 0.0, "Flash")
@@ -87,12 +81,13 @@ func _build(hex: String, accent: String) -> void:
 func _build_can(hex: String, accent: String) -> void:
 	PuffMeshKit.cylinder(body_group, Vector3(0, 0.48, 0), 0.35, 0.58, hex, 9, Vector3.ZERO, 0.0, "CanBody")
 	PuffMeshKit.cylinder(body_group, Vector3(0, 0.78, 0), 0.37, 0.07, accent, 9, Vector3.ZERO, 0.15, "Lid")
-	PuffMeshKit.box(body_group, Vector3(0.31, 0.58, 0), Vector3(0.07, 0.2, 0.22), "#173C46", Vector3.ZERO, 0.0, "Face")
+	PuffMeshKit.box(body_group, Vector3(0.365, 0.58, 0), Vector3(0.07, 0.2, 0.22), "#173C46", Vector3.ZERO, 0.0, "Face")
 	for z in [-0.065, 0.065]:
-		var eye := PuffMeshKit.sphere(body_group, Vector3(0.35, 0.6, z), 0.052, "#FFF3D6", 7, 4, 1.4, "Eye")
+		var eye := PuffMeshKit.sphere(body_group, Vector3(0.405, 0.6, z), 0.052, "#FFF3D6", 7, 4, 1.4, "Eye")
 		eye.scale = Vector3(0.5, 1.0, 1.0)
-		PuffMeshKit.box(body_group, Vector3(0.362, 0.67, z), Vector3(0.025, 0.045, 0.075), "#173C46", Vector3(0, 0, 12 if z < 0.0 else -12), 0.0, "Brow")
-	PuffMeshKit.box(body_group, Vector3(0.363, 0.535, 0), Vector3(0.025, 0.028, 0.085), "#173C46", Vector3.ZERO, 0.0, "Mouth")
+		PuffMeshKit.box(body_group, Vector3(0.414, 0.67, z), Vector3(0.025, 0.045, 0.075), "#173C46", Vector3(0, 0, 12 if z < 0.0 else -12), 0.0, "Brow")
+	PuffMeshKit.box(body_group, Vector3(0.414, 0.535, 0), Vector3(0.025, 0.028, 0.085), "#173C46", Vector3.ZERO, 0.0, "Mouth")
+	_add_top_identity(0.828, 0.25, hex, accent, "round")
 	PuffMeshKit.box(body_group, Vector3(-0.02, 0.92, 0), Vector3(0.045, 0.24, 0.045), "#3A3E52", Vector3(0, 0, 14), 0.0, "Stem")
 	PuffMeshKit.ico(body_group, Vector3(-0.05, 1.06, 0), 0.06, accent, 0.9, "Bulb")
 	for z in [-0.2, 0.2]:
@@ -107,9 +102,11 @@ func _build_sprinkler(hex: String, accent: String) -> void:
 	PuffMeshKit.cylinder(body_group, Vector3(0, 0.75, 0), 0.2, 0.42, accent, 8, Vector3.ZERO, 0.0, "Neck")
 	PuffMeshKit.cylinder(body_group, Vector3(0, 0.98, 0), 0.31, 0.16, hex, 9, Vector3.ZERO, 0.0, "Head")
 	PuffMeshKit.cylinder(body_group, Vector3(0.33, 0.98, 0), 0.08, 0.32, "#3A3E52", 7, Vector3(0, 0, 90), 0.0, "Nozzle")
-	PuffMeshKit.sphere(body_group, Vector3(0.17, 1.02, -0.06), 0.045, "#FFF3D6", 7, 4, 1.2, "FaceEye")
-	PuffMeshKit.sphere(body_group, Vector3(0.17, 1.02, 0.06), 0.045, "#FFF3D6", 7, 4, 1.2, "FaceEye2")
-	PuffMeshKit.box(body_group, Vector3(0.235, 1.075, 0), Vector3(0.025, 0.035, 0.2), "#173C46", Vector3(0, 0, -8), 0.0, "Brow")
+	PuffMeshKit.box(body_group, Vector3(0.315, 1.02, 0), Vector3(0.05, 0.16, 0.24), "#173C46", Vector3.ZERO, 0.0, "FacePlate")
+	PuffMeshKit.sphere(body_group, Vector3(0.35, 1.045, -0.06), 0.045, "#FFF3D6", 7, 4, 1.2, "FaceEye")
+	PuffMeshKit.sphere(body_group, Vector3(0.35, 1.045, 0.06), 0.045, "#FFF3D6", 7, 4, 1.2, "FaceEye2")
+	PuffMeshKit.box(body_group, Vector3(0.365, 1.10, 0), Vector3(0.025, 0.035, 0.2), "#173C46", Vector3(0, 0, -8), 0.0, "Brow")
+	_add_top_identity(1.072, 0.21, hex, accent, "square")
 	PuffMeshKit.box(body_group, Vector3(0, 0.41, 0.27), Vector3(0.14, 0.28, 0.04), accent, Vector3.ZERO, 0.2, "Gauge")
 	PuffMeshKit.box(body_group, Vector3(-0.2, 0.88, 0.16), Vector3(0.05, 0.55, 0.05), "#3A3E52", Vector3(0, 0, 13), 0.0, "Antenna")
 	PuffMeshKit.ico(body_group, Vector3(-0.26, 1.16, 0.16), 0.06, accent, 1.4, "AntennaTip")
@@ -119,25 +116,31 @@ func _build_sprinkler(hex: String, accent: String) -> void:
 
 func _build_shield(hex: String, accent: String) -> void:
 	PuffMeshKit.box(body_group, Vector3(0, 0.55, 0), Vector3(0.75, 0.76, 0.78), hex, Vector3.ZERO, 0.0, "Block")
-	PuffMeshKit.box(body_group, Vector3(0, 0.55, 0), Vector3(0.52, 0.42, 0.56), "#173C46", Vector3.ZERO, 0.0, "VisorSlot")
+	PuffMeshKit.box(body_group, Vector3(0.365, 0.58, 0), Vector3(0.12, 0.42, 0.56), "#173C46", Vector3.ZERO, 0.0, "VisorSlot")
 	for z in [-0.13, 0.13]:
-		PuffMeshKit.sphere(body_group, Vector3(0.24, 0.58, z), 0.07, "#FFF3D6", 8, 4, 1.6, "Eye")
-		PuffMeshKit.box(body_group, Vector3(0.25, 0.66, z), Vector3(0.025, 0.05, 0.12), "#173C46", Vector3(0, 0, 10 if z < 0.0 else -10), 0.0, "Brow")
-	PuffMeshKit.box(body_group, Vector3(0.55, 0.54, 0), Vector3(0.1, 0.95, 1.5), accent, Vector3.ZERO, 0.1, "ShieldPlate")
-	PuffMeshKit.box(body_group, Vector3(0.61, 0.54, 0), Vector3(0.03, 0.58, 1.05), "#9EE7D6", Vector3.ZERO, 1.3, "ShieldCore")
+		PuffMeshKit.sphere(body_group, Vector3(0.435, 0.58, z), 0.07, "#FFF3D6", 8, 4, 1.6, "Eye")
+		PuffMeshKit.box(body_group, Vector3(0.445, 0.66, z), Vector3(0.025, 0.05, 0.12), "#173C46", Vector3(0, 0, 10 if z < 0.0 else -10), 0.0, "Brow")
+	var shield := PuffMeshKit.make_mesh_instance(PuffMeshKit.shield_mesh(), PuffMeshKit.material(accent, 0.1), "ShieldPlate")
+	shield.position = Vector3(0.50, 0.56, 0)
+	shield.rotation_degrees.z = -12
+	body_group.add_child(shield)
+	PuffMeshKit.box(body_group, Vector3(0.625, 0.88, 0), Vector3(0.035, 0.065, 0.82), "#9EE7D6", Vector3(0, 0, -12), 1.3, "ShieldEdge")
+	PuffMeshKit.box(body_group, Vector3(0.635, 0.55, 0), Vector3(0.025, 0.26, 0.42), "#9EE7D6", Vector3(0, 0, -12), 1.0, "ShieldCore")
 	for z in [-0.24, 0.24]:
 		PuffMeshKit.cylinder(body_group, Vector3(0, 0.18, z), 0.16, 0.09, "#3A3E52", 8, Vector3(0, 0, 90), 0.0, "Wheel")
 	PuffMeshKit.box(body_group, Vector3(-0.28, 0.9, 0), Vector3(0.2, 0.2, 0.58), "#FFF3D6", Vector3.ZERO, 0.0, "BackPack")
 	PuffMeshKit.cylinder(body_group, Vector3(-0.45, 0.98, 0.2), 0.04, 0.55, "#3A3E52", 5, Vector3(0, 0, 18), 0.0, "Antenna")
+	_add_top_identity(0.946, 0.27, hex, accent, "shield")
 
 
 func _build_flyer(hex: String, accent: String) -> void:
 	PuffMeshKit.sphere(body_group, Vector3(0, 0.36, 0), 0.34, hex, 8, 5, 0.0, "Balloon")
 	PuffMeshKit.cylinder(body_group, Vector3(0, 0.66, 0), 0.21, 0.08, accent, 8, Vector3.ZERO, 0.15, "Hat")
-	PuffMeshKit.box(body_group, Vector3(0.31, 0.34, 0), Vector3(0.06, 0.22, 0.23), "#173C46", Vector3.ZERO, 0.0, "Face")
+	PuffMeshKit.box(body_group, Vector3(0.345, 0.34, 0), Vector3(0.06, 0.22, 0.23), "#173C46", Vector3.ZERO, 0.0, "Face")
 	for z in [-0.07, 0.07]:
-		PuffMeshKit.sphere(body_group, Vector3(0.355, 0.36, z), 0.045, "#FFF3D6", 7, 4, 1.5, "Eye")
-	PuffMeshKit.box(body_group, Vector3(0.36, 0.285, 0), Vector3(0.02, 0.022, 0.08), "#173C46", Vector3.ZERO, 0.0, "Smile")
+		PuffMeshKit.sphere(body_group, Vector3(0.38, 0.36, z), 0.045, "#FFF3D6", 7, 4, 1.5, "Eye")
+	PuffMeshKit.box(body_group, Vector3(0.385, 0.285, 0), Vector3(0.02, 0.022, 0.08), "#173C46", Vector3.ZERO, 0.0, "Smile")
+	_add_top_identity(0.712, 0.17, hex, accent, "round")
 	PuffMeshKit.ico(body_group, Vector3(0, 0.1, 0), 0.08, accent, 1.8, "BottomLight")
 	rotor = Node3D.new()
 	rotor.position = Vector3(0, 0.81, 0)
@@ -149,28 +152,42 @@ func _build_flyer(hex: String, accent: String) -> void:
 		PuffMeshKit.box(body_group, Vector3(-0.12, 0.22, z), Vector3(0.18, 0.05, 0.2), accent, Vector3(0, 0, 14), 0.2, "Fin")
 
 
+func _add_top_identity(top_y: float, radius: float, hex: String, accent: String, shape: String) -> void:
+	# 顶面识别层压到 0.02 m 高，不改变碰撞与身体轮廓。
+	var dark := "#" + PuffMeshKit.color_of(hex).darkened(0.24).to_html(false)
+	var plate := PuffMeshKit.cylinder(body_group, Vector3(0, top_y, 0), radius, 0.02, dark, 10, Vector3.ZERO, 0.0, "TopPlate")
+	plate.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	var marker: MeshInstance3D
+	match shape:
+		"square":
+			marker = PuffMeshKit.box(body_group, Vector3(0.08, top_y + 0.018, 0), Vector3(radius * 0.85, 0.022, 0.11), accent, Vector3(0, 18, 0), 0.0, "TopArrow")
+		"shield":
+			marker = PuffMeshKit.make_mesh_instance(PuffMeshKit.shield_mesh(), PuffMeshKit.material(accent), "TopArrow")
+			marker.scale = Vector3(0.42, 0.022, 0.42)
+			marker.position = Vector3(0.02, top_y + 0.025, 0)
+			marker.rotation_degrees.z = 90
+			body_group.add_child(marker)
+		_:
+			marker = PuffMeshKit.cone(body_group, Vector3(0.10, top_y + 0.02, 0), radius * 0.42, 0.026, accent, 3, Vector3(0, 90, 90), 0.0, "TopArrow")
+	marker.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	plate.set_meta("top_identity", true)
+	marker.set_meta("top_identity", true)
+
+
 func _build_health_bar(hex: String) -> void:
 	health_root = Node3D.new()
 	health_root.name = "HealthBar"
 	health_root.position = Vector3(0, local_height + 0.28, 0.3)
 	add_child(health_root)
 	health_width = 0.95
-	var back_mat := StandardMaterial3D.new()
-	back_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	back_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	back_mat.albedo_color = Color(0.08, 0.16, 0.16, 0.8)
-	back_mat.no_depth_test = true
+	var back_mat := PuffMeshKit.overlay_material("#102E2C", 0.8)
 	var back_mesh := BoxMesh.new()
 	back_mesh.size = Vector3(health_width + 0.06, 0.11, 0.015)
 	var back := MeshInstance3D.new()
 	back.mesh = back_mesh
 	back.material_override = back_mat
 	health_root.add_child(back)
-	bar_fill_mat = StandardMaterial3D.new()
-	bar_fill_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	bar_fill_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	bar_fill_mat.albedo_color = PuffMeshKit.color_of(hex)
-	bar_fill_mat.no_depth_test = true
+	bar_fill_mat = PuffMeshKit.overlay_material(hex, 1.0)
 	var fill_mesh := BoxMesh.new()
 	fill_mesh.size = Vector3(health_width, 0.07, 0.02)
 	health_fill = MeshInstance3D.new()
@@ -250,15 +267,15 @@ func update_from_sim(enemy: Dictionary, delta: float, sim: PuffRunSim) -> void:
 		model_root.scale = Vector3.ONE * (1.08 * maxf(0.08, collapse))
 		model_root.rotation.y += delta * (0.0 if reduced else 7.0) * (1.0 - progress * 0.5)
 		body_group.rotation.z += delta * (0.0 if reduced else 4.0)
-		shadow.scale = Vector3.ONE * maxf(0.25, collapse)
+		shadow.scale = Vector3(1.0, maxf(0.25, collapse), PuffMeshKit.CONTACT_STRETCH * maxf(0.25, collapse))
 	else:
 		model_root.scale = Vector3.ONE * 1.08
-		shadow.scale = Vector3.ONE
+		shadow.scale = Vector3(1.0, 1.0, PuffMeshKit.CONTACT_STRETCH)
 	var hp := float(enemy["health"])
 	var max_hp := float(enemy["max_health"])
 	var ratio := clampf(hp / maxf(0.001, max_hp), 0.0, 1.0)
 	health_fill.scale.x = ratio
 	health_fill.position.x = -health_width * 0.5 * (1.0 - ratio)
-	bar_fill_mat.albedo_color = PuffMeshKit.color_of("#FFD166" if elite else str(enemy["color"]))
-	if behavior == "shield" and float(enemy["shield_broken"]) > 0.0:
-		bar_fill_mat.albedo_color = Color("#FFD166")
+	var fill_hex := "#FFD166" if elite or (behavior == "shield" and float(enemy["shield_broken"]) > 0.0) else str(enemy["color"])
+	bar_fill_mat = PuffMeshKit.overlay_material(fill_hex, 1.0)
+	health_fill.material_override = bar_fill_mat

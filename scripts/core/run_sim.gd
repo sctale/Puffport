@@ -37,10 +37,10 @@ var elapsed := 0.0
 var gate_hold := 0.0
 var gate_blocked_shown := false
 var gate_inside := false
+var gate_reentry_pending := false
 var pursuit_active := false
 var pursuit_duration := 40.0
 var pursuit_time := 0.0
-var pursuit_stomp_timer := 0.0
 var pursuit_low_announced := false
 
 var input_move := 0.0
@@ -62,6 +62,7 @@ var events: Array[Dictionary] = []
 var rng := RandomNumberGenerator.new()
 var seed_value := 7070
 var _next_projectile_uid := 1
+var _next_dropped_loot_uid := 1
 
 var kills := 0
 var shots_fired := 0
@@ -166,6 +167,7 @@ func _setup() -> void:
 			"max_health": float(template.get("health", 1.0)) * elite_health,
 			"width": float(template.get("width", 0.8)),
 			"height": float(template.get("height", 1.0)),
+			"depth": float(template.get("depth", 0.6)),
 			"speed": float(template.get("speed", 1.0)) * elite_speed,
 			"behavior": str(template.get("behavior", "charger")),
 			"detect_range": float(template.get("detect_range", 8.0)),
@@ -177,6 +179,7 @@ func _setup() -> void:
 			"patrol_center": float(raw.get("x", 0.0)),
 			"patrol_center_y": float(raw.get("y", 0.0)),
 			"patrol_range": float(raw.get("patrol", 2.0)),
+			"patrol_max_y": float(raw.get("patrol_max_y", INF)),
 			"face_angle": 0.0,
 			"alive": true,
 			"dying": 0.0,
@@ -218,12 +221,22 @@ func _setup() -> void:
 
 
 func tick() -> void:
-	if state != "playing" or paused or awaiting_choice:
+	if state != "playing" or paused:
 		fire_pressed = false
 		fire_released = false
 		switch_requested = false
 		tool_requested = false
 		return
+	if awaiting_choice:
+		# 满包面板只冻结操作输入；世界时钟、敌人、弹丸与追逐压力继续推进。
+		input_vector = Vector2.ZERO
+		input_move = 0.0
+		input_move_y = 0.0
+		fire_held = false
+		fire_pressed = false
+		fire_released = false
+		switch_requested = false
+		tool_requested = false
 	# 每个固定步先保存旧位置；渲染帧再在前后位置之间插值。
 	player["prev_x"] = float(player["x"])
 	player["prev_y"] = float(player["y"])
@@ -306,6 +319,11 @@ func set_move(value: float, vertical: float = 0.0) -> void:
 
 
 func set_move_vec(value: Vector2) -> void:
+	if state != "playing" or paused or awaiting_choice:
+		input_vector = Vector2.ZERO
+		input_move = 0.0
+		input_move_y = 0.0
+		return
 	# 输入契约只维护一次：死区以下归零，超过死区统一为方向输入。
 	# 触屏、键盘与 bot 因此获得相同速度，斜向不会变慢或变快。
 	var length := value.length()
@@ -316,6 +334,11 @@ func set_move_vec(value: Vector2) -> void:
 
 
 func set_fire(held: bool) -> void:
+	if state != "playing" or paused or awaiting_choice:
+		fire_held = false
+		fire_pressed = false
+		fire_released = false
+		return
 	if held and not fire_held:
 		fire_pressed = true
 	if not held and fire_held:
@@ -344,10 +367,14 @@ func request_dash() -> void:
 
 
 func request_switch() -> void:
+	if state != "playing" or paused or awaiting_choice:
+		return
 	switch_requested = true
 
 
 func request_tool() -> void:
+	if state != "playing" or paused or awaiting_choice:
+		return
 	tool_requested = true
 
 
@@ -365,7 +392,8 @@ func _player_rect(pos: Vector2 = Vector2(NAN, NAN)) -> Rect2:
 
 func _enemy_rect(enemy: Dictionary, expand: float = 0.0) -> Rect2:
 	var w := float(enemy["width"]) + expand * 2.0
-	var h := float(enemy["height"]) + expand * 2.0
+	# height 是模型竖直高度；地面碰撞只使用独立的平面 depth。
+	var h := float(enemy.get("depth", 0.6)) + expand * 2.0
 	return Rect2(float(enemy["x"]) - w * 0.5, float(enemy["y"]) - h * 0.5, w, h)
 
 
@@ -546,6 +574,8 @@ func _finish_reload(weapon_state: Dictionary) -> void:
 
 
 func _update_weapon(dt: float) -> void:
+	if awaiting_choice:
+		return
 	var weapon_state := _current_state()
 	var stats: Dictionary = weapon_state["stats"]
 	var slot := current_weapon
@@ -553,13 +583,17 @@ func _update_weapon(dt: float) -> void:
 		return
 	var charge_time := float(stats.get("charge", 0.0))
 	if charge_time > 0.0:
+		# 蓄力松手也必须遵守射击冷却，不能靠连点绕过 fire_interval。
+		if float(weapon_state["cooldown"]) > 0.0:
+			weapon_state["charge"] = 0.0
+			return
 		if fire_held and float(weapon_state["reload_left"]) <= 0.0:
 			weapon_state["charge"] = minf(1.0, float(weapon_state["charge"]) + dt / charge_time)
 			if fire_pressed:
 				events.append({"type": "charge_start", "slot": slot, "weapon": str(stats.get("id", ""))})
 		if fire_released:
 			if float(weapon_state["mag"]) > 0 and float(weapon_state["reload_left"]) <= 0.0:
-				_fire_weapon(weapon_state, slot, maxf(0.25, float(weapon_state["charge"])))
+				_fire_weapon(weapon_state, slot, clampf(float(weapon_state["charge"]), 0.0, 1.0))
 			weapon_state["charge"] = 0.0
 		return
 	var wants_fire := fire_held if bool(stats.get("auto", false)) else fire_pressed
@@ -597,7 +631,9 @@ func _fire_weapon(weapon_state: Dictionary, slot: int, charge_ratio: float) -> v
 	var spread := float(stats.get("spread_deg", 0.0))
 	if moving:
 		spread *= float(stats.get("move_spread_mult", 1.0)) * 1.25
-	var damage := float(stats.get("damage", 1.0)) * lerpf(1.0, 1.35, maxf(0.0, charge_ratio - 0.25))
+	var min_charge_damage := float(stats.get("charge_min_damage_mult", 0.55))
+	var max_charge_damage := float(stats.get("charge_max_damage_mult", 1.0))
+	var damage := float(stats.get("damage", 1.0)) * lerpf(min_charge_damage, max_charge_damage, clampf(charge_ratio, 0.0, 1.0))
 	var range_value := float(stats.get("range", 10.0))
 	var pierce := int(stats.get("pierce", 0))
 	var projectile := str(stats.get("projectile", "hitscan"))
@@ -753,6 +789,7 @@ func _update_projectiles(dt: float) -> void:
 		projectile["life"] = float(projectile["life"]) - dt
 		projectile["age"] = float(projectile.get("age", 0.0)) + dt
 		var hit := false
+		var hit_player := false
 		var point := next
 		if float(projectile["life"]) <= 0.0:
 			hit = true
@@ -770,16 +807,16 @@ func _update_projectiles(dt: float) -> void:
 						hit = true
 						break
 			else:
-				if _player_rect().grow(float(projectile["radius"])).has_point(point):
-					hit = true
+				hit_player = _player_rect().grow(float(projectile["radius"])).has_point(point)
+				hit = hit_player
 		if hit:
-			_detonate_projectile(projectile)
+			_detonate_projectile(projectile, hit_player)
 		else:
 			remaining.append(projectile)
 	projectiles = remaining
 
 
-func _detonate_projectile(projectile: Dictionary) -> void:
+func _detonate_projectile(projectile: Dictionary, hit_player: bool = false) -> void:
 	var point := Vector2(projectile["pos"])
 	if str(projectile["owner"]) == "player":
 		var radius := float(projectile["aoe"])
@@ -798,7 +835,9 @@ func _detonate_projectile(projectile: Dictionary) -> void:
 			shots_hit += 1
 		events.append({"type": "explosion", "position": point, "radius": radius, "color": str(projectile["color"]), "weapon": str(projectile.get("weapon", "launcher"))})
 	else:
-		_damage_player(int(projectile["damage"]), point)
+		# 撞墙和寿命耗尽只播放视觉事件；只有本步实际命中玩家才扣护盾。
+		if hit_player:
+			_damage_player(int(projectile["damage"]), point)
 		events.append({"type": "enemy_splash", "position": point, "color": str(projectile["color"])})
 
 
@@ -973,6 +1012,7 @@ func _enemy_patrol(enemy: Dictionary, dt: float) -> void:
 		sin(float(enemy["anim_phase"]) * 0.45) * radius,
 		cos(float(enemy["anim_phase"]) * 0.33) * radius * 0.55
 	)
+	target.y = minf(target.y, float(enemy.get("patrol_max_y", INF)))
 	var dir := target - Vector2(float(enemy["x"]), float(enemy["y"]))
 	if dir.length() > 0.08:
 		_move_enemy_plane(enemy, dir.normalized() * float(enemy["speed"]) * 0.35 * dt)
@@ -992,6 +1032,12 @@ func _damage_player(amount: int, source: Vector2) -> void:
 	player["knockback_vx"] = kb.x
 	player["knockback_vy"] = kb.y
 	gate_hold = 0.0
+	var interrupted_gate := gate_inside
+	gate_inside = false
+	if interrupted_gate:
+		# 同一段门内停留不再补发 gate_enter；解释一次后从零重新计时。
+		gate_reentry_pending = true
+		events.append({"type": "gate_interrupted", "position": Vector2(float(player["x"]), float(player["y"]))})
 	damage_taken += amount
 	events.append({"type": "player_hit", "shields": int(player["shields"]), "position": Vector2(float(player["x"]), float(player["y"]))})
 	if int(player["shields"]) <= 0 and not is_range:
@@ -1046,6 +1092,9 @@ func _update_loot() -> void:
 		if distance > pickup_radius:
 			continue
 		var template: Dictionary = entry["template"]
+		# 刚换下的物资留在脚下等待空位，不立刻循环弹出满包面板。
+		if bool(entry.get("dropped", false)) and not inventory.can_add(template):
+			continue
 		if inventory.can_add(template):
 			inventory.add_item(template, str(entry["id"]))
 			entry["alive"] = false
@@ -1089,8 +1138,21 @@ func resolve_pending(mode: String) -> Array[Dictionary]:
 			if str(template.get("id", "")) == "core":
 				events.append({"type": "core_found", "x": float(player["x"]), "y": float(player["y"])})
 				_start_pursuit()
-			for removed in dropped:
-				events.append({"type": "dropped", "item": str(removed.get("id", "")), "name": str(removed.get("name", "")), "x": float(player["x"]), "y": float(player["y"])})
+			for drop_index in dropped.size():
+				var removed: Dictionary = dropped[drop_index]
+				var drop_pos := _safe_loot_position(Vector2(float(player["x"]), float(player["y"])), drop_index)
+				var item_id := str(removed.get("id", ""))
+				var dropped_template: Dictionary = items.get(item_id, removed).duplicate(true)
+				var loot_id := "dropped_%s_%d" % [str(entry["id"]), _next_dropped_loot_uid]
+				_next_dropped_loot_uid += 1
+				loot.append({
+					"id": loot_id, "item": item_id, "x": drop_pos.x, "y": drop_pos.y,
+					"template": dropped_template, "alive": true, "ignored": false, "dropped": true
+				})
+				events.append({
+					"type": "dropped", "item": item_id, "name": str(removed.get("name", "")),
+					"position": drop_pos, "x": drop_pos.x, "y": drop_pos.y, "loot_id": loot_id
+				})
 	elif mode == "partner" and partner_inventory.can_add(template):
 		partner_inventory.add_item(template, str(entry["id"]))
 		entry["alive"] = false
@@ -1104,6 +1166,20 @@ func resolve_pending(mode: String) -> Array[Dictionary]:
 	pending_pickup = {}
 	awaiting_choice = false
 	return dropped
+
+
+func _safe_loot_position(player_pos: Vector2, drop_index: int) -> Vector2:
+	# 以玩家脚下为起点，依次搜索三层同心圆；贴墙时也能找到可拾取的安全落点。
+	var search_radius := float(tuning.get("pickup_radius", 1.15))
+	var margin := search_radius * 0.1
+	for ring in 4:
+		var radius := search_radius * float(ring) / 3.0
+		for direction_index in 8:
+			var angle := TAU * float(direction_index + drop_index) / 8.0
+			var candidate := geometry.clamp_center(player_pos + Vector2(cos(angle), sin(angle)) * radius, margin)
+			if geometry.map_rect().has_point(candidate) and not geometry.point_blocked(candidate, 0.0):
+				return candidate
+	return geometry.clamp_center(player_pos, margin)
 
 
 func can_partner_take_pending() -> bool:
@@ -1204,15 +1280,8 @@ func _loot_event(kind: String, pos: Vector2, template: Dictionary) -> Dictionary
 func _update_pursuit(dt: float) -> void:
 	if not pursuit_active or is_range or state != "playing":
 		return
+	# 方案 a：巨像只承担倒计时与远景压迫，不再发送带震屏语义的 stomp 事件。
 	pursuit_time = maxf(0.0, pursuit_time - dt)
-	pursuit_stomp_timer -= dt
-	if pursuit_stomp_timer <= 0.0:
-		pursuit_stomp_timer += float(tuning.get("pursuit_stomp_interval", 4.5))
-		events.append({
-			"type": "giant_stomp",
-			"x": float(player["x"]) - 4.6,
-			"y": maxf(0.3, float(player["y"]) - 1.2)
-		})
 	if not pursuit_low_announced and pursuit_time <= 8.0:
 		pursuit_low_announced = true
 		events.append({"type": "pursuit_low", "time": pursuit_time})
@@ -1224,7 +1293,6 @@ func _start_pursuit() -> void:
 	pursuit_active = true
 	pursuit_duration = maxf(10.0, float(tuning.get("pursuit_seconds", 40.0)))
 	pursuit_time = pursuit_duration
-	pursuit_stomp_timer = minf(1.2, float(tuning.get("pursuit_stomp_interval", 4.5)))
 	pursuit_low_announced = false
 	events.append({"type": "pursuit_start", "duration": pursuit_duration, "x": float(player["x"]), "y": float(player["y"])})
 
@@ -1237,8 +1305,9 @@ func _update_gate(dt: float) -> void:
 	var has_core := inventory.has_core() or partner_inventory.has_core()
 	if inside and has_core:
 		gate_inside = true
-		if gate_hold <= 0.0:
+		if gate_hold <= 0.0 and not gate_reentry_pending:
 			events.append({"type": "gate_enter"})
+		gate_reentry_pending = false
 		gate_hold += dt
 		if gate_hold >= float(tuning.get("extract_hold", 2.5)):
 			_finish_success()
@@ -1252,6 +1321,7 @@ func _update_gate(dt: float) -> void:
 			events.append({"type": "gate_leave"})
 		gate_hold = 0.0
 		gate_inside = false
+		gate_reentry_pending = false
 
 
 func _update_hints() -> void:
@@ -1289,6 +1359,7 @@ func _finish_success() -> void:
 		"success": true,
 		"reason": "return",
 		"time_left": time_left,
+		"elapsed": elapsed,
 		"items": carried,
 		"item_score": item_score,
 		"bonus": bonus,
@@ -1336,6 +1407,7 @@ func _finish_failure(reason: String) -> void:
 		"success": false,
 		"reason": reason,
 		"time_left": time_left,
+		"elapsed": elapsed,
 		"items": inventory.copy_entries(),
 		"partner_items": partner_inventory.copy_entries(),
 		"kept": kept,

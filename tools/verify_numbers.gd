@@ -167,7 +167,7 @@ func _verify_items_and_level() -> void:
 		var item_id := str(entry.get("item", ""))
 		var pos := Vector2(float(entry.get("x", 0.0)), float(entry.get("y", 0.0)))
 		_check(PuffData.items().has(item_id), "关卡物资引用不存在: " + item_id)
-		_check(_walkable(geometry, pos), "物资落在墙体里: " + str(entry.get("id", "")))
+		_check(not geometry.rect_blocked(Rect2(pos - Vector2(0.2, 0.2), Vector2(0.4, 0.4))), "物资占地与墙体相交: " + str(entry.get("id", "")))
 		if item_id == "core":
 			level_core += 1
 			core_pos = pos
@@ -186,7 +186,8 @@ func _verify_items_and_level() -> void:
 		_check(not robot.is_empty(), "敌人类型不存在: " + str(enemy.get("type", "")))
 		var pos := Vector2(float(enemy.get("x", 0.0)), float(enemy.get("y", 0.0)))
 		_check(pos.x > 0.0 and pos.x < map_w and pos.y > 0.0 and pos.y < map_h, "敌人越界")
-		_check(not geometry.point_blocked(pos, 0.0), "敌人出生在墙体里: " + str(enemy.get("id", "")))
+		var footprint := Vector2(float(robot.get("width", 0.8)), float(robot.get("depth", 0.6)))
+		_check(not geometry.rect_blocked(Rect2(pos - footprint * 0.5, footprint)), "敌人出生 AABB 与墙体相交: " + str(enemy.get("id", "")))
 	var route_core: Array[Vector2] = geometry.bot_route_core
 	var route_gate: Array[Vector2] = geometry.bot_route_gate
 	_check(route_core.size() >= 5 and route_gate.size() >= 5, "机器人的核心/返航路线缺失")

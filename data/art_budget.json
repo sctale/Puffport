@@ -1,0 +1,55 @@
+{
+  "camera": {
+    "fov": 38.0,
+    "height": 13.0,
+    "back": 15.5,
+    "target_y": 0.25,
+    "pitch_deg": 40.0,
+    "pitch_tolerance": 0.6
+  },
+  "backdrop": {
+    "distance": 11.5,
+    "far_parallax": 0.82,
+    "near_parallax": 0.88,
+    "max_draw_calls": 6,
+    "top_band_min": 0.12,
+    "top_band_max": 0.15
+  },
+  "ground": {
+    "main_seam_spacing": 8.0,
+    "seam_width": 0.02,
+    "seam_darken": 0.055,
+    "line_pixel_ratio_max": 0.03
+  },
+  "lighting": {
+    "shadow_atlas": 1024,
+    "shadow_max_distance": 26.0,
+    "contact_stretch": 1.65,
+    "direction_dot_min": 0.8
+  },
+  "labels": {
+    "font_size": 44,
+    "pixel_size": 0.005,
+    "margin": 40.0,
+    "hud_insets": [190.0, 165.0, 190.0, 175.0],
+    "fade_start": 18.0,
+    "fade_end": 34.0,
+    "min_contrast": 4.5,
+    "background": "#102E2C",
+    "foreground": "#FFF9E9"
+  },
+  "screen": {
+    "player_px_height_min": 86.0,
+    "player_px_height_max": 101.0,
+    "gun_px_ratio_max": 0.9,
+    "boss_px_ratio_max": 0.35,
+    "boss_player_dy_min": 150.0,
+    "boss_player_dy_max": 220.0,
+    "boss_player_overlap_alpha": 0.55
+  },
+  "performance": {
+    "materials_max": 199,
+    "static_draw_call_reduction_min": 0.5,
+    "sky_transition_seconds": 0.6
+  }
+}

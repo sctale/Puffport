@@ -34,13 +34,13 @@ func _build() -> void:
 	resume.accessibility_description = "继续当前回收行动"
 	resume.pressed.connect(func() -> void: resume_requested.emit())
 	box.add_child(resume)
-	sound_button = PuffUIParts.button("声音", PuffDesignTokens.color("primary").to_html(), false, "button_sm", 68)
+	sound_button = PuffUIParts.setting_button("声音", true, "声音")
 	sound_button.pressed.connect(func() -> void: sound_requested.emit())
 	box.add_child(sound_button)
-	motion_button = PuffUIParts.button("动效", PuffDesignTokens.color("primary").to_html(), false, "button_sm", 68)
+	motion_button = PuffUIParts.setting_button("减少动画", false, "减少动画")
 	motion_button.pressed.connect(func() -> void: motion_requested.emit())
 	box.add_child(motion_button)
-	text_button = PuffUIParts.button("大字", PuffDesignTokens.color("primary").to_html(), false, "button_sm", 68)
+	text_button = PuffUIParts.setting_button("大字模式", false, "大字模式")
 	text_button.pressed.connect(func() -> void: text_requested.emit())
 	box.add_child(text_button)
 	var home := PuffUIParts.button("回港口", PuffDesignTokens.color("primary").to_html(), false, "button_sm", 68)
@@ -54,12 +54,19 @@ func _build() -> void:
 
 
 func refresh_settings(sound_enabled: bool, reduced_motion: bool, large_text: bool) -> void:
-	if sound_button != null:
-		sound_button.text = "声音" if sound_enabled else "✓静音"
-		PuffTheme.sync_button_accessibility(sound_button, "声音已开启，按下关闭" if sound_enabled else "声音已关闭，按下开启")
-	if motion_button != null:
-		motion_button.text = "✓动效" if reduced_motion else "动效"
-		PuffTheme.sync_button_accessibility(motion_button, "减少动画已开启，按下恢复动效" if reduced_motion else "减少动画已关闭，按下关闭脉冲、呼吸和闪烁")
-	if text_button != null:
-		text_button.text = "✓大字" if large_text else "大字"
-		PuffTheme.sync_button_accessibility(text_button, "大字号已开启，按下恢复" if large_text else "大字号已关闭，按下放大文字")
+	_refresh_setting(sound_button, "声音", sound_enabled)
+	_refresh_setting(motion_button, "减少动画", reduced_motion)
+	_refresh_setting(text_button, "大字模式", large_text)
+
+
+func _refresh_setting(button: Button, name_text: String, value: bool) -> void:
+	if button == null:
+		return
+	button.text = "%s：%s %s" % [name_text, "开" if value else "关", "●" if value else "○"]
+	button.accessibility_name = "%s：%s" % [name_text, "开" if value else "关"]
+	button.accessibility_description = "%s，按下%s" % [button.accessibility_name, "关闭" if value else "开启"]
+	var normal := button.get_theme_stylebox("normal").duplicate() as StyleBoxFlat
+	normal.bg_color = PuffDesignTokens.color("surface_mint") if value else PuffDesignTokens.color("surface")
+	normal.border_color = PuffDesignTokens.color("success") if value else PuffDesignTokens.color("border")
+	button.add_theme_stylebox_override("normal", normal)
+	button.add_theme_color_override("font_color", PuffDesignTokens.color("success") if value else PuffDesignTokens.color("ink_soft"))

@@ -25,6 +25,15 @@ var level_root: Node3D
 var entity_root: Node3D
 var fx_root: Node3D
 var ui_font: Font
+var far_ridge: MeshInstance3D
+var cloud_band: MeshInstance3D
+var backdrop_sun: MeshInstance3D
+var sky_zone_id := ""
+var sky_transition_active := false
+var sky_transition_time := 0.0
+var sky_from: Array[Color] = []
+var sky_to: Array[Color] = []
+var sky_write_count := 0
 
 var sim: PuffRunSim
 var sim_prev_x := 0.0
@@ -122,7 +131,13 @@ func _build_environment() -> void:
 	sun_light.rotation_degrees = Vector3(-44, -32, 0)
 	sun_light.light_color = Color("#FFE2BE")
 	sun_light.light_energy = 1.05
-	sun_light.shadow_enabled = false
+	sun_light.shadow_enabled = true
+	sun_light.directional_shadow_max_distance = 26.0
+	sun_light.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
+	sun_light.shadow_bias = 0.04
+	sun_light.shadow_normal_bias = 1.0
+	# Compatibility 渲染器使用 1024 定向阴影图集，控制低端 Android 显存与填充。
+	ProjectSettings.set_setting("rendering/lights_and_shadows/directional_shadow/size", 1024)
 	add_child(sun_light)
 
 	fill_light = DirectionalLight3D.new()
@@ -144,7 +159,7 @@ func _build_environment() -> void:
 	camera = Camera3D.new()
 	camera.name = "Camera3D"
 	camera.projection = Camera3D.PROJECTION_PERSPECTIVE
-	camera.fov = 29.0
+	camera.fov = float(PuffWorldLabel.budget().get("camera", {}).get("fov", 38.0))
 	camera.near = 0.08
 	camera.far = 140.0
 	camera.current = true
@@ -200,6 +215,14 @@ func _reset_scene() -> void:
 	gate_beam_mat = null
 	gate_beam = null
 	gate_progress = 0.0
+	far_ridge = null
+	cloud_band = null
+	backdrop_sun = null
+	sky_zone_id = ""
+	sky_transition_active = false
+	sky_transition_time = 0.0
+	sky_from.clear()
+	sky_to.clear()
 	rotators.clear()
 	motes.clear()
 	motes_root = null
@@ -248,15 +271,98 @@ func start_run(run_sim: PuffRunSim, is_range: bool = false) -> void:
 
 
 func _build_topdown_backdrop() -> void:
-	# 远景只在岛缘露出一点，保持镜头在回收港内部。
-	PuffLandmarks.add_sky_balloon(bg_root, Vector3(-7.0, 4.4, 30.0), 1.5, CORAL)
-	PuffLandmarks.add_sky_balloon(bg_root, Vector3(78.0, 5.6, 34.0), 1.3, MINT)
-	PuffLandmarks.add_water_tower(bg_root, Vector3(-5.0, -0.2, 10.0), 1.2)
-	PuffLandmarks.add_water_tower(bg_root, Vector3(77.0, -0.2, 12.0), 1.0)
-	PuffLandmarks.add_cloud_bank(bg_root, Vector3(20.0, 0.4, -10.0), 2.0)
-	PuffLandmarks.add_cloud_bank(bg_root, Vector3(54.0, 0.6, 62.0), 2.2)
-	PuffLandmarks.add_sun(bg_root, Vector3(58.0, 11.0, -28.0), 3.2)
-	_disable_shadows(bg_root)
+	# 两层相机幕布：远山/吊车剪影 + 云带，加一枚太阳，共 3 个 draw call。
+	far_ridge = MeshInstance3D.new()
+	far_ridge.name = "FarRidgeBackdrop"
+	far_ridge.mesh = _make_ridge_mesh()
+	var ridge_mat := PuffMeshKit.material("#66847E", 0.0, false, true)
+	ridge_mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+	far_ridge.material_override = ridge_mat
+	far_ridge.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	bg_root.add_child(far_ridge)
+	cloud_band = MeshInstance3D.new()
+	cloud_band.name = "CloudBandBackdrop"
+	cloud_band.mesh = _make_cloud_mesh()
+	var cloud_mat := PuffMeshKit.material("#FFE9D2", 0.0, false, true)
+	cloud_mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+	cloud_band.material_override = cloud_mat
+	cloud_band.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	bg_root.add_child(cloud_band)
+	backdrop_sun = PuffMeshKit.sphere(bg_root, Vector3(18.0, 2.0, 0.0), 1.05, "#FFE2A8", 12, 6, 0.0, "BackdropSun")
+	var sun_mat := PuffMeshKit.material("#FFE2A8", 0.8, false, true)
+	backdrop_sun.material_override = sun_mat
+	backdrop_sun.scale = Vector3(1.0, 1.0, 0.12)
+	backdrop_sun.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_update_backdrop()
+
+
+func _make_ridge_mesh() -> ArrayMesh:
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var width := 140.0
+	var segments := 20
+	for i in segments:
+		var x0 := -width * 0.5 + width * float(i) / float(segments)
+		var x1 := -width * 0.5 + width * float(i + 1) / float(segments)
+		var h0 := 2.2 + sin(float(i) * 0.83) * 0.9 + sin(float(i) * 0.31) * 0.7
+		var h1 := 2.2 + sin(float(i + 1) * 0.83) * 0.9 + sin(float(i + 1) * 0.31) * 0.7
+		_append_rect(st, x0, -0.12, x1, h0)
+		_append_rect(st, x0, h0, x1, h1)
+	# 吊车剪影与远山同网格，避免额外 draw call。
+	for data in [{"x": -44.0, "h": 4.6}, {"x": -5.0, "h": 5.4}, {"x": 34.0, "h": 4.2}, {"x": 61.0, "h": 5.0}]:
+		var x := float(data["x"])
+		var h := float(data["h"])
+		_append_rect(st, x, 0.0, x + 0.28, h)
+		_append_rect(st, x - 1.0, h - 0.22, x + 5.2, h)
+		_append_rect(st, x + 4.5, h - 1.8, x + 4.58, h)
+		_append_rect(st, x + 3.9, h - 1.8, x + 5.2, h - 1.8)
+	return st.commit() as ArrayMesh
+
+
+func _make_cloud_mesh() -> ArrayMesh:
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var clouds := [
+		{"x": -52.0, "y": 1.65, "rx": 8.0, "ry": 0.72},
+		{"x": -27.0, "y": 1.95, "rx": 6.0, "ry": 0.58},
+		{"x": -4.0, "y": 1.55, "rx": 9.0, "ry": 0.78},
+		{"x": 22.0, "y": 1.85, "rx": 7.0, "ry": 0.66},
+		{"x": 48.0, "y": 1.50, "rx": 8.5, "ry": 0.74}
+	]
+	for cloud in clouds:
+		var center := Vector2(float(cloud["x"]), float(cloud["y"]))
+		var rx := float(cloud["rx"])
+		var ry := float(cloud["ry"])
+		for i in 16:
+			var a0 := TAU * float(i) / 16.0
+			var a1 := TAU * float(i + 1) / 16.0
+			var p0 := center + Vector2(cos(a0) * rx, sin(a0) * ry)
+			var p1 := center + Vector2(cos(a1) * rx, sin(a1) * ry)
+			st.set_normal(Vector3.BACK)
+			st.add_vertex(Vector3(center.x, center.y, 0.0))
+			st.add_vertex(Vector3(p0.x, p0.y, 0.0))
+			st.add_vertex(Vector3(p1.x, p1.y, 0.0))
+	return st.commit() as ArrayMesh
+
+
+func _append_rect(st: SurfaceTool, x0: float, y0: float, x1: float, y1: float) -> void:
+	st.set_normal(Vector3.BACK)
+	st.add_vertex(Vector3(x0, y0, 0.0))
+	st.add_vertex(Vector3(x1, y0, 0.0))
+	st.add_vertex(Vector3(x1, y1, 0.0))
+	st.add_vertex(Vector3(x0, y0, 0.0))
+	st.add_vertex(Vector3(x1, y1, 0.0))
+	st.add_vertex(Vector3(x0, y1, 0.0))
+
+
+func _update_backdrop() -> void:
+	if far_ridge == null or cloud_band == null or backdrop_sun == null:
+		return
+	var cfg: Dictionary = PuffWorldLabel.budget().get("backdrop", {})
+	var distance := float(cfg.get("distance", 11.5))
+	far_ridge.position = Vector3(cam_x * float(cfg.get("far_parallax", 0.82)), 0.0, cam_y - distance)
+	cloud_band.position = Vector3(cam_x * float(cfg.get("near_parallax", 0.88)), 0.0, cam_y - distance - 0.18)
+	backdrop_sun.position = Vector3(cam_x * 0.90 + 18.0, 2.0, cam_y - distance - 0.10)
 
 
 func _build_core_plinth() -> void:
@@ -392,6 +498,7 @@ func _set_home_camera(snap: bool) -> void:
 	cam_x = cam_target_x
 	cam_y = cam_target_y
 	camera_initialized = true
+	camera.fov = 29.0
 	camera.position = Vector3(cam_x, 5.35, 14.8)
 	camera.look_at(Vector3(cam_x, cam_y, 0.0), Vector3.UP)
 
@@ -832,17 +939,9 @@ func _build_topdown_gate() -> void:
 	ring.add_child(ring_mesh)
 	rotators.append({"node": ring, "kind": "spin_y", "speed": 0.45})
 	PuffMeshKit.ico(gate_root, Vector3(0, 1.95, 0), 0.16, MINT, 2.0, "GateBeacon")
-	var label := Label3D.new()
-	label.text = "返 航"
-	label.font = ui_font
-	label.font_size = 72
-	label.pixel_size = 0.006
-	label.modulate = Color("#FFF3D6")
-	label.outline_modulate = Color(0.08, 0.2, 0.18, 1)
-	label.outline_size = 7
-	label.billboard = BaseMaterial3D.BILLBOARD_ENABLED
-	label.no_depth_test = true
-	label.position = Vector3(0, 2.45, 0)
+	var label := PuffWorldLabel.new()
+	label.name = "GateWorldLabel"
+	label.setup("返 航", Vector3(0, 2.45, 0), ui_font, "#FFF9E9", 44, 0.005, sim.geometry.blockers)
 	gate_root.add_child(label)
 	for i in 4:
 		var a := TAU * float(i) / 4.0
@@ -943,6 +1042,12 @@ func _spawn_run_entities() -> void:
 	player_rig.name = "Player"
 	entity_root.add_child(player_rig)
 	player_rig.setup_weapons(sim.loadout)
+	# 玩法页枪体侧持并缩短约 15%，避免枪口特效吞掉角色轮廓。
+	player_rig.weapon_pivot.scale = Vector3.ONE * 0.70
+	player_rig.weapon_pivot.rotation.y = -0.16
+	for gun in player_rig.gun_nodes:
+		gun.position = Vector3(0.0, -0.035, 0.08)
+		_tune_gameplay_gun(gun)
 	partner_rig = PuffPartnerRig.new()
 	partner_rig.name = "Partner"
 	entity_root.add_child(partner_rig)
@@ -957,12 +1062,30 @@ func _spawn_run_entities() -> void:
 		entity_root.add_child(rig)
 		enemy_rigs[str(enemy["id"])] = rig
 		if sim.is_range:
-			PuffMeshKit.label3d(rig, str(enemy["name"]), Vector3(0, float(enemy["height"]) + 0.7, 0.3), 62, "#FFF3D6", true, ui_font)
+			var label := PuffWorldLabel.new()
+			label.name = "RobotNameLabel"
+			label.setup(str(enemy["name"]), Vector3(0, float(enemy["height"]) + 0.55, 0.15), ui_font, "#FFF9E9", 36, 0.005, sim.geometry.blockers)
+			rig.add_child(label)
 	for entry in sim.loot:
 		if bool(entry["alive"]):
 			_create_loot_node(entry)
 	_sync_ammo_drops()
 	_update_run_views(0.0)
+
+
+func _tune_gameplay_gun(gun: PuffWeaponVisual) -> void:
+	# 枪身去饱和，发光件保持原色，视觉焦点只留在枪口。
+	for node in gun.find_children("*", "MeshInstance3D", true, false):
+		var mesh := node as MeshInstance3D
+		var mat := mesh.material_override as StandardMaterial3D
+		if mat == null or mat.transparency != BaseMaterial3D.TRANSPARENCY_DISABLED or mat.emission_enabled:
+			continue
+		if str(mat.get_meta("family", "painted")) != "painted":
+			continue
+		var col := mat.albedo_color
+		var gray := col.r * 0.2126 + col.g * 0.7152 + col.b * 0.0722
+		var muted := col.lerp(Color(gray, gray, gray, col.a), 0.35)
+		mesh.material_override = PuffMeshKit.material("#" + muted.to_html(false))
 
 
 func _create_loot_node(entry: Dictionary) -> void:
@@ -971,6 +1094,8 @@ func _create_loot_node(entry: Dictionary) -> void:
 	var root := Node3D.new()
 	root.name = "Loot_%s" % item_id
 	root.position = Vector3(float(entry["x"]), 0.02, float(entry["y"]))
+	if bool(entry.get("dropped", false)):
+		root.set_meta("drop_age", 0.0)
 	entity_root.add_child(root)
 	var holder := Node3D.new()
 	holder.name = "Holder"
@@ -1036,6 +1161,17 @@ func _create_loot_node(entry: Dictionary) -> void:
 	ring.material_override = PuffMeshKit.material(color, 0.5, true)
 	rotators.append({"node": holder, "kind": "spin_y", "speed": 1.1})
 	loot_nodes[item_id] = {"root": root, "holder": holder, "entry": entry}
+
+
+func _sync_loot_nodes() -> void:
+	if sim == null:
+		return
+	for entry in sim.loot:
+		var item_id := str(entry.get("id", ""))
+		if item_id.is_empty() or not bool(entry.get("alive", false)):
+			continue
+		if not loot_nodes.has(item_id):
+			_create_loot_node(entry)
 
 
 func _sync_ammo_drops() -> void:
@@ -1196,7 +1332,7 @@ func _setup_run_camera() -> void:
 	cam_y = clampf(float(sim.player["y"]), 8.0, float(sim.level_data.get("height", 52.0)) - 8.0)
 	cam_target_x = cam_x
 	cam_target_y = cam_y
-	camera.fov = 31.0
+	camera.fov = float(PuffWorldLabel.budget().get("camera", {}).get("fov", 38.0))
 	camera_initialized = true
 	_apply_camera(0.0, true)
 
@@ -1211,14 +1347,31 @@ func _update_environment_blend(delta: float) -> void:
 	if mode == "home" or mode == "prep":
 		return
 	var zone := _current_zone_for_player()
+	var zone_id := str(zone.get("id", ""))
+	if zone_id == sky_zone_id and not sky_transition_active:
+		return
 	var top := PuffMeshKit.color_of(str(zone.get("sky_top", "#FFC9A8")))
 	var horizon := PuffMeshKit.color_of(str(zone.get("sky_bottom", "#A8E6CF")))
-	var speed := 1.0 - exp(-1.4 * delta)
-	sky_mat.sky_top_color = sky_mat.sky_top_color.lerp(top, speed)
-	sky_mat.sky_horizon_color = sky_mat.sky_horizon_color.lerp(horizon.lightened(0.18), speed)
-	sky_mat.ground_horizon_color = sky_mat.ground_horizon_color.lerp(horizon.lightened(0.18), speed)
-	sky_mat.ground_bottom_color = sky_mat.ground_bottom_color.lerp(horizon.darkened(0.2), speed)
-	world_env.environment.ambient_light_color = world_env.environment.ambient_light_color.lerp(horizon.lightened(0.2), speed * 0.6)
+	var target_colors: Array[Color] = [top, horizon.lightened(0.18), horizon.lightened(0.18), horizon.darkened(0.2)]
+	if zone_id != sky_zone_id:
+		sky_zone_id = zone_id
+		sky_from.assign([sky_mat.sky_top_color, sky_mat.sky_horizon_color, sky_mat.ground_horizon_color, sky_mat.ground_bottom_color])
+		sky_to = target_colors
+		sky_transition_time = 0.0
+		sky_transition_active = true
+	if not sky_transition_active:
+		return
+	sky_transition_time += delta
+	var duration := float(PuffWorldLabel.budget().get("performance", {}).get("sky_transition_seconds", 0.6))
+	var t := clampf(sky_transition_time / maxf(0.01, duration), 0.0, 1.0)
+	t = t * t * (3.0 - 2.0 * t)
+	sky_mat.sky_top_color = sky_from[0].lerp(sky_to[0], t)
+	sky_mat.sky_horizon_color = sky_from[1].lerp(sky_to[1], t)
+	sky_mat.ground_horizon_color = sky_from[2].lerp(sky_to[2], t)
+	sky_mat.ground_bottom_color = sky_from[3].lerp(sky_to[3], t)
+	sky_write_count += 1
+	if t >= 1.0:
+		sky_transition_active = false
 
 
 func update_view(delta: float) -> void:
@@ -1259,11 +1412,12 @@ func _update_run_views(delta: float) -> void:
 	if partner_rig != null:
 		partner_rig.update_from_sim(sim, delta)
 	if pursuit_giant != null:
-		pursuit_giant.update_from_sim(sim, delta)
+		pursuit_giant.update_from_sim(sim, delta, camera, player_rig)
 	for enemy in sim.enemies:
 		var id := str(enemy["id"])
 		if enemy_rigs.has(id):
 			(enemy_rigs[id] as PuffRobotRig).update_from_sim(enemy, delta, sim)
+	_sync_loot_nodes()
 	for item_id in loot_nodes.keys():
 		var data: Dictionary = loot_nodes[item_id]
 		var entry: Dictionary = data["entry"]
@@ -1272,7 +1426,12 @@ func _update_run_views(delta: float) -> void:
 			continue
 		root.visible = bool(entry.get("alive", true)) and not bool(entry.get("ignored", false))
 		if root.visible:
-			root.position.y = 0.02 + (sin(world_time * 2.8 + float(entry["x"])) * 0.06 if not PuffAccessibility.reduced_motion else 0.0)
+			var base_y := 0.02
+			if bool(entry.get("dropped", false)):
+				var age := float(root.get_meta("drop_age", 0.0)) + delta
+				root.set_meta("drop_age", age)
+				base_y += absf(sin(age * 10.0)) * 0.55 * exp(-age * 3.2)
+			root.position.y = base_y + (sin(world_time * 2.8 + float(entry["x"])) * 0.06 if not PuffAccessibility.reduced_motion else 0.0)
 	_sync_ammo_drops()
 	_sync_projectiles()
 	var has_core: bool = sim.inventory.has_core() or sim.partner_inventory.has_core()
@@ -1342,9 +1501,14 @@ func _apply_camera(delta: float, snap: bool) -> void:
 			shake_x = sin(world_time * 72.3) * shake_amount
 			shake_y = cos(world_time * 63.7) * shake_amount * 0.65
 			shake_amount = lerpf(shake_amount, 0.0, 1.0 - exp(-9.0 * delta))
-		camera.fov = 31.0
-		camera.position = Vector3(cam_x + shake_x, 16.5, cam_y + 14.0 + shake_y)
-		camera.look_at(Vector3(cam_x + shake_x * 0.35, 0.25, cam_y + shake_y * 0.4), Vector3.UP)
+		var cfg: Dictionary = PuffWorldLabel.budget().get("camera", {})
+		camera.fov = float(cfg.get("fov", 38.0))
+		var cam_height := float(cfg.get("height", 13.0))
+		var cam_back := float(cfg.get("back", 15.5))
+		var target_y := float(cfg.get("target_y", 0.25))
+		camera.position = Vector3(cam_x + shake_x, cam_height, cam_y + cam_back + shake_y)
+		camera.look_at(Vector3(cam_x + shake_x * 0.35, target_y, cam_y + shake_y * 0.4), Vector3.UP)
+		_update_backdrop()
 		return
 	if not camera_initialized:
 		cam_x = cam_target_x
@@ -1425,7 +1589,8 @@ func handle_event(ev: Dictionary) -> void:
 			_spawn_pickup_sparkle(Vector2(ev["position"]), str(ev.get("color", GOLD)))
 			_spawn_loot_reveal(Vector2(ev["position"]), ev)
 		"dropped":
-			_spawn_drop_poof(Vector2(float(ev.get("x", sim.player["x"])), float(ev.get("y", sim.player["y"]))))
+			_sync_loot_nodes()
+			_spawn_pickup_sparkle(Vector2(float(ev.get("x", sim.player["x"])), float(ev.get("y", sim.player["y"]))), "#9EE7D6")
 		"core_found":
 			shake_camera(0.075)
 			_spawn_core_ceremony(Vector2(float(ev.get("x", 0.0)), float(ev.get("y", 10.0))))
@@ -1496,25 +1661,17 @@ func _spawn_loot_reveal(pos: Vector2, ev: Dictionary) -> void:
 	var root := Node3D.new()
 	root.position = Vector3(pos.x, 0.95, pos.y)
 	fx_root.add_child(root)
-	var label := Label3D.new()
-	label.text = "%s · %s" % [str(ev.get("rarity_name", "稀有")), str(ev.get("name", "物资"))]
-	label.font = ui_font
-	label.font_size = 78 if is_legend else 62
-	label.pixel_size = 0.006
-	label.modulate = PuffMeshKit.color_of(rarity_color)
-	label.outline_modulate = Color(0.06, 0.14, 0.14, 1)
-	label.outline_size = 7
-	label.billboard = BaseMaterial3D.BILLBOARD_ENABLED
-	label.no_depth_test = true
-	label.position = Vector3.ZERO
-	root.add_child(label)
+	var world_label := PuffWorldLabel.new()
+	world_label.name = "LootWorldLabel"
+	world_label.setup("%s · %s" % [str(ev.get("rarity_name", "稀有")), str(ev.get("name", "物资"))], Vector3.ZERO, ui_font, rarity_color, 52 if is_legend else 42, 0.005, sim.geometry.blockers if sim != null else [])
+	root.add_child(world_label)
 	var ring := PuffMeshKit.cylinder(root, Vector3(0, -0.2, 0), 0.25, 0.035, rarity_color, 16, Vector3.ZERO, 1.5, "LootRing")
 	var ring_tw := create_tween()
 	ring_tw.tween_property(ring, "scale", Vector3(3.2 if is_legend else 2.2, 1.0, 3.2 if is_legend else 2.2), 0.45)
 	var tw := create_tween()
 	tw.set_parallel(true)
-	tw.tween_property(label, "position:y", 0.9 if is_legend else 0.65, 1.15)
-	tw.tween_property(label, "modulate:a", 0.0, 0.5).set_delay(0.7)
+	tw.tween_property(world_label, "position:y", 0.9 if is_legend else 0.65, 1.15)
+	tw.tween_property(world_label, "opacity", 0.0, 0.5).set_delay(0.7)
 	tw.tween_property(root, "scale", Vector3(0.92, 0.92, 0.92), 0.4).set_delay(0.4)
 	tw.chain().tween_callback(root.queue_free)
 	if is_legend:
@@ -1726,9 +1883,9 @@ func _update_transient_fx(delta: float) -> void:
 					node.position = rest.origin + (velocity * t if not PuffAccessibility.reduced_motion else Vector3.ZERO)
 					node.scale = rest.basis.get_scale() * maxf(0.01, 1.0 - t)
 		elif kind == "label:shield":
-			var label := root.get_child(0) as Label3D
-			label.position.y = t * 0.55
-			label.modulate.a = 1.0 - t
+			var world_label := root.get_child(0) as PuffWorldLabel
+			world_label.position.y = t * 0.55
+			world_label.opacity = 1.0 - t
 		if t >= 1.0:
 			_release_transient(index)
 		index -= 1
@@ -1761,8 +1918,10 @@ func _build_transient(root: Node3D, kind: String, config: Dictionary) -> void:
 	elif family == "hit":
 		_build_hit(root, style)
 	elif family == "label":
-		var label := Label3D.new()
-		root.add_child(label)
+		var world_label := PuffWorldLabel.new()
+		world_label.name = "WorldLabel"
+		world_label.setup("被挡下", Vector3.ZERO, ui_font, MINT, 40, 0.005, sim.geometry.blockers if sim != null else [])
+		root.add_child(world_label)
 	_tag_transient_children(root)
 
 
@@ -2014,16 +2173,7 @@ func _spawn_hit_burst(pos: Vector2, hex: String, shielded: bool, core: bool, wea
 		_activate_transient("accent:shield", Vector3(pos.x, 0.57, pos.y), 0.24, {"hex": MINT})
 		var root := _activate_transient("label:shield", Vector3(pos.x, 0.6, pos.y), 0.45, {"hex": MINT})
 		if root != null and root.get_child_count() > 0:
-			var label := root.get_child(0) as Label3D
-			label.text = "被挡下"
-			label.font = ui_font
-			label.font_size = 48
-			label.pixel_size = 0.006
-			label.modulate = PuffMeshKit.color_of(MINT)
-			label.outline_modulate = Color(0.06, 0.14, 0.14, 1)
-			label.outline_size = 6
-			label.billboard = BaseMaterial3D.BILLBOARD_ENABLED
-			label.no_depth_test = true
+			(root.get_child(0) as PuffWorldLabel).opacity = 1.0
 
 
 func _spawn_enemy_fragments(pos: Vector2, hex: String, accent: String) -> void:

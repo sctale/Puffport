@@ -9,6 +9,14 @@ static var _meshes: Dictionary = {}
 static var _box_meshes: Dictionary = {}
 static var _quad_meshes: Dictionary = {}
 static var _hero_materials: Dictionary = {}
+static var _shadow_material: StandardMaterial3D
+static var _shadow_meshes: Dictionary = {}
+static var _overlay_materials: Dictionary = {}
+static var last_batch_count := 0
+static var last_batched_instances := 0
+static var last_static_draw_calls := 0
+const SHADOW_GROUND_DIR := Vector3(0.530, 0.0, -0.848)
+const CONTACT_STRETCH := 1.65
 
 
 static func color_of(hex: String, fallback: Color = Color.WHITE) -> Color:
@@ -16,8 +24,8 @@ static func color_of(hex: String, fallback: Color = Color.WHITE) -> Color:
 
 
 static func _quantized_color(col: Color) -> Color:
-	# 8 级量化足以合并低模场景里肉眼难分的色差，显著减少材质变体。
-	return Color(roundf(col.r * 7.0) / 7.0, roundf(col.g * 7.0) / 7.0, roundf(col.b * 7.0) / 7.0, col.a)
+	# 6 级量化足以合并低模场景里肉眼难分的色差，显著减少材质变体。
+	return Color(roundf(col.r * 5.0) / 5.0, roundf(col.g * 5.0) / 5.0, roundf(col.b * 5.0) / 5.0, col.a)
 
 
 static func material(hex: String, emission: float = 0.0, transparent: bool = false, unshaded: bool = false, family: String = "painted") -> StandardMaterial3D:
@@ -47,6 +55,22 @@ static func material(hex: String, emission: float = 0.0, transparent: bool = fal
 		mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	mat.set_meta("base_hex", hex)
 	_materials[key] = mat
+	return mat
+
+
+static func overlay_material(hex: String, alpha: float = 1.0) -> StandardMaterial3D:
+	# HUD 感的 3D 血条/标记共用材质；不再每台机器人新建两份。
+	var col := color_of(hex)
+	col.a = alpha
+	var key := "%s|%.3f" % [_quantized_color(col).to_html(false), alpha]
+	if _overlay_materials.has(key):
+		return _overlay_materials[key]
+	var mat := StandardMaterial3D.new()
+	mat.albedo_color = col
+	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	mat.no_depth_test = true
+	_overlay_materials[key] = mat
 	return mat
 
 
@@ -169,6 +193,31 @@ static func box_mesh(size: Vector3) -> BoxMesh:
 	var mesh := BoxMesh.new()
 	mesh.size = size
 	_box_meshes[key] = mesh
+	return mesh
+
+
+static func shield_mesh() -> ArrayMesh:
+	var key := "shield_wedge_v1"
+	if _meshes.has(key):
+		return _meshes[key]
+	# 前窄后宽的斜面装甲，替代独立 1.5 m 薄板。
+	var verts: Array[Vector3] = [
+		Vector3(-0.10, -0.45, -0.52), Vector3(-0.10, 0.45, -0.52),
+		Vector3(-0.10, 0.45, 0.52), Vector3(-0.10, -0.45, 0.52),
+		Vector3(0.12, -0.30, -0.42), Vector3(0.12, 0.30, -0.42),
+		Vector3(0.12, 0.30, 0.42), Vector3(0.12, -0.30, 0.42)
+	]
+	var faces: Array = [
+		[0, 2, 1], [0, 3, 2], [4, 5, 6], [4, 6, 7],
+		[0, 1, 5], [0, 5, 4], [3, 7, 6], [3, 6, 2],
+		[1, 2, 6], [1, 6, 5], [0, 4, 7], [0, 7, 3]
+	]
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	for face in faces:
+		_add_tri(st, verts[face[0]], verts[face[1]], verts[face[2]])
+	var mesh := st.commit() as ArrayMesh
+	_meshes[key] = mesh
 	return mesh
 
 
@@ -308,19 +357,31 @@ static func label3d(parent: Node3D, text: String, pos: Vector3, size: int, hex: 
 
 
 static func shadow_blob(parent: Node3D, pos: Vector3, radius: float) -> MeshInstance3D:
-	var mesh := CylinderMesh.new()
-	mesh.top_radius = radius
-	mesh.bottom_radius = radius * 0.9
-	mesh.height = 0.02
-	mesh.radial_segments = 12
+	# 几何按半径缓存，材质全场景共用；长轴始终跟随太阳水平投影。
+	var key := "blob|%.3f" % radius
+	var mesh: CylinderMesh
+	if _shadow_meshes.has(key):
+		mesh = _shadow_meshes[key]
+	else:
+		mesh = CylinderMesh.new()
+		mesh.top_radius = radius
+		mesh.bottom_radius = radius * 0.9
+		mesh.height = 0.02
+		mesh.radial_segments = 12
+		_shadow_meshes[key] = mesh
+	if _shadow_material == null:
+		_shadow_material = StandardMaterial3D.new()
+		_shadow_material.albedo_color = Color(0.12, 0.2, 0.18, 0.25)
+		_shadow_material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		_shadow_material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	var node := MeshInstance3D.new()
+	node.name = "ContactShadow"
 	node.mesh = mesh
-	var mat := StandardMaterial3D.new()
-	mat.albedo_color = Color(0.12, 0.2, 0.18, 0.25)
-	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	node.material_override = mat
-	node.position = pos
+	node.material_override = _shadow_material
+	node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	node.scale = Vector3(1.0, 1.0, CONTACT_STRETCH)
+	node.rotation.y = atan2(SHADOW_GROUND_DIR.x, SHADOW_GROUND_DIR.z)
+	node.position = pos + SHADOW_GROUND_DIR * radius * (CONTACT_STRETCH - 1.0) * 0.22
 	parent.add_child(node)
 	return node
 
@@ -370,7 +431,10 @@ static func heroify(root: Node) -> void:
 
 
 static func batch_static_meshes(root: Node3D, minimum_instances: int = 3) -> int:
-	# 只合批完全静态、同网格同材质的重复件；透明、带动画引用和带子节点的网格保持原样。
+	# 静态盒体统一归一到单位立方体；尺寸进实例 transform，同材质墙/箱/地贴可合批。
+	last_batch_count = 0
+	last_batched_instances = 0
+	last_static_draw_calls = 0
 	var groups: Dictionary = {}
 	for node in root.find_children("*", "MeshInstance3D", true, false):
 		var mesh := node as MeshInstance3D
@@ -381,9 +445,11 @@ static func batch_static_meshes(root: Node3D, minimum_instances: int = 3) -> int
 			mat = mesh.mesh.surface_get_material(0) as StandardMaterial3D
 		if mat == null or mat.transparency != BaseMaterial3D.TRANSPARENCY_DISABLED:
 			continue
-		var key := "%d|%d" % [mesh.mesh.get_instance_id(), mat.get_instance_id()]
+		var is_box := mesh.mesh is BoxMesh
+		var mesh_id := 0 if is_box else mesh.mesh.get_instance_id()
+		var key := "%d|%d|%d" % [mesh_id, mat.get_instance_id(), mesh.cast_shadow]
 		if not groups.has(key):
-			groups[key] = {"mesh": mesh.mesh, "material": mat, "nodes": []}
+			groups[key] = {"mesh": mesh.mesh, "material": mat, "nodes": [], "box": is_box, "shadow": mesh.cast_shadow}
 		(groups[key] as Dictionary)["nodes"].append(mesh)
 	var batched := 0
 	for key in groups:
@@ -393,21 +459,27 @@ static func batch_static_meshes(root: Node3D, minimum_instances: int = 3) -> int
 			continue
 		var multi := MultiMesh.new()
 		multi.transform_format = MultiMesh.TRANSFORM_3D
-		multi.mesh = group["mesh"]
+		multi.mesh = box_mesh(Vector3.ONE) if group["box"] else group["mesh"]
 		multi.instance_count = nodes.size()
 		for i in nodes.size():
 			var mesh := nodes[i] as MeshInstance3D
-			multi.set_instance_transform(i, root.global_transform.affine_inverse() * mesh.global_transform)
+			var transform := root.global_transform.affine_inverse() * mesh.global_transform
+			if group["box"]:
+				transform = transform * Transform3D(Basis.from_scale((mesh.mesh as BoxMesh).size), Vector3.ZERO)
+			multi.set_instance_transform(i, transform)
 		var instance := MultiMeshInstance3D.new()
-		instance.name = "StaticBatch_%d" % batched
+		instance.name = "StaticBatch_%d" % last_batch_count
 		instance.multimesh = multi
 		instance.material_override = group["material"]
-		instance.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		instance.cast_shadow = int(group["shadow"])
 		root.add_child(instance)
 		for mesh in nodes:
 			mesh.get_parent().remove_child(mesh)
 			mesh.free()
 		batched += nodes.size()
+		last_batch_count += 1
+	last_batched_instances = batched
+	last_static_draw_calls = last_batch_count
 	return batched
 
 

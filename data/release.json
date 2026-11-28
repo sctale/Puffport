@@ -1,0 +1,11 @@
+{
+  "0.7.1": 13,
+  "0.7.2": 14,
+  "0.8.0": 15,
+  "certificate_sha256": "73fd3b92ffb71b115bd2395b0c4f522412a5318549e9b046052384f28ea085fb",
+  "package": "com.sctale.puffport",
+  "label": "泡泡港回收队",
+  "min_sdk": 24,
+  "target_sdk": 36,
+  "apk_size_range_bytes": [35000000, 60000000]
+}

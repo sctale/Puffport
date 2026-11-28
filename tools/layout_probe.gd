@@ -55,6 +55,7 @@ func _audit_mode(main: Node, large_text: bool) -> void:
 		main.open_prep()
 		main.ui.prep_details_button.pressed.emit()
 	, ["试射", "出发 →"])
+	await _audit_screen(main, mode_name + "/run", func() -> void: main.start_run(PuffData.default_loadout(), false), [])
 	await _audit_screen(main, mode_name + "/bag", main._shot_bag, ["换下 2 件，腾 2 格", "豆豆没空位", "先放着"])
 	await _audit_screen(main, mode_name + "/info", func() -> void:
 		main.open_home()
@@ -72,7 +73,7 @@ func _audit_mode(main: Node, large_text: bool) -> void:
 		main.sim.paused = true
 		main.ui.open_pause_overlay()
 		main.ui._show_overlay(main.ui.exit_confirm_panel, "exit_confirm", 0.66)
-	, ["继续本局", "结束"])
+	, ["继续本局", "结束本局"])
 	await _audit_screen(main, mode_name + "/collection", func() -> void:
 		main.open_home()
 		main.ui.show_collection()
@@ -122,24 +123,103 @@ func _audit_screen(main: Node, screen_name: String, setup: Callable, required_bu
 	_audit_visible_controls(main.ui.root, screen_name, viewport_rect)
 	if screen_name.contains("/prep"):
 		_audit_weapon_cards(main, screen_name)
+	if screen_name.contains("/run"):
+		_audit_hud(main, screen_name)
+	if screen_name.contains("/collection"):
+		checks += 1
+		if not _inside_scroll(main.ui.collection_grid):
+			failures.append("%s 图鉴清单不可滚动" % screen_name)
+	if screen_name.contains("/exit_confirm"):
+		_audit_exit_size(main, screen_name)
+	if screen_name.contains("/result") or screen_name.contains("/fail"):
+		_audit_result_tokens(main, screen_name)
 	if main.ui.overlay_host.visible:
 		_audit_focus_trap(main, screen_name)
 	print("LAYOUT_SCREEN %s ok=%s" % [screen_name, str(failures.size() == before)])
 
 
 func _audit_weapon_cards(main: Node, screen_name: String) -> void:
-	for card in main.ui.prep_cards:
+	var clip: Rect2 = main.ui.prep_component.library_scroll.get_global_rect()
+	var large := screen_name.begins_with("large")
+	var clipped_second_row := false
+	for index in main.ui.prep_cards.size():
+		var card: PuffWeaponCard = main.ui.prep_cards[index]
 		if not card.is_visible_in_tree():
 			continue
 		var card_rect: Rect2 = card.get_global_rect()
 		checks += 1
-		if card_rect.size.y + 1.0 < card.content.get_combined_minimum_size().y + 16.0:
+		if card_rect.size.y + 1.0 < card.content.get_combined_minimum_size().y + 8.0:
 			failures.append("%s 武器卡内容高度不足 %s" % [screen_name, str(card.weapon.get("name", ""))])
 		for child in card.content.get_children():
 			if child is Control and child.is_visible_in_tree():
 				checks += 1
 				if not card_rect.grow(1.0).encloses(child.get_global_rect()):
 					failures.append("%s 武器卡内容被裁切 %s %s" % [screen_name, str(card.weapon.get("name", "")), child.name])
+		checks += 1
+		if not large or index < 4:
+			if not clip.grow(1.0).encloses(card_rect):
+				failures.append("%s 首排武器卡未完整落在可视区 %s" % [screen_name, str(card.weapon.get("name", ""))])
+		elif not clip.grow(1.0).encloses(card_rect):
+			clipped_second_row = true
+	if large and clipped_second_row:
+		checks += 1
+		if not main.ui.prep_component.scroll_hint.is_visible_in_tree():
+			failures.append("%s 大字模式第二排可滚动但缺少有效提示" % screen_name)
+		checks += 1
+		if not main.ui.prep_component.library_scroll.get_global_rect().grow(1.0).encloses(main.ui.prep_component.scroll_hint.get_global_rect()):
+			failures.append("%s 滚动提示越出武器库可视区" % screen_name)
+
+
+func _audit_hud(main: Node, screen_name: String) -> void:
+	var hud: PuffRunHud = main.ui.run_hud
+	var rects := hud.action_rects()
+	checks += 1
+	if rects.size() != 4 or hud.action_buttons.size() != 4:
+		failures.append("%s HUD 真实操作按钮数量不是 4" % screen_name)
+	for i in rects.size():
+		var button: Button = hud.action_buttons[["fire", "jump", "switch", "tool"][i]]
+		checks += 1
+		if button.custom_minimum_size.x < 68.0 or button.custom_minimum_size.y < 68.0:
+			failures.append("%s HUD 按钮触控下限不足 %s" % [screen_name, button.accessibility_name])
+		checks += 1
+		if button.focus_mode == Control.FOCUS_NONE or button.accessibility_name.is_empty():
+			failures.append("%s HUD 按钮缺少焦点或无障碍名 %s" % [screen_name, button.name])
+		for j in range(i + 1, rects.size()):
+			checks += 1
+			if rects[i].intersects(rects[j]):
+				failures.append("%s HUD 按钮热区重叠 %d/%d" % [screen_name, i, j])
+			var gap := maxf(maxf(rects[i].position.x - rects[j].end.x, rects[j].position.x - rects[i].end.x), maxf(rects[i].position.y - rects[j].end.y, rects[j].position.y - rects[i].end.y))
+			if gap < 23.5:
+				failures.append("%s HUD 按钮间距不足 24 px gap=%.1f" % [screen_name, gap])
+	checks += 1
+	if hud._timer_rect().intersects(hud._inventory_rect()) or hud._inventory_rect().position.y - hud._timer_rect().end.y < 8.0:
+		failures.append("%s HUD 顶部面板重叠或间距不足 8 px" % screen_name)
+	checks += 1
+	if hud._ammo_bar_rect().intersects(hud._status_rect()):
+		failures.append("%s HUD 状态字与弹药条重叠" % screen_name)
+	for rect in rects:
+		checks += 1
+		if hud._weapon_panel_rect().intersects(rect):
+			failures.append("%s HUD 武器面板与操作按钮重叠" % screen_name)
+
+
+func _audit_exit_size(main: Node, screen_name: String) -> void:
+	checks += 1
+	if not main.ui.exit_confirm_panel.size.is_equal_approx(main.ui.exit_confirm_panel.custom_minimum_size):
+		failures.append("%s 结束确认弹窗实际尺寸与声明不一致 actual=%s declared=%s" % [screen_name, str(main.ui.exit_confirm_panel.size), str(main.ui.exit_confirm_panel.custom_minimum_size)])
+	checks += 1
+	if main.ui.exit_component.loss_label == null or not main.ui.exit_component.loss_label.text.contains("结束会丢掉"):
+		failures.append("%s 结束确认缺少量化损失" % screen_name)
+
+
+func _audit_result_tokens(main: Node, screen_name: String) -> void:
+	checks += 1
+	if PuffTheme.font_size("body_md") - PuffTheme.font_size("caption") < 4:
+		failures.append("%s 结果清单标题/副行字号差不足 4 px" % screen_name)
+	for node in [main.ui.result_component.note_label, main.ui.result_component.new_label, main.ui.result_component.stats_label]:
+		checks += 1
+		if node.is_visible_in_tree() and not _inside_scroll(node):
+			failures.append("%s 结果说明/NEW/图鉴未进入滚动区" % screen_name)
 
 
 func _audit_focus_trap(main: Node, screen_name: String) -> void:

@@ -228,7 +228,7 @@ func _set_score(value: float) -> void:
 
 func _result_item(item: Dictionary) -> PanelContainer:
 	var panel := PanelContainer.new()
-	panel.custom_minimum_size = Vector2(226, 62)
+	panel.custom_minimum_size = Vector2(226, 0)
 	var rarity_color := str(item.get("rarity_color", "#E4D3B8"))
 	panel.add_theme_stylebox_override("panel", PuffUIParts.panel_style("#F2E9D6", rarity_color, 2, 14))
 	var margin := MarginContainer.new()
@@ -246,6 +246,6 @@ func _result_item(item: Dictionary) -> PanelContainer:
 	text_box.add_theme_constant_override("separation", 0)
 	text_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	row.add_child(text_box)
-	text_box.add_child(PuffUIParts.label(str(item.get("name", "")), 15, PuffTheme.INK, true))
-	text_box.add_child(PuffUIParts.label("%s · %d 分" % [str(item.get("rarity_name", "普通")), int(item.get("value", 0))], 12, PuffTheme.accessible_ink(rarity_color, PuffDesignTokens.color("surface"), 4.5)))
+	text_box.add_child(PuffUIParts.label(str(item.get("name", "")), "body_md", PuffTheme.INK, true))
+	text_box.add_child(PuffUIParts.label("%s · %d 分" % [str(item.get("rarity_name", "普通")), int(item.get("value", 0))], "caption", PuffTheme.accessible_ink(rarity_color, PuffDesignTokens.color("surface"), 4.5)))
 	return panel

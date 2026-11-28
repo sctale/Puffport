@@ -110,7 +110,12 @@ func _run() -> void:
 			push_error("穿云探针遗漏蓄能或松手射击: " + weapon_id)
 	world.free()
 	await process_frame
-	quit(0 if failures == 0 else 1)
+	if failures == 0:
+		print("WEAPON_FX_OK count=%d" % ids.size())
+		quit(0)
+	else:
+		print("WEAPON_FX_FAIL count=%d failures=%d" % [ids.size(), failures])
+		quit(1)
 
 
 func _capture_peak(weapon_id: String) -> void:

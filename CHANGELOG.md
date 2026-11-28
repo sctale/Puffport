@@ -1,5 +1,52 @@
 # CHANGELOG
 
+## [0.8.0] — 2026-11-28
+
+全量 Review 修复与验收重建（SPEC-0015 阶段 A）。
+
+### 玩法正确性
+
+- 敌方弹丸只在实际命中玩家时扣护盾，撞墙/到期只播视觉反馈；新增三条回归断言。
+- 电磁钉枪松手开火也遵守 `fire_interval`，连点不再绕过冷却；蓄力伤害改为 `0.55 → 1.0` 线性。
+- 敌人碰撞盒读取独立的 `depth`，不再拿身高当纵深；e10 出生点移出水管，任何敌人出生 AABB 不与墙相交。
+- 满包换下的物资落回玩家脚下并可再次拾取；`dropped` 事件带坐标，地面件数 == 换下件数。
+- 返航门受击发一次 `gate_interrupted` 并复位 `gate_inside`，不再重复播“站住”。
+- 满包/失败面板期间只冻结输入，不冻结追逐计时。
+- 存档：schema 迁移、`.bak` 回读、未来版本只读与 `.unsupported` 备份；JSON 数字按 float 解析，修复真实存档被误判损坏的 bug；`best_elapsed` 与 `best_score` 独立维护。
+
+### 画面
+
+- 玩法相机 pitch 49.3° → 39.4°，顶部按相机跟随的两层视差远景补天（3 draw call）。
+- 地面拼缝差值 13% → 5%，宽度 0.035 → 0.02，只有每 8 m 主缝；分区改为色块 + 贴花。
+- 主光开启 1024 阴影图，墙/箱/角色恢复落影，接触影方向与太阳一致（`shadow_dot=1.0`）。
+- 机器人五官外凸 + 顶面识别层；盾盾改为斜面装甲。巨像按相机基偏移、缩放 0.78，玩家遮挡时只画金色线框。
+- 3D 标签统一胶囊底、深度测试与安全区裁剪；角色 100 px 高、枪长 0.643 身高、Boss 占屏 ≤ 5.5%。
+
+### UI
+
+- “结束本局”改危险次级，主 CTA 回到“继续本局”，文案量化本局损失。
+- HUD 四个操作改为真实 Button（可聚焦、有无障碍名），触控矩形不相交；顶部面板不再叠压。
+- 准备页两排武器卡落在滚动框内，底部渐隐；大字模式无裁切。
+- 结果页改用 `body_sm`/`caption` 字号，清单自撑高并滚动，大字无截断；全局裸字号归零。
+- 三个开关统一“名称：开/关 + 实心/空心点”；说明页“三步玩法”与 HUD 目标文案对齐。
+- 护盾改盾形 + `4/6`；弹药两段式“弹匣 42 / 备用 120”；低弹文案“弹药不足”；状态字不再被进度条吞掉。
+- 暂停/退出/背包/说明/结算/图鉴 6 个弹窗声明 `ROLE_DIALOG`、模态标记与可聚焦控件路径；窗口模式创建真实无障碍元素。
+
+### 验收与发布
+
+- 删除 `sim_headless` 的 `invuln=999`；新增 `survival_headless`（20 局真实生存 + 满护盾硬吃预算）与 `save_migrate_headless`。
+- 新增 `tools/shots.ps1`：从 `design.qa.yaml` 一条命令重建 18 张截图 + sidecar；`shot_check.py` 校验版本、HEAD、seed、sha256、源码哈希与新鲜度。
+- `build.ps1` 门禁改为“token + 计数”，19 道门禁写入 `build/gate-report.json`；缺图/缺 token 直接失败。
+- `data/release.json` 成为版本号唯一映射；`build.ps1` 强制传 VersionCode 且必须大于上一发布值；`verify_apk.ps1` 固定证书 SHA-256、minSdk 24 / targetSdk 36 / arm64 / 横屏 / 权限 / 体积区间硬断言。
+- 门禁与截图统一 `--save-profile=qa` fixture；连跑两遍全量门禁后玩家存档 SHA-256 不变。
+- 结算截图改真实流程，不再出现“6 件 9 格 > 8 格容量”的假状态。
+
+### 验证
+
+- `GATES_OK count=19`：VERIFY 497 / MOVEMENT 22 / MOVEMENT_VISUAL 7 / DESIGN 29 / LAYOUT 1212×2 / SIM 20/20 / SURVIVE 20/20 / SYSTEMS 192 / SAVE_MIGRATE 40 / FLOW 61 / UI_TEXT 34 / WEAPONS 8 / WEAPON_FX 8 / ART 22 / CONTENT 51 / SHOT 18 / A11Y 339 / APK 1。
+- APK：`com.sctale.puffport`，versionCode 15，versionName 0.8.0，`arm64-v8a`，v2/v3 签名，证书 `73fd3b92…85fb`，无 INTERNET/ACCESS_NETWORK_STATE；44,170,105 B，SHA-256 `999fc8aae19eb70a3393b96cdf169bed817ce424ae9377f3f78d7a446bf039b1`。
+- 真实 arm64/TalkBack 未验收（C6 单独勾选）。
+
 ## [0.7.2] — 2026-11-28
 
 武器选择页重做与手动瞄准。

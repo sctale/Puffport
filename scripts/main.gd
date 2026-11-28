@@ -21,6 +21,8 @@ var shot_name := ""
 var cli_seed := -1
 var cli_large_text := false
 var cli_reduced_motion := false
+var save_profile := ""
+var _shot_setup_failed := false
 var _shot_running := false
 var demo_mode := false
 var demo_quit := false
@@ -35,11 +37,14 @@ var demo_report := 0.0
 
 func _ready() -> void:
 	_parse_cli()
+	_configure_save_profile()
 	if OS.has_feature("mobile"):
 		get_viewport().scaling_3d_scale = clampf(float(PuffData.tuning().get("mobile_3d_scale", 0.85)), 0.6, 1.0)
 	save = PuffSaveStore.new()
-	PuffAccessibility.reduced_motion = bool(save.data.get("reduced_motion", false)) or cli_reduced_motion
-	PuffAccessibility.large_text = bool(save.data.get("large_text", false)) or cli_large_text
+	_reset_qa_fixture()
+	# 截图只认 CLI；存档里的辅助设置不得改变验收画面。
+	PuffAccessibility.reduced_motion = cli_reduced_motion if shot_name != "" else (bool(save.data.get("reduced_motion", false)) or cli_reduced_motion)
+	PuffAccessibility.large_text = cli_large_text if shot_name != "" else (bool(save.data.get("large_text", false)) or cli_large_text)
 	last_loadout = PuffLoadout.new(save.data.get("last_loadout", PuffData.default_loadout())).to_dict()
 	best_before = int(save.data.get("best_score", 0))
 	world = PuffWorldView.new()
@@ -121,6 +126,44 @@ func _parse_cli() -> void:
 			cli_large_text = true
 		elif arg == "--reduced-motion":
 			cli_reduced_motion = true
+		elif arg.begins_with("--save-profile="):
+			save_profile = arg.trim_prefix("--save-profile=")
+
+
+func _configure_save_profile() -> void:
+	if save_profile.is_empty():
+		return
+	if not RegEx.create_from_string("^[A-Za-z0-9_-]+$").search(save_profile):
+		push_error("--save-profile 只允许字母、数字、下划线和连字符")
+		get_tree().quit(1)
+		return
+	ProjectSettings.set_setting("application/config/use_custom_user_dir", true)
+	ProjectSettings.set_setting("application/config/custom_user_dir_name", "puffport-" + save_profile)
+	var profile_error := DirAccess.make_dir_recursive_absolute(OS.get_user_data_dir())
+	if profile_error != OK:
+		push_error("无法创建 profile 用户目录: %s err=%s" % [OS.get_user_data_dir(), profile_error])
+		get_tree().quit(1)
+		return
+	print("SAVE_PROFILE %s path=%s" % [save_profile, ProjectSettings.globalize_path("user://puffport_save.json")])
+
+
+func _reset_qa_fixture() -> void:
+	if save_profile != "qa":
+		return
+	var fixture := FileAccess.open("res://data/fixtures/qa_save.json", FileAccess.READ)
+	if fixture == null:
+		push_error("缺少 QA fixture: data/fixtures/qa_save.json")
+		_shot_setup_failed = true
+		return
+	var parsed: Variant = JSON.parse_string(fixture.get_as_text())
+	if typeof(parsed) != TYPE_DICTIONARY:
+		push_error("QA fixture 不是有效 JSON 对象")
+		_shot_setup_failed = true
+		return
+	save.data = (parsed as Dictionary).duplicate(true)
+	if not save.save_to_disk():
+		push_error("QA fixture 写入失败")
+		_shot_setup_failed = true
 
 
 func open_home() -> void:
@@ -241,10 +284,14 @@ func _process(delta: float) -> void:
 		var music_intensity := 1.0 if sim.pursuit_active else (0.35 if sim.inventory.has_core() or sim.partner_inventory.has_core() else 0.0)
 		audio.set_music_intensity(music_intensity)
 		# 只有界面输入处于活动状态时才接受摇杆。
-		if demo_mode and state == "run" and not sim.paused:
+		if demo_mode and state == "run" and not sim.paused and not sim.awaiting_choice:
 			_demo_control()
-		if not sim.paused and not sim.awaiting_choice:
-			if demo_mode:
+		if not sim.paused:
+			if sim.awaiting_choice:
+				# 满包选择只冻结操作，世界时钟与追逐压力继续推进。
+				sim.set_move_vec(Vector2.ZERO)
+				sim.set_fire(false)
+			elif demo_mode:
 				sim.set_move_vec(demo_move_vec)
 			else:
 				sim.set_move_vec(ui.run_hud.move_vector)
@@ -257,10 +304,10 @@ func _process(delta: float) -> void:
 				var events := sim.drain_events()
 				if not events.is_empty():
 					_handle_events(events)
-				if sim.awaiting_choice or sim.state != "playing":
+				if sim.state != "playing":
 					break
 		# 先完成本帧模拟，再用余量在前后逻辑位置之间插值，避免先画旧状态。
-		sim.interp_alpha = 1.0 if sim.paused or sim.awaiting_choice else clampf(accumulator / STEP, 0.0, 1.0)
+		sim.interp_alpha = 1.0 if sim.paused else clampf(accumulator / STEP, 0.0, 1.0)
 		if sim.awaiting_choice and not bag_open:
 			if demo_mode:
 				var auto_mode := "partner" if sim.can_partner_take_pending() else ("swap" if sim.can_swap_pending() else "drop")
@@ -309,6 +356,8 @@ func _handle_events(events: Array[Dictionary]) -> void:
 					ui.push_toast("拾取「%s」" % str(ev.get("name", "物资")), "#FFD166", 1.5)
 			"dropped":
 				ui.push_toast("换下了「%s」" % str(ev.get("name", "物资")), "#FFF3D6", 1.6)
+			"gate_interrupted":
+				ui.push_toast("被撞开了，重新站好", "#FDE4DC", 2.2)
 			"loot_ignored":
 				ui.push_toast("物资留在原地了", "#FFF3D6", 1.4)
 			"repair":
@@ -403,7 +452,7 @@ func _finish_run() -> void:
 
 func _shot_keyart() -> void:
 	var loadout := PuffLoadout.new(PuffData.default_loadout()).to_dict()
-	var run_sim := PuffRunSim.new(8500, loadout)
+	var run_sim := PuffRunSim.new(cli_seed if cli_seed >= 0 else 8500, loadout)
 	run_sim.player["x"] = 10.0
 	run_sim.player["y"] = 14.0
 	run_sim.player["last_safe"] = Vector2(10.0, 14.0)
@@ -421,6 +470,8 @@ func _shot_keyart() -> void:
 
 func _run_shot() -> void:
 	audio.set_sound_enabled(false)
+	if cli_seed < 0:
+		cli_seed = 7070
 	await get_tree().process_frame
 	await get_tree().process_frame
 	match shot_name:
@@ -482,13 +533,74 @@ func _run_shot() -> void:
 	var path := "res://docs/shots/ui_%s%s.png" % [shot_name, suffix]
 	var err := image.save_png(path)
 	print("SHOT_SAVED %s err=%d size=%s" % [path, err, str(image.get_size())])
+	if err == OK:
+		_write_shot_sidecar(path, image.get_size())
 	_shot_running = false
-	get_tree().quit(0)
+	get_tree().quit(1 if _shot_setup_failed or err != OK else 0)
+
+
+func _write_shot_sidecar(path: String, image_size: Vector2i) -> void:
+	var bytes := FileAccess.get_file_as_bytes(path)
+	var digest := HashingContext.new()
+	digest.start(HashingContext.HASH_SHA256)
+	digest.update(bytes)
+	var head := "unknown"
+	var output: Array = []
+	var git_code := OS.execute("git", ["-C", ProjectSettings.globalize_path("res://"), "rev-parse", "HEAD"], output, true)
+	if git_code == 0 and not output.is_empty():
+		head = str(output[0]).strip_edges()
+	var metadata := {
+		"version": ProjectSettings.get_setting("application/config/version", ""),
+		"git_head": head,
+		"seed": sim.seed_value if sim != null else cli_seed,
+		"sha256": digest.finish().hex_encode(),
+		"size": [image_size.x, image_size.y],
+		"bytes": bytes.size(),
+		"large_text": PuffAccessibility.large_text,
+		"reduced_motion": PuffAccessibility.reduced_motion,
+		"save_profile": save_profile,
+		"source_hash": _source_fingerprint()
+	}
+	var sidecar := FileAccess.open(path.get_basename() + ".json", FileAccess.WRITE)
+	if sidecar == null:
+		push_error("无法写入截图 sidecar: " + path.get_basename() + ".json")
+		_shot_setup_failed = true
+		return
+	sidecar.store_string(JSON.stringify(metadata, "  "))
+	sidecar.close()
+	print("SHOT_SIDECAR %s.json" % path.get_basename())
+
+
+func _source_fingerprint() -> String:
+	var digest := HashingContext.new()
+	digest.start(HashingContext.HASH_SHA256)
+	for directory in ["res://scripts", "res://data", "res://scenes"]:
+		_hash_source_path(directory, digest)
+	for file in ["res://project.godot", "res://design.qa.yaml", "res://DESIGN.md"]:
+		_hash_source_path(file, digest)
+	return digest.finish().hex_encode()
+
+
+func _hash_source_path(path: String, digest: HashingContext) -> void:
+	if FileAccess.file_exists(path):
+		digest.update(path.to_utf8_buffer())
+		digest.update(FileAccess.get_file_as_bytes(path))
+		return
+	if not DirAccess.dir_exists_absolute(path):
+		return
+	var directory := DirAccess.open(path)
+	if directory == null:
+		return
+	var names := directory.get_files()
+	names.append_array(directory.get_directories())
+	names.sort()
+	for name in names:
+		_hash_source_path(path.path_join(name), digest)
 
 
 func _shot_chase() -> void:
 	var loadout := PuffLoadout.new(PuffData.default_loadout()).to_dict()
-	var run_sim := PuffRunSim.new(8403, loadout)
+	var run_sim := PuffRunSim.new(cli_seed if cli_seed >= 0 else 8403, loadout)
 	run_sim.player["x"] = 56.0
 	run_sim.player["y"] = 24.0
 	run_sim.player["last_safe"] = Vector2(56.0, 24.0)
@@ -507,7 +619,7 @@ func _shot_chase() -> void:
 
 func _shot_at(map_pos: Vector2, seed_value: int) -> void:
 	var loadout := PuffLoadout.new(PuffData.default_loadout()).to_dict()
-	var run_sim := PuffRunSim.new(seed_value, loadout)
+	var run_sim := PuffRunSim.new(cli_seed if cli_seed >= 0 else seed_value, loadout)
 	run_sim.player["x"] = map_pos.x
 	run_sim.player["y"] = map_pos.y
 	run_sim.player["last_safe"] = map_pos
@@ -523,7 +635,7 @@ func _shot_at(map_pos: Vector2, seed_value: int) -> void:
 
 func _shot_combat() -> void:
 	var loadout := PuffLoadout.new(PuffData.default_loadout()).to_dict()
-	var run_sim := PuffRunSim.new(8200, loadout)
+	var run_sim := PuffRunSim.new(cli_seed if cli_seed >= 0 else 8200, loadout)
 	run_sim.player["x"] = 30.0
 	run_sim.player["y"] = 14.0
 	run_sim.player["last_safe"] = Vector2(30.0, 14.0)
@@ -569,7 +681,7 @@ func _shot_combat() -> void:
 
 func _shot_bag() -> void:
 	var loadout := PuffLoadout.new(PuffData.default_loadout()).to_dict()
-	var run_sim := PuffRunSim.new(8201, loadout)
+	var run_sim := PuffRunSim.new(cli_seed if cli_seed >= 0 else 8201, loadout)
 	run_sim.player["x"] = 30.0
 	run_sim.player["y"] = 14.0
 	run_sim.player["last_safe"] = Vector2(30.0, 14.0)
@@ -592,7 +704,7 @@ func _shot_bag() -> void:
 
 func _shot_return() -> void:
 	var loadout := PuffLoadout.new(PuffData.default_loadout()).to_dict()
-	var run_sim := PuffRunSim.new(8404, loadout)
+	var run_sim := PuffRunSim.new(cli_seed if cli_seed >= 0 else 8404, loadout)
 	run_sim.player["x"] = 55.0
 	run_sim.player["y"] = 35.5
 	run_sim.player["last_safe"] = Vector2(55.0, 35.5)
@@ -611,43 +723,46 @@ func _shot_return() -> void:
 
 func _shot_result(success: bool) -> void:
 	var loadout := PuffLoadout.new(PuffData.default_loadout()).to_dict()
-	var run_sim := PuffRunSim.new(8202, loadout)
+	var run_sim := PuffRunSim.new(cli_seed if cli_seed >= 0 else 8202, loadout)
 	run_sim.player["x"] = 30.0
 	run_sim.player["y"] = 14.0
 	run_sim.player["last_safe"] = Vector2(30.0, 14.0)
 	run_sim.player["on_ground"] = true
 	run_sim.sync_render_position(run_sim.player)
+	# 6 格背包 + 2 格豆豆背包，严格填满 8 格；结果完全由真实结算函数生成。
+	for id in ["core", "star_seed", "magnet_fish", "glass_shard", "fan"]:
+		if not run_sim.inventory.add_item(PuffData.items()[id], "shot_" + id):
+			push_error("结果截图背包填充失败: " + id)
+			_shot_setup_failed = true
+			return
+	for id in ["spring_ball", "bubble_gum"]:
+		if not run_sim.partner_inventory.add_item(PuffData.items()[id], "shot_partner_" + id):
+			push_error("结果截图豆豆背包填充失败: " + id)
+			_shot_setup_failed = true
+			return
+	if run_sim.inventory.used_slots() + run_sim.partner_inventory.used_slots() != 8:
+		push_error("结果截图必须填满 8 格")
+		_shot_setup_failed = true
+		return
+	run_sim.time_left = 38.0
+	if success:
+		run_sim._finish_success()
+	else:
+		run_sim._start_pursuit()
+		run_sim.pursuit_time = 0.0
+		run_sim._finish_failure("pursuit")
+	if run_sim.result.is_empty():
+		push_error("真实结算未产生 result")
+		_shot_setup_failed = true
+		return
 	sim = run_sim
 	state = "run"
 	range_mode = false
 	world.start_run(sim, false)
 	ui.show_run_hud(sim, world, false)
-	var entries: Array = []
-	for id in ["core", "star_seed", "magnet_fish", "solar_plate", "radio", "fan"]:
-		entries.append(PuffData.items()[id].duplicate(true))
-	var kept_entries: Array = [entries[1], entries[2], entries[3]]
-	var kept_score := 0
-	for kept_entry in kept_entries:
-		kept_score += int(kept_entry.get("value", 0))
-	var item_score := 0
-	for entry in entries:
-		item_score += int(entry.get("value", 0))
-	var result := {
-		"success": success,
-		"reason": "return" if success else "pursuit",
-		"score": item_score + 10 if success else kept_score,
-		"items": entries,
-		"kept": kept_entries,
-		"kills": 15,
-		"shots": 386,
-		"hits": 112,
-		"time_left": 38.0 if success else 0.0,
-		"has_core": success,
-		"bonus": 10 if success else 0,
-		"collection": {"new": 2, "found": 6, "total": 10}
-	}
-	ui.show_result(result, 0)
-	state = "result"
+	_handle_events(sim.drain_events())
+	_finish_run()
+	print("SHOT_RESULT success=%s slots=%d score=%d kept=%d" % [str(success), run_sim.inventory.used_slots() + run_sim.partner_inventory.used_slots(), int(run_sim.result["score"]), (run_sim.result["kept"] as Array).size()])
 
 
 func _notification(what: int) -> void:

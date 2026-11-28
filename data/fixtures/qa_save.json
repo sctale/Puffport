@@ -1,0 +1,32 @@
+{
+  "schema_version": 3,
+  "best_score": 120,
+  "best_time": 65.0,
+  "runs": 12,
+  "successes": 9,
+  "music": 0.62,
+  "sfx": 0.78,
+  "last_loadout": {
+    "weapons": [
+      {"id": "pistol", "optic": "optic_steady", "part": "part_mag"},
+      {"id": "smg", "optic": "optic_rapid", "part": "part_mag"}
+    ],
+    "tool": "bubble"
+  },
+  "tutorial_seen": true,
+  "sound_enabled": true,
+  "reduced_motion": true,
+  "large_text": false,
+  "collection": {
+    "core": 9,
+    "star_seed": 4,
+    "gear_flower": 3,
+    "glass_shard": 2,
+    "spring_ball": 2,
+    "bubble_gum": 1,
+    "magnet_fish": 1,
+    "fan": 1,
+    "solar_plate": 1,
+    "radio": 1
+  }
+}
