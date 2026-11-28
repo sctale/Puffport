@@ -11,7 +11,11 @@ var font: Font
 func _ready() -> void:
 	font = PuffTheme.font()
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
-	custom_minimum_size = Vector2(140, 22)
+	refresh_layout()
+
+
+func refresh_layout() -> void:
+	custom_minimum_size.y = maxf(28.0, float(PuffTheme.font_size("caption")) + 10.0)
 	queue_redraw()
 
 

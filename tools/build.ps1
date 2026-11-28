@@ -176,6 +176,12 @@ if (-not $SkipGates) {
     Write-Host "==> DESIGN audit"
     $design = Invoke-Godot @("--headless", "--path", $Proj, "--script", "res://tools/design_audit.gd")
     if ($design -notmatch "DESIGN_OK") { throw "DESIGN_OK missing" }
+    Write-Host "==> LAYOUT normal+large 16:9"
+    $layout169 = Invoke-Godot @("--headless", "--path", $Proj, "--script", "res://tools/layout_probe.gd")
+    if ($layout169 -notmatch "LAYOUT_OK size=1280x720") { throw "LAYOUT_OK 1280x720 missing" }
+    Write-Host "==> LAYOUT normal+large 20:9"
+    $layout209 = Invoke-Godot @("--headless", "--path", $Proj, "--script", "res://tools/layout_probe.gd", "--", "--layout-size=2560x1080")
+    if ($layout209 -notmatch "LAYOUT_OK size=2560x1080") { throw "LAYOUT_OK 2560x1080 missing" }
     Write-Host "==> SIM 20 runs" -ForegroundColor Cyan
     $sim = Invoke-Godot @("--headless", "--path", $Proj, "--script", "res://tests/sim_headless.gd")
     if ($sim -notmatch "SIM_OK") { throw "SIM_OK missing" }

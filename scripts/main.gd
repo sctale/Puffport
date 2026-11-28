@@ -433,6 +433,15 @@ func _run_shot() -> void:
 			_shot_keyart()
 		"prep":
 			open_prep()
+		"prep_details":
+			open_prep()
+			ui.prep_details_button.pressed.emit()
+		"exit_confirm":
+			var exit_loadout := PuffLoadout.new(PuffData.default_loadout()).to_dict()
+			start_run(exit_loadout, false)
+			sim.paused = true
+			ui.open_pause_overlay()
+			ui._show_overlay(ui.exit_confirm_panel, "exit_confirm", 0.66)
 		"range":
 			var lo := PuffLoadout.new(PuffData.default_loadout()).to_dict()
 			start_run(lo, true)

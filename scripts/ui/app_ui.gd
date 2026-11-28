@@ -183,6 +183,8 @@ func _relayout() -> void:
 	overlay_design.scale = Vector2(factor, factor)
 	overlay_design.position = offset
 	for panel in overlay_panels:
+		panel.reset_size()
+		panel.size = panel.custom_minimum_size
 		panel.position = (DESIGN - panel.size) * 0.5
 
 
@@ -316,15 +318,23 @@ func _build_home() -> void:
 	design_root.add_child(home_screen)
 	var panel := PanelContainer.new()
 	panel.position = Vector2(44, 34)
+	panel.custom_minimum_size = Vector2(636, 648)
 	panel.size = Vector2(636, 648)
 	panel.add_theme_stylebox_override("panel", _translucent_style(PuffDesignTokens.color("surface").to_html(), 0.945, PuffDesignTokens.color("border").to_html(), 1, PuffDesignTokens.radius("xl", 32), true))
 	home_screen.add_child(panel)
 	var margin := MarginContainer.new()
 	puff_margins(margin, 28, 20, 28, 20)
 	panel.add_child(margin)
+	var scroll := ScrollContainer.new()
+	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_AUTO
+	scroll.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	margin.add_child(scroll)
 	var box := VBoxContainer.new()
+	box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	box.add_theme_constant_override("separation", 6)
-	margin.add_child(box)
+	scroll.add_child(box)
 
 	var brand := HBoxContainer.new()
 	brand.add_theme_constant_override("separation", 10)
@@ -464,14 +474,20 @@ func _build_prep() -> void:
 	prep_best_label.size_flags_horizontal = Control.SIZE_SHRINK_END
 	header.add_child(prep_best_label)
 
+	var main_scroll := ScrollContainer.new()
+	main_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	main_scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_AUTO
+	main_scroll.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	main_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	box.add_child(main_scroll)
 	var main_row := HBoxContainer.new()
-	main_row.add_theme_constant_override("separation", 22)
-	main_row.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	box.add_child(main_row)
+	main_row.add_theme_constant_override("separation", 18)
+	main_row.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	main_scroll.add_child(main_row)
 
 	# 左：武器库
 	var left := VBoxContainer.new()
-	left.custom_minimum_size = Vector2(720, 0)
+	left.custom_minimum_size = Vector2(704, 0)
 	left.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	left.add_theme_constant_override("separation", 4)
 	main_row.add_child(left)
@@ -521,7 +537,7 @@ func _build_prep() -> void:
 
 	# 右：配装
 	var right_panel := PanelContainer.new()
-	right_panel.custom_minimum_size = Vector2(436, 0)
+	right_panel.custom_minimum_size = Vector2(400, 0)
 	right_panel.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	right_panel.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	right_panel.add_theme_stylebox_override("panel", _translucent_style("#F1FBF4", 1.0, "#CFE4D4", 1, 20, false))
@@ -947,7 +963,10 @@ func refresh_accessibility_ui() -> void:
 		run_hud.queue_redraw()
 	for node in root.find_children("*", "", true, false):
 		if node is PuffMeter:
-			(node as PuffMeter).queue_redraw()
+			(node as PuffMeter).refresh_layout()
+		elif node is PuffWeaponCard:
+			(node as PuffWeaponCard).refresh_layout()
+	call_deferred("_relayout")
 
 
 func _on_sound_pressed() -> void:
@@ -957,13 +976,20 @@ func _on_sound_pressed() -> void:
 
 
 func _build_pause_panel() -> void:
-	pause_panel = _make_overlay_panel(Vector2(560, 600), PuffDesignTokens.color("surface").to_html())
+	pause_panel = _make_overlay_panel(Vector2(560, 680), PuffDesignTokens.color("surface").to_html())
 	var margin := MarginContainer.new()
-	puff_margins(margin, 28, 24, 28, 24)
+	puff_margins(margin, 24, 16, 24, 16)
 	pause_panel.add_child(margin)
+	var scroll := ScrollContainer.new()
+	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_AUTO
+	scroll.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	margin.add_child(scroll)
 	var box := VBoxContainer.new()
-	box.add_theme_constant_override("separation", 8)
-	margin.add_child(box)
+	box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	box.add_theme_constant_override("separation", 4)
+	scroll.add_child(box)
 	box.add_child(_label("已暂停", "heading_lg", PuffDesignTokens.color("ink").to_html(), true))
 	box.add_child(_label("时间已停止。", "body_sm", PuffDesignTokens.color("ink_soft").to_html(), false))
 	box.add_child(_spacer(4))
@@ -992,13 +1018,20 @@ func _build_pause_panel() -> void:
 
 
 func _build_exit_confirm_panel() -> void:
-	exit_confirm_panel = _make_overlay_panel(Vector2(480, 300), PuffDesignTokens.color("surface").to_html())
+	exit_confirm_panel = _make_overlay_panel(Vector2(480, 380), PuffDesignTokens.color("surface").to_html())
 	var margin := MarginContainer.new()
-	puff_margins(margin, 28, 24, 28, 24)
+	puff_margins(margin, 24, 16, 24, 16)
 	exit_confirm_panel.add_child(margin)
+	var scroll := ScrollContainer.new()
+	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_AUTO
+	scroll.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	margin.add_child(scroll)
 	var box := VBoxContainer.new()
-	box.add_theme_constant_override("separation", 12)
-	margin.add_child(box)
+	box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	box.add_theme_constant_override("separation", 8)
+	scroll.add_child(box)
 	box.add_child(_label("结束本局？", "heading_md", PuffDesignTokens.color("ink").to_html(), true))
 	box.add_child(_label("当前进度不会保存。", "body_sm", PuffDesignTokens.color("ink_soft").to_html(), false))
 	box.add_child(_spacer(8))
@@ -1039,10 +1072,15 @@ func _build_bag_panel() -> void:
 	var margin := MarginContainer.new()
 	puff_margins(margin, 28, 22, 28, 22)
 	bag_panel.add_child(margin)
+	var layout := VBoxContainer.new()
+	layout.add_theme_constant_override("separation", 8)
+	margin.add_child(layout)
 	var scroll := ScrollContainer.new()
+	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_AUTO
 	scroll.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	margin.add_child(scroll)
+	layout.add_child(scroll)
 	var box := VBoxContainer.new()
 	box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	box.add_theme_constant_override("separation", 6)
@@ -1092,26 +1130,28 @@ func _build_bag_panel() -> void:
 		var slot := _make_bag_slot()
 		slot_row.add_child(slot)
 		bag_partner_slot_nodes.append(slot)
-	box.add_child(_spacer(2))
+	var footer_box := VBoxContainer.new()
+	footer_box.add_theme_constant_override("separation", 6)
+	layout.add_child(footer_box)
+	footer_box.add_child(_spacer(2))
 	bag_swap_button = PuffTheme.make_button("换下最低", PuffDesignTokens.color("coral_action").to_html(), true, "button_sm", 68)
 	bag_swap_button.accessibility_description = "换下背包中每格价值最低的物资"
 	bag_swap_button.pressed.connect(_bag_pick.bind("swap"))
-	box.add_child(bag_swap_button)
+	footer_box.add_child(bag_swap_button)
 	bag_swap_detail = _label("", "caption", PuffDesignTokens.color("ink_soft").to_html(), false)
 	bag_swap_detail.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	box.add_child(bag_swap_detail)
+	footer_box.add_child(bag_swap_detail)
 	bag_partner_button = PuffTheme.make_button("交给豆豆", PuffDesignTokens.color("mint").to_html(), false, "button_sm", 68)
 	bag_partner_button.accessibility_description = "把当前物资放进豆豆的两格背包"
 	bag_partner_button.pressed.connect(_bag_pick.bind("partner"))
-	box.add_child(bag_partner_button)
+	footer_box.add_child(bag_partner_button)
 	var ignore := PuffTheme.make_button("先放着", PuffDesignTokens.color("primary").to_html(), false, "button_sm", 68)
 	ignore.accessibility_description = "不拿当前物资，继续探索"
 	ignore.pressed.connect(_bag_pick.bind("drop"))
-	box.add_child(ignore)
-	box.add_child(_expander())
+	footer_box.add_child(ignore)
 	var note := _label("核心必须带回；失败保留普通物资。", "caption", PuffDesignTokens.color("ink_soft").to_html(), false)
 	note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	box.add_child(note)
+	footer_box.add_child(note)
 
 
 func _make_bag_slot() -> PanelContainer:
@@ -1202,10 +1242,15 @@ func _build_info_panel() -> void:
 	var margin := MarginContainer.new()
 	puff_margins(margin, 30, 24, 30, 24)
 	info_panel.add_child(margin)
+	var layout := VBoxContainer.new()
+	layout.add_theme_constant_override("separation", 8)
+	margin.add_child(layout)
 	var scroll := ScrollContainer.new()
+	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_AUTO
 	scroll.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	margin.add_child(scroll)
+	layout.add_child(scroll)
 	var box := VBoxContainer.new()
 	box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	box.add_theme_constant_override("separation", 8)
@@ -1229,7 +1274,7 @@ func _build_info_panel() -> void:
 	var close := PuffTheme.make_button("知道了", PuffDesignTokens.color("coral_action").to_html(), true, "button_md", 68)
 	close.accessibility_description = "关闭玩法说明"
 	close.pressed.connect(_close_top_overlay)
-	box.add_child(close)
+	layout.add_child(close)
 
 
 func _info_step(number: String, title: String, body: String, bg: String) -> PanelContainer:
@@ -1264,10 +1309,16 @@ func _build_result_panel() -> void:
 	var box := VBoxContainer.new()
 	box.add_theme_constant_override("separation", 6)
 	margin.add_child(box)
+	var main_scroll := ScrollContainer.new()
+	main_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	main_scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_AUTO
+	main_scroll.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	main_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	box.add_child(main_scroll)
 	var main_row := HBoxContainer.new()
 	main_row.add_theme_constant_override("separation", 22)
-	main_row.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	box.add_child(main_row)
+	main_row.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	main_scroll.add_child(main_row)
 	var left := VBoxContainer.new()
 	left.custom_minimum_size = Vector2(380, 0)
 	left.add_theme_constant_override("separation", 4)
@@ -1543,6 +1594,8 @@ func _build_collection_panel() -> void:
 	collection_grid.add_theme_constant_override("v_separation", 7)
 	collection_grid.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	var scroll := ScrollContainer.new()
+	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_AUTO
 	scroll.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	box.add_child(scroll)
@@ -1642,11 +1695,12 @@ func _collection_card(item: Dictionary, count: int) -> PanelContainer:
 
 
 func _make_overlay_panel(panel_size: Vector2, bg: String) -> PanelContainer:
+	var safe_size := Vector2(minf(panel_size.x, DESIGN.x - 32.0), minf(panel_size.y, DESIGN.y - 24.0))
 	var panel := PanelContainer.new()
 	panel.visible = false
-	panel.custom_minimum_size = panel_size
-	panel.size = panel_size
-	panel.position = (DESIGN - panel_size) * 0.5
+	panel.custom_minimum_size = safe_size
+	panel.size = safe_size
+	panel.position = (DESIGN - safe_size) * 0.5
 	panel.add_theme_stylebox_override("panel", _translucent_style(bg, 0.985, "#E3CAAB", 1, 30, true))
 	overlay_design.add_child(panel)
 	overlay_panels.append(panel)
@@ -1680,7 +1734,18 @@ func _show_overlay(panel: Control, kind: String = "", dim_alpha: float = 0.6) ->
 		run_hud.visible = false
 	elif run_hud.visible:
 		run_hud.set_enabled(false)
+	call_deferred("_relayout")
+	call_deferred("_finalize_overlay_layout", panel)
 	call_deferred("_focus_first_button", panel)
+
+
+func _finalize_overlay_layout(panel: Control) -> void:
+	await get_tree().process_frame
+	await get_tree().process_frame
+	if not is_instance_valid(panel):
+		return
+	panel.size = panel.custom_minimum_size
+	panel.position = (DESIGN - panel.size) * 0.5
 
 
 func _close_top_overlay() -> void:

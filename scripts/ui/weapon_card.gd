@@ -11,47 +11,50 @@ var dmg_meter: PuffMeter
 var rate_meter: PuffMeter
 var badge: PanelContainer
 var badge_label: Label
+var content: VBoxContainer
 
 
 func _ready() -> void:
-	custom_minimum_size = Vector2(170, maxf(180.0, PuffDesignTokens.touch_min()))
+	custom_minimum_size = Vector2(170, 180)
 	focus_mode = Control.FOCUS_ALL
 	mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
 	_apply_base_style()
+	var margin := MarginContainer.new()
+	margin.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	margin.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	puff_margins(margin, 8, 6, 8, 6)
+	add_child(margin)
+	content = VBoxContainer.new()
+	content.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	content.add_theme_constant_override("separation", 2)
+	margin.add_child(content)
 	weapon_icon = PuffWeaponIcon.new()
-	weapon_icon.position = Vector2(10, 6)
-	weapon_icon.size = Vector2(126, 38)
+	weapon_icon.custom_minimum_size = Vector2(0, 38)
+	weapon_icon.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	weapon_icon.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	add_child(weapon_icon)
+	content.add_child(weapon_icon)
 	name_label = PuffTheme.make_label("", "body_sm", "", true)
-	name_label.position = Vector2(8, 43)
-	name_label.size = Vector2(154, 26)
 	name_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	name_label.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	name_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	name_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	add_child(name_label)
+	content.add_child(name_label)
 	class_label = PuffTheme.make_label("", "caption", "", false)
-	class_label.position = Vector2(8, 67)
-	class_label.size = Vector2(154, 22)
 	class_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	class_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	class_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	add_child(class_label)
+	content.add_child(class_label)
 	dmg_meter = PuffMeter.new()
-	dmg_meter.position = Vector2(14, 93)
-	dmg_meter.size = Vector2(142, 22)
+	dmg_meter.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	dmg_meter.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	add_child(dmg_meter)
+	content.add_child(dmg_meter)
 	rate_meter = PuffMeter.new()
-	rate_meter.position = Vector2(14, 119)
-	rate_meter.size = Vector2(142, 22)
+	rate_meter.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	rate_meter.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	add_child(rate_meter)
+	content.add_child(rate_meter)
 	mode_label = PuffTheme.make_label("", "caption", "", false)
-	mode_label.position = Vector2(8, 145)
-	mode_label.size = Vector2(154, 20)
 	mode_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	mode_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	add_child(mode_label)
+	content.add_child(mode_label)
 	badge = PanelContainer.new()
 	badge.position = Vector2(119, 8)
 	badge.size = Vector2(43, 28)
@@ -62,12 +65,29 @@ func _ready() -> void:
 	add_child(badge)
 	badge.visible = false
 	refresh()
+	call_deferred("refresh_layout")
+
+
+func puff_margins(container: MarginContainer, left: int, top: int, right: int, bottom: int) -> void:
+	container.add_theme_constant_override("margin_left", left)
+	container.add_theme_constant_override("margin_top", top)
+	container.add_theme_constant_override("margin_right", right)
+	container.add_theme_constant_override("margin_bottom", bottom)
+
+
+func refresh_layout() -> void:
+	if content == null:
+		return
+	var content_size := content.get_combined_minimum_size()
+	custom_minimum_size = Vector2(170, maxf(180.0, content_size.y + 12.0))
+	queue_redraw()
 
 
 func setup(data: Dictionary) -> void:
 	weapon = data
 	if is_inside_tree():
 		refresh()
+		call_deferred("refresh_layout")
 
 
 func refresh() -> void:
@@ -87,6 +107,7 @@ func refresh() -> void:
 	rate_meter.set_data("射速", rate, accent, "%.1f/s" % fire_rate)
 	_update_accessibility()
 	_apply_selection()
+	call_deferred("refresh_layout")
 
 
 func set_selected(slot_text: String) -> void:
