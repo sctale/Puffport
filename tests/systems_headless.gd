@@ -261,16 +261,23 @@ func _test_aim_directions() -> void:
 	for enemy in sim.enemies:
 		enemy["alive"] = false
 		enemy["health"] = 0.0
+	# 敌人放在右侧，验证手动瞄准不会被附近敌人吸引。
 	sim.enemies[0]["alive"] = true
 	sim.enemies[0]["health"] = sim.enemies[0]["max_health"]
 	sim.player["x"] = 20.0
 	sim.player["y"] = 16.0
-	sim.enemies[0]["x"] = 20.0
-	sim.enemies[0]["y"] = 11.0
+	sim.player["dir"] = Vector2.RIGHT
+	sim.enemies[0]["x"] = 24.0
+	sim.enemies[0]["y"] = 16.0
 	sim.enemies[0]["patrol_range"] = 0.0
 	sim._update_aim()
-	_check(str(sim.player["aim_target"]) == str(sim.enemies[0]["id"]), "自动瞄准没有选中上方敌人")
-	_check(float(sim.player["aim_y"]) < 15.5, "向上瞄准的 aim_y 没有变小")
+	_check(str(sim.player["aim_target"]) == "", "手动瞄准仍然锁定敌人")
+	_check(absf(float(sim.player["aim_angle"])) < 0.01, "静止时没有保持最后朝向")
+
+	sim.set_move_vec(Vector2.UP)
+	sim._update_aim()
+	_check(str(sim.player["aim_target"]) == "", "向上移动时仍然锁定敌人")
+	_check(float(sim.player["aim_y"]) < 15.5, "向上移动时瞄准点没有向上")
 	sim.set_fire(true)
 	sim.tick()
 	var events := sim.drain_events()
@@ -284,13 +291,16 @@ func _test_aim_directions() -> void:
 			trace_y = to_point.y - from_point.y
 			saw_shot = true
 			break
-	_check(saw_shot and trace_y < -0.5, "向上开火的实际弹道没有向上")
+	_check(saw_shot and trace_y < -0.5, "向上移动时实际弹道没有向上")
 
 	sim.set_fire(false)
-	sim.enemies[0]["x"] = 26.0
-	sim.enemies[0]["y"] = 16.0
+	sim.set_move_vec(Vector2.ZERO)
 	sim._update_aim()
-	_check(absf(float(sim.player["aim_angle"])) < 0.2, "向右瞄准角度不是 0")
+	_check(float(sim.player["aim_y"]) < 15.5, "停步后没有保持最后移动方向")
+	sim.set_move_vec(Vector2.RIGHT)
+	sim.tick()
+	sim._update_aim()
+	_check(absf(float(sim.player["aim_angle"])) < 0.01, "向右移动时瞄准角度不是 0")
 
 
 func _test_movement_animation_state() -> void:

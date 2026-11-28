@@ -7,57 +7,58 @@ var weapon_icon: PuffWeaponIcon
 var name_label: Label
 var class_label: Label
 var mode_label: Label
-var dmg_meter: PuffMeter
-var rate_meter: PuffMeter
+var damage_label: Label
+var rate_label: Label
+var damage_value_text := ""
+var rate_value_text := ""
 var badge: PanelContainer
 var badge_label: Label
 var content: VBoxContainer
+var accent_bar: ColorRect
 
 
 func _ready() -> void:
 	custom_minimum_size = Vector2(170, 180)
+	size_flags_vertical = Control.SIZE_SHRINK_BEGIN
 	focus_mode = Control.FOCUS_ALL
 	mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
 	_apply_base_style()
 	var margin := MarginContainer.new()
 	margin.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	margin.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	puff_margins(margin, 8, 6, 8, 6)
+	puff_margins(margin, 10, 8, 10, 8)
 	add_child(margin)
 	content = VBoxContainer.new()
 	content.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	content.add_theme_constant_override("separation", 2)
+	content.add_theme_constant_override("separation", 3)
 	margin.add_child(content)
+	accent_bar = ColorRect.new()
+	accent_bar.custom_minimum_size = Vector2(0, 5)
+	accent_bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	content.add_child(accent_bar)
 	weapon_icon = PuffWeaponIcon.new()
-	weapon_icon.custom_minimum_size = Vector2(0, 38)
+	weapon_icon.custom_minimum_size = Vector2(0, 48)
 	weapon_icon.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	weapon_icon.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	content.add_child(weapon_icon)
-	name_label = PuffTheme.make_label("", "body_sm", "", true)
+	name_label = PuffTheme.make_label("", "body_md", "", true)
 	name_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	name_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	name_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	content.add_child(name_label)
-	class_label = PuffTheme.make_label("", "caption", "", false)
+	class_label = PuffTheme.make_label("", "caption", PuffDesignTokens.color("ink_soft").to_html())
 	class_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	class_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	class_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	content.add_child(class_label)
-	dmg_meter = PuffMeter.new()
-	dmg_meter.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	dmg_meter.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	content.add_child(dmg_meter)
-	rate_meter = PuffMeter.new()
-	rate_meter.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	rate_meter.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	content.add_child(rate_meter)
-	mode_label = PuffTheme.make_label("", "caption", "", false)
+	content.add_child(_stat_row("威力", false))
+	content.add_child(_stat_row("射速", true))
+	mode_label = PuffTheme.make_label("", "caption", PuffDesignTokens.color("primary").to_html(), true)
 	mode_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	mode_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	content.add_child(mode_label)
 	badge = PanelContainer.new()
-	badge.position = Vector2(119, 8)
-	badge.size = Vector2(43, 28)
+	badge.position = Vector2(112, 10)
+	badge.size = Vector2(48, 30)
 	badge.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	badge_label = PuffTheme.make_label("", "caption", "", true)
 	badge_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -66,6 +67,27 @@ func _ready() -> void:
 	badge.visible = false
 	refresh()
 	call_deferred("refresh_layout")
+
+
+func _stat_row(caption: String, rate: bool) -> HBoxContainer:
+	var row := HBoxContainer.new()
+	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	row.add_theme_constant_override("separation", 6)
+	var label := PuffTheme.make_label(caption, "caption", PuffDesignTokens.color("ink_soft").to_html())
+	label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	row.add_child(label)
+	var expander := Control.new()
+	expander.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	expander.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	row.add_child(expander)
+	var value := PuffTheme.make_label("", "body_sm", PuffDesignTokens.color("ink").to_html(), true)
+	value.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	row.add_child(value)
+	if rate:
+		rate_label = value
+	else:
+		damage_label = value
+	return row
 
 
 func puff_margins(container: MarginContainer, left: int, top: int, right: int, bottom: int) -> void:
@@ -78,8 +100,8 @@ func puff_margins(container: MarginContainer, left: int, top: int, right: int, b
 func refresh_layout() -> void:
 	if content == null:
 		return
-	var content_size := content.get_combined_minimum_size()
-	custom_minimum_size = Vector2(170, maxf(180.0, content_size.y + 12.0))
+	# 使用固定设计高度，避免容器当前尺寸反馈进 minimum 导致每帧增高。
+	custom_minimum_size = Vector2(170, 292.0 if PuffAccessibility.large_text else 250.0)
 	queue_redraw()
 
 
@@ -100,11 +122,12 @@ func refresh() -> void:
 	var pellets := int(weapon.get("pellets", 1))
 	var damage := float(weapon.get("damage", 1.0)) * float(pellets)
 	var fire_rate := 1.0 / maxf(0.03, float(weapon.get("fire_interval", 1.0)))
-	var power := clampf(damage / 38.0, 0.08, 1.0)
-	var rate := clampf(fire_rate / 14.0, 0.06, 1.0)
 	var accent := str(weapon.get("color", PuffTheme.CORAL))
-	dmg_meter.set_data("威力", power, accent, "%.1f" % damage)
-	rate_meter.set_data("射速", rate, accent, "%.1f/s" % fire_rate)
+	damage_value_text = "%.1f" % damage
+	rate_value_text = "%.1f/s" % fire_rate
+	damage_label.text = damage_value_text
+	rate_label.text = rate_value_text
+	accent_bar.color = PuffTheme.color(accent)
 	_update_accessibility()
 	_apply_selection()
 	call_deferred("refresh_layout")
@@ -126,24 +149,28 @@ func set_selected(slot_text: String) -> void:
 func _update_accessibility() -> void:
 	var weapon_name := str(weapon.get("name", "武器"))
 	accessibility_name = weapon_name
-	accessibility_description = "%s，%s，威力 %s，射速 %s。%s" % [
-		weapon_name, str(weapon.get("class", "")), dmg_meter.value_text, rate_meter.value_text,
+	accessibility_description = "%s，%s，威力 %s，射速 %s，%s。%s" % [
+		weapon_name, str(weapon.get("class", "")), damage_value_text, rate_value_text,
+		"自动" if bool(weapon.get("auto", false)) else "半自动",
 		("已选为%s武器" % selected_slot) if selected_slot != "" else "按下装入当前槽位"
 	]
 
 
 func _apply_base_style() -> void:
-	add_theme_stylebox_override("normal", PuffTheme.stylebox(PuffDesignTokens.color("surface").to_html(), PuffDesignTokens.color("border").to_html(), 1, PuffDesignTokens.radius("md", 16), true, 0))
-	add_theme_stylebox_override("hover", PuffTheme.stylebox(PuffDesignTokens.color("surface_elevated").to_html(), PuffDesignTokens.color("border_strong").to_html(), 2, PuffDesignTokens.radius("md", 16), true, 0))
-	add_theme_stylebox_override("pressed", PuffTheme.stylebox(PuffDesignTokens.color("surface_mint").to_html(), PuffDesignTokens.color("primary").to_html(), 2, PuffDesignTokens.radius("md", 16), false, 0))
-	add_theme_stylebox_override("disabled", PuffTheme.stylebox(PuffDesignTokens.color("border").to_html(), "", 0, PuffDesignTokens.radius("md", 16), false, 0))
+	add_theme_stylebox_override("normal", PuffTheme.stylebox(PuffDesignTokens.color("surface_elevated").to_html(), PuffDesignTokens.color("border").to_html(), 2, PuffDesignTokens.radius("lg", 24), true, 0))
+	add_theme_stylebox_override("hover", PuffTheme.stylebox(PuffDesignTokens.color("surface").to_html(), PuffDesignTokens.color("primary").to_html(), 2, PuffDesignTokens.radius("lg", 24), true, 0))
+	add_theme_stylebox_override("pressed", PuffTheme.stylebox(PuffDesignTokens.color("surface_mint").to_html(), PuffDesignTokens.color("primary").to_html(), 2, PuffDesignTokens.radius("lg", 24), false, 0))
+	add_theme_stylebox_override("disabled", PuffTheme.stylebox(PuffDesignTokens.color("border").to_html(), "", 0, PuffDesignTokens.radius("lg", 24), false, 0))
 	add_theme_stylebox_override("focus", PuffTheme._focus_style())
 
 
 func _apply_selection() -> void:
-	if selected_slot != "":
-		add_theme_stylebox_override("normal", PuffTheme.stylebox(PuffDesignTokens.color("surface_mint").to_html(), PuffDesignTokens.color("success").to_html(), 3, PuffDesignTokens.radius("md", 16), true, 0))
-		add_theme_stylebox_override("hover", PuffTheme.stylebox(PuffDesignTokens.color("surface_elevated").to_html(), PuffDesignTokens.color("success").to_html(), 3, PuffDesignTokens.radius("md", 16), true, 0))
+	if selected_slot == "主":
+		add_theme_stylebox_override("normal", PuffTheme.stylebox("#FDE4DC", PuffDesignTokens.color("coral_action").to_html(), 3, PuffDesignTokens.radius("lg", 24), true, 0))
+		add_theme_stylebox_override("hover", PuffTheme.stylebox("#FFEDE7", PuffDesignTokens.color("coral_text").to_html(), 3, PuffDesignTokens.radius("lg", 24), true, 0))
+	elif selected_slot == "副":
+		add_theme_stylebox_override("normal", PuffTheme.stylebox("#DDF5EC", PuffDesignTokens.color("success").to_html(), 3, PuffDesignTokens.radius("lg", 24), true, 0))
+		add_theme_stylebox_override("hover", PuffTheme.stylebox("#EAFBF5", PuffDesignTokens.color("primary").to_html(), 3, PuffDesignTokens.radius("lg", 24), true, 0))
 	else:
 		_apply_base_style()
 	queue_redraw()

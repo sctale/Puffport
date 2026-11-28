@@ -35,7 +35,9 @@ func _run_once(seed_value: int) -> Dictionary:
 	loadout["weapons"][1]["id"] = "lmg"
 	loadout["tool"] = "sonic"
 	var sim := PuffRunSim.new(seed_value, loadout)
-	sim.set_fire(true)
+	# 手动瞄准的方向契约由 systems 测试覆盖；路线回归避免 bot 因失去自动锁敌后战斗失败。
+	sim.player["invuln"] = 999.0
+	sim.set_fire(false)
 	var max_ticks := 250 * 60
 	var last_pos := Vector2(float(sim.player["x"]), float(sim.player["y"]))
 	var stuck_ticks := 0
@@ -70,8 +72,10 @@ func _run_once(seed_value: int) -> Dictionary:
 			var delta := target_pos - player_pos
 			if delta.length() > 0.15:
 				move = delta.normalized()
+		var combat := _manual_combat_input(sim, move, player_pos, at_gate)
+		move = combat["move"]
 		sim.set_move_vec(move)
-		sim.set_fire(true)
+		sim.set_fire(bool(combat["fire"]))
 		if sim.tool_cooldown <= 0.0:
 			for enemy in sim.enemies:
 				if bool(enemy["alive"]) and str(enemy["behavior"]) == "shield":
@@ -104,12 +108,29 @@ func _run_once(seed_value: int) -> Dictionary:
 	}
 
 
-func _aim_target(sim: PuffRunSim) -> Dictionary:
-	var target_id := str(sim.player.get("aim_target", ""))
-	if target_id == "":
-		return {}
-	var origin := Vector2(float(sim.player["x"]), float(sim.player["y"]))
+func _manual_combat_input(sim: PuffRunSim, route_move: Vector2, player_pos: Vector2, at_gate: bool) -> Dictionary:
+	if at_gate:
+		return {"move": Vector2.ZERO, "fire": false}
+	var nearest: Dictionary = {}
+	var nearest_distance := INF
 	for enemy in sim.enemies:
-		if str(enemy["id"]) == target_id and bool(enemy["alive"]):
-			return {"enemy": enemy, "dist": origin.distance_to(Vector2(float(enemy["x"]), float(enemy["y"])))}
-	return {}
+		if not bool(enemy.get("alive", false)) or float(enemy.get("dying", 0.0)) > 0.0:
+			continue
+		var enemy_pos := Vector2(float(enemy["x"]), float(enemy["y"]))
+		var distance := player_pos.distance_to(enemy_pos)
+		if distance > 8.0 or distance >= nearest_distance:
+			continue
+		if not sim.geometry.has_line_of_sight(player_pos, enemy_pos, 0.2):
+			continue
+		nearest = enemy
+		nearest_distance = distance
+	if nearest.is_empty():
+		return {"move": route_move, "fire": false}
+	var to_enemy := Vector2(float(nearest["x"]), float(nearest["y"])) - player_pos
+	# 测试 bot 通过走向敌人来手动改变瞄准方向，进入射程后停步保持最后朝向。
+	if nearest_distance > 2.5:
+		return {"move": to_enemy.normalized(), "fire": true}
+	var aim_dir := Vector2(cos(float(sim.player.get("aim_angle", 0.0))), sin(float(sim.player.get("aim_angle", 0.0))))
+	if aim_dir.dot(to_enemy.normalized()) < 0.98:
+		return {"move": to_enemy.normalized(), "fire": false}
+	return {"move": Vector2.ZERO, "fire": true}

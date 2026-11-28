@@ -52,7 +52,7 @@ func _build() -> void:
 	var brand_text := PuffUIParts.label("原创企划 · 8–12 岁", "caption", PuffDesignTokens.color("ink_soft").to_html(), true)
 	brand_text.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	brand.add_child(brand_text)
-	brand.add_child(PuffUIParts.expander())
+	brand.add_child(PuffUIParts.h_expander())
 	brand.add_child(PuffUIParts.chip("无内购", PuffDesignTokens.color("surface_mint").to_html(), PuffDesignTokens.color("success").to_html()))
 
 	box.add_child(PuffUIParts.spacer(4))
@@ -121,7 +121,7 @@ func _build() -> void:
 	box.add_child(footer)
 	var version := str(ProjectSettings.get_setting("application/config/version", "0.0.1"))
 	footer.add_child(PuffUIParts.label("v%s · MIT / CC BY 4.0" % version, "caption", PuffDesignTokens.color("ink_soft").to_html()))
-	footer.add_child(PuffUIParts.expander())
+	footer.add_child(PuffUIParts.h_expander())
 	footer.add_child(PuffUIParts.label("原创美术与音频", "caption", PuffDesignTokens.color("ink_soft").to_html()))
 
 

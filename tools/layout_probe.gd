@@ -120,9 +120,26 @@ func _audit_screen(main: Node, screen_name: String, setup: Callable, required_bu
 		if scroll_rect != Rect2() and not scroll_rect.grow(1.0).encloses(rect):
 			failures.append("%s 按钮被滚动区裁切 %s rect=%s clip=%s" % [screen_name, text, str(rect), str(scroll_rect)])
 	_audit_visible_controls(main.ui.root, screen_name, viewport_rect)
+	if screen_name.contains("/prep"):
+		_audit_weapon_cards(main, screen_name)
 	if main.ui.overlay_host.visible:
 		_audit_focus_trap(main, screen_name)
 	print("LAYOUT_SCREEN %s ok=%s" % [screen_name, str(failures.size() == before)])
+
+
+func _audit_weapon_cards(main: Node, screen_name: String) -> void:
+	for card in main.ui.prep_cards:
+		if not card.is_visible_in_tree():
+			continue
+		var card_rect: Rect2 = card.get_global_rect()
+		checks += 1
+		if card_rect.size.y + 1.0 < card.content.get_combined_minimum_size().y + 16.0:
+			failures.append("%s 武器卡内容高度不足 %s" % [screen_name, str(card.weapon.get("name", ""))])
+		for child in card.content.get_children():
+			if child is Control and child.is_visible_in_tree():
+				checks += 1
+				if not card_rect.grow(1.0).encloses(child.get_global_rect()):
+					failures.append("%s 武器卡内容被裁切 %s %s" % [screen_name, str(card.weapon.get("name", "")), child.name])
 
 
 func _audit_focus_trap(main: Node, screen_name: String) -> void:

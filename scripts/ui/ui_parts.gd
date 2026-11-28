@@ -32,6 +32,12 @@ static func expander() -> Control:
 	return node
 
 
+static func h_expander() -> Control:
+	var node := Control.new()
+	node.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	return node
+
+
 static func full_screen() -> Control:
 	var control := Control.new()
 	control.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)

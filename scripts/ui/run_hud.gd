@@ -724,11 +724,13 @@ func _draw_pause_or_back() -> void:
 
 
 func _draw_aim_reticle() -> void:
-	var target := str(sim.player.get("aim_target", ""))
-	if target == "" or world == null:
+	if world == null:
 		return
-	var screen := world.screen_position_of(Vector2(float(sim.player["aim_x"]), float(sim.player["aim_y"])))
-	if screen.x < -40 or screen.y < -40 or screen.x > size.x + 40 or screen.y > size.y + 40:
+	var origin := world.screen_position_of(Vector2(float(sim.player["x"]), float(sim.player["y"])))
+	var aim_angle := float(sim.player.get("aim_angle", 0.0))
+	var direction := Vector2(cos(aim_angle), sin(aim_angle))
+	var screen := origin + direction * 72.0
+	if screen.x < 20.0 or screen.y < 20.0 or screen.x > size.x - 20.0 or screen.y > size.y - 20.0:
 		return
 	var color := PuffDesignTokens.color("surface")
 	var accent := PuffDesignTokens.color("gold_action")
@@ -877,7 +879,7 @@ func _draw_toast() -> void:
 func _draw_range_hint() -> void:
 	if not range_mode:
 		return
-	var text := "自由试射 · 按住开火"
+	var text := "自由试射 · 朝移动方向射击"
 	var text_size := PuffTheme.font_size("caption")
 	var width := font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, text_size).x + 40.0
 	var pos := Vector2(size.x * 0.5 - width * 0.5, _safe.top + 24.0)

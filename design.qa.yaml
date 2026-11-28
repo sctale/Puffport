@@ -1,4 +1,5 @@
 version: 1
+# run/range 截图包含手动瞄准方向准星；prep/prep_details 验证新武器页。
 design: DESIGN.md
 screens:
   home:

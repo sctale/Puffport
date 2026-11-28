@@ -10,10 +10,16 @@
 
 ## 下载
 
-- GitHub Releases：https://github.com/sctale/Puffport/releases/tag/v0.7.1
+- GitHub Releases：https://github.com/sctale/Puffport/releases/tag/v0.7.2
 - SCTale 工坊下载页：https://pocket-workshop-oepevwxacy6.qoder.zone/#puffport
-- 本地最新 APK：`Puffport-v0.7.1.apk`（Android arm64，42.08 MB，versionCode 13，SHA-256 `652986dce3ba4df2436da22030ec14ae3911367d7aa4834ea2dfc5e993f1d7ed`）
+- 本地最新 APK：`Puffport-v0.7.2.apk`（Android arm64，42.08 MB，versionCode 14，SHA-256 `5d180622cb527ae1abeed0e48d3ddc4ffc636071d153ea38b63f87d6dadb03a7`）
 - 当前 Android 验收状态：本地门禁、16:9 与严格 20:9 布局探针通过；arm64 真机触屏与 TalkBack 待下载者补验。
+
+## v0.7.2：武器页重做与手动瞄准
+
+- 武器页重做为“武器库 + 当前配装”双栏布局，大图标、少数字、明确主副状态。
+- 修复准备页公共配装别名与组件状态分叉，选卡、切槽、模块、工具和出发数据一致。
+- 移除自动锁敌，子弹朝移动方向/最后朝向射击，HUD 显示方向准星。
 
 ## v0.7.1：UI 稳定基线模块化重构
 
@@ -118,7 +124,7 @@
 - **简易改装**：3 个瞄具模块 + 3 个机件模块，每把枪各装 2 个；出发前任选 8 把中的 2 把，并带 1 件工具。
 - **4 种机器人 + 精英**：罐罐、洒洒、盾盾、吊吊；被击败后散成彩色零件并消失，没有血液、死亡镜头或尸骸。
 - **伙伴豆豆**：浮动跟随、自动泡泡网、能额外寄存 2 格物资；失败时优先保住普通物资。
-- **儿童向操作**：自动瞄准最近可见目标、宽命中、大按钮、二维摇杆、冲刺、自动换弹、弹尽自动切枪、应急弹药、失败不播放死亡画面。
+- **儿童向操作**：子弹朝移动方向/最后朝向射击、宽命中、大按钮、二维摇杆、冲刺、自动换弹、弹尽自动切枪、应急弹药、失败不播放死亡画面。
 - **回收图鉴**：图鉴 0/10 起，记录带回次数；不交易、不抽卡、不产生数值成长。
 - **本地存档**：最佳成绩、出发次数、声音开关、上次配装、已收集图鉴。
 - **原创声音**：[`tools/audio_gen.py`](tools/audio_gen.py) 合成 1 段 BGM 与 22 个 SFX。
@@ -153,10 +159,10 @@ python tools\audio_gen.py
 # keystore.properties
 
 # 一键：导入资产 → 全部门禁 → 导出签名 APK → 校验 → 根目录 Puffport-v<版本>.apk
-powershell -ExecutionPolicy Bypass -File .\tools\build.ps1 -VersionCode 13
+powershell -ExecutionPolicy Bypass -File .\tools\build.ps1 -VersionCode 14
 ```
 
-构建脚本只使用本地流程，**没有 GitHub Actions**。APK 固定命名为 `Puffport-v<version>.apk`，签名证书 `CN=Puffport`，包名 `com.sctale.puffport`。v0.7.1 使用 `-VersionCode 13`。
+构建脚本只使用本地流程，**没有 GitHub Actions**。APK 固定命名为 `Puffport-v<version>.apk`，签名证书 `CN=Puffport`，包名 `com.sctale.puffport`。v0.7.2 使用 `-VersionCode 14`。
 
 ## 测试与门禁
 

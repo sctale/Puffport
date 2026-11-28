@@ -25,7 +25,11 @@ func _run() -> void:
 		loadout["weapons"][0]["id"] = id
 		loadout["weapons"][1]["id"] = "pistol" if id != "pistol" else "smg"
 		var sim := PuffRunSim.new(9200 + i, loadout, "range", true)
-		sim.set_move(0.0)
+		for enemy in sim.enemies:
+			enemy["speed"] = 0.0
+			enemy["patrol_range"] = 0.0
+			enemy["attack_cd"] = 999.0
+		_aim_at_nearest(sim)
 		sim.set_fire(true)
 		for tick in 100:
 			sim.tick()
@@ -61,6 +65,25 @@ func _run() -> void:
 	else:
 		print("WEAPONS_FAIL %s" % ",".join(PackedStringArray(failures)))
 		quit(1)
+
+
+func _aim_at_nearest(sim: PuffRunSim) -> void:
+	var origin := Vector2(float(sim.player["x"]), float(sim.player["y"]))
+	var target: Dictionary = {}
+	var best := INF
+	for enemy in sim.enemies:
+		if not bool(enemy.get("alive", false)):
+			continue
+		var distance := origin.distance_to(Vector2(float(enemy["x"]), float(enemy["y"])))
+		if distance < best:
+			best = distance
+			target = enemy
+	if target.is_empty():
+		return
+	# 手动瞄准：先朝目标移动一步更新最后朝向，再停步开火。
+	sim.set_move_vec(Vector2(float(target["x"]), float(target["y"])) - origin)
+	sim.tick()
+	sim.set_move_vec(Vector2.ZERO)
 
 
 func _test_vfx_pool_limits(world: PuffWorldView) -> bool:

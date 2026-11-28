@@ -30,10 +30,10 @@ func _build() -> void:
 	row.add_theme_constant_override("separation", 12)
 	box.add_child(row)
 	row.add_child(_step("1", "收集", "靠近发光物资自动拾取。背包 6 格，豆豆 2 格。", PuffDesignTokens.color("surface").to_html()))
-	row.add_child(_step("2", "开火", "选 2 把枪。自动瞄准；护盾机器人绕侧或推开。", PuffDesignTokens.color("surface_mint").to_html()))
+	row.add_child(_step("2", "开火", "选 2 把枪。子弹朝移动方向；护盾机器人绕侧或推开。", PuffDesignTokens.color("surface_mint").to_html()))
 	row.add_child(_step("3", "返航", "核心在右下塔。带回后到左上门站 2.5 秒。", PuffDesignTokens.color("surface").to_html()))
 	box.add_child(PuffUIParts.spacer(4))
-	var controls := PuffUIParts.label("触屏：左摇杆移动，右侧开火、冲刺、换枪、工具。\n键盘：WASD/方向键，空格冲刺，J 开火，Q 换枪，E 工具，R 换弹，Esc 暂停。", "caption", PuffDesignTokens.color("ink_soft").to_html())
+	var controls := PuffUIParts.label("触屏：左摇杆移动，右侧开火、冲刺、换枪、工具；子弹朝移动方向。\n键盘：WASD/方向键移动，空格冲刺，J 开火，Q 换枪，E 工具，R 换弹，Esc 暂停。", "caption", PuffDesignTokens.color("ink_soft").to_html())
 	controls.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	box.add_child(controls)
 	box.add_child(PuffUIParts.expander())

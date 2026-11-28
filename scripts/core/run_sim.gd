@@ -481,42 +481,18 @@ func _update_partner(dt: float) -> void:
 
 func _update_aim() -> void:
 	var origin := Vector2(float(player["x"]), float(player["y"]))
-	var aim_limit := float(tuning.get("autoaim_range", 14.0))
 	var moving := input_vector.length() > 0.1
-	var move_dir := input_vector.normalized() if moving else Vector2(float(player["dir"].x), float(player["dir"].y))
-	if move_dir.length_squared() < 0.001:
-		move_dir = Vector2(float(player["facing"]), 0.0)
-	var best: Dictionary = {}
-	var best_distance := INF
-	for enemy in enemies:
-		if not bool(enemy["alive"]) or float(enemy["dying"]) > 0.0:
-			continue
-		var ep := Vector2(float(enemy["x"]), float(enemy["y"]))
-		var dist := origin.distance_to(ep)
-		if dist <= 0.001 or dist > aim_limit:
-			continue
-		if not geometry.has_line_of_sight(origin, ep, 0.5):
-			continue
-		if dist < best_distance:
-			best = enemy
-			best_distance = dist
-	if not best.is_empty():
-		player["aim_target"] = str(best["id"])
-		player["aim_x"] = float(best["x"])
-		player["aim_y"] = float(best["y"])
-		player["aim_angle"] = atan2(float(best["y"]) - origin.y, float(best["x"]) - origin.x)
-		# 移动时面向移动方向；开火或停住时面向自动瞄准目标（去掉反跑时一直倒着看的情况）。
-		var face := float(player["aim_angle"]) if (fire_held or not moving) else atan2(move_dir.y, move_dir.x)
-		player["face_angle"] = face
-		player["facing"] = 1 if cos(face) >= 0.0 else -1
-	else:
-		var dir := move_dir if move_dir.length_squared() > 0.001 else Vector2.RIGHT
-		player["aim_target"] = ""
-		player["aim_x"] = origin.x + dir.x * 4.0
-		player["aim_y"] = origin.y + dir.y * 4.0
-		player["aim_angle"] = atan2(dir.y, dir.x)
-		player["face_angle"] = float(player["aim_angle"])
-		player["facing"] = 1 if dir.x >= 0.0 else -1
+	var direction := input_vector.normalized() if moving else Vector2(float(player["dir"].x), float(player["dir"].y))
+	if direction.length_squared() < 0.001:
+		direction = Vector2(float(player["facing"]), 0.0)
+	direction = direction.normalized()
+	# 手动瞄准：只朝移动方向或最后朝向射击，不扫描、不锁定敌人。
+	player["aim_target"] = ""
+	player["aim_x"] = origin.x + direction.x * float(tuning.get("manual_aim_distance", 12.0))
+	player["aim_y"] = origin.y + direction.y * float(tuning.get("manual_aim_distance", 12.0))
+	player["aim_angle"] = atan2(direction.y, direction.x)
+	player["face_angle"] = float(player["aim_angle"])
+	player["facing"] = 1 if direction.x >= 0.0 else -1
 
 
 func _aim_origin() -> Vector2:

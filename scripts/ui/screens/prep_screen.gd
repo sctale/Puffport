@@ -4,6 +4,7 @@ extends Control
 signal back_requested
 signal launch_requested(loadout: Dictionary)
 signal test_range_requested(loadout: Dictionary)
+signal loadout_changed(loadout: Dictionary, active_slot: int)
 
 var back_button: Button
 var title_label: Label
@@ -40,64 +41,65 @@ func _build() -> void:
 	var outer := PanelContainer.new()
 	outer.position = Vector2(28, 4)
 	outer.size = Vector2(1224, 700)
-	outer.add_theme_stylebox_override("panel", _translucent_style("#FFF8E8", 0.975, "#E3CAA6", 1, 30, true))
+	outer.add_theme_stylebox_override("panel", _translucent_style(PuffDesignTokens.color("surface_warm").to_html(), 0.98, PuffDesignTokens.color("border_warm").to_html(), 1, PuffDesignTokens.radius("xl", 32), true))
 	add_child(outer)
 	var margin := MarginContainer.new()
-	PuffUIParts.margin(margin, 22, 8, 22, 8)
+	PuffUIParts.margin(margin, 24, 14, 24, 14)
 	outer.add_child(margin)
 	var box := VBoxContainer.new()
-	box.add_theme_constant_override("separation", 6)
+	box.add_theme_constant_override("separation", 10)
 	margin.add_child(box)
 
 	var header := HBoxContainer.new()
-	header.add_theme_constant_override("separation", 14)
-	header.custom_minimum_size.y = 50
+	header.add_theme_constant_override("separation", 16)
 	box.add_child(header)
-	back_button = PuffUIParts.button("‹ 港口", PuffDesignTokens.color("primary").to_html(), false, "button_sm", 68)
-	back_button.custom_minimum_size.x = 100
+	back_button = PuffUIParts.button("‹ 港口", PuffDesignTokens.color("primary").to_html(), false, "button_md", 68)
+	back_button.custom_minimum_size.x = 116
 	back_button.accessibility_description = "返回港口首页"
 	back_button.pressed.connect(func() -> void: back_requested.emit())
 	header.add_child(back_button)
 	var title_box := VBoxContainer.new()
 	title_box.add_theme_constant_override("separation", 0)
-	title_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	header.add_child(title_box)
-	title_label = PuffUIParts.label("准备回收", "heading_lg", PuffDesignTokens.color("ink").to_html(), true)
+	title_label = PuffUIParts.label("选择武器", "heading_lg", PuffDesignTokens.color("ink").to_html(), true)
 	title_box.add_child(title_label)
-	title_box.add_child(PuffUIParts.label("日落温室 · 单局 4 分钟", "caption", PuffDesignTokens.color("ink_soft").to_html()))
+	title_box.add_child(PuffUIParts.label("主武器 + 副武器 · 点卡片装入当前槽位", "body_sm", PuffDesignTokens.color("ink_soft").to_html()))
+	header.add_child(PuffUIParts.h_expander())
 	best_label = PuffUIParts.label("最佳 0 分", "caption", PuffDesignTokens.color("success").to_html(), true)
 	best_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-	best_label.size_flags_horizontal = Control.SIZE_SHRINK_END
+	best_label.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	header.add_child(best_label)
 
 	var main_scroll := PuffUIParts.scroll()
 	box.add_child(main_scroll)
 	var main_row := HBoxContainer.new()
-	main_row.add_theme_constant_override("separation", 18)
+	main_row.add_theme_constant_override("separation", 20)
 	main_row.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	main_scroll.add_child(main_row)
 
 	var left := VBoxContainer.new()
-	left.custom_minimum_size = Vector2(704, 0)
+	left.custom_minimum_size = Vector2(720, 0)
 	left.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	left.add_theme_constant_override("separation", 4)
+	left.add_theme_constant_override("separation", 8)
 	main_row.add_child(left)
-	var left_title_row := HBoxContainer.new()
-	left_title_row.add_child(PuffUIParts.label("武器库", "heading_md", PuffDesignTokens.color("ink").to_html(), true))
-	left_title_row.add_child(PuffUIParts.expander())
-	var recommend := PuffUIParts.button("推荐", PuffDesignTokens.color("mint").to_html(), false, "button_sm", 68)
+	var library_header := HBoxContainer.new()
+	library_header.add_theme_constant_override("separation", 10)
+	left.add_child(library_header)
+	library_header.add_child(PuffUIParts.label("武器库", "heading_md", PuffDesignTokens.color("ink").to_html(), true))
+	library_header.add_child(PuffUIParts.chip("8 把", PuffDesignTokens.color("surface_soft").to_html(), PuffDesignTokens.color("ink_soft").to_html()))
+	library_header.add_child(PuffUIParts.h_expander())
+	var recommend := PuffUIParts.button("推荐配装", PuffDesignTokens.color("mint").to_html(), false, "button_sm", 68)
 	recommend.accessibility_description = "恢复推荐的主副武器与模块"
 	recommend.pressed.connect(_apply_recommended)
-	left_title_row.add_child(recommend)
-	mode_chip = PuffUIParts.label("当前：主武器", "caption", PuffDesignTokens.color("success").to_html(), true)
-	mode_chip.size_flags_horizontal = Control.SIZE_SHRINK_END
-	left_title_row.add_child(mode_chip)
-	left.add_child(left_title_row)
-	left.add_child(PuffUIParts.label("点卡片，装入当前槽位", "body_sm", PuffDesignTokens.color("ink_soft").to_html()))
+	library_header.add_child(recommend)
+	var library_hint := PuffUIParts.label("先选主武器，再切到副武器；同枪会自动交换。", "body_sm", PuffDesignTokens.color("ink_soft").to_html())
+	library_hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	left.add_child(library_hint)
 	grid = GridContainer.new()
 	grid.columns = 4
+	grid.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
 	grid.add_theme_constant_override("h_separation", 8)
-	grid.add_theme_constant_override("v_separation", 8)
+	grid.add_theme_constant_override("v_separation", 10)
 	left.add_child(grid)
 	for weapon in PuffData.weapon_list():
 		var card := PuffWeaponCard.new()
@@ -106,39 +108,34 @@ func _build() -> void:
 		var weapon_id := str(weapon.get("id", ""))
 		card.pressed.connect(_select_weapon.bind(weapon_id))
 		cards.append(card)
-	left.add_child(PuffUIParts.spacer(2))
-	left.add_child(PuffUIParts.label("手枪备弹无限；配装可先试射。", "caption", PuffDesignTokens.color("ink_soft").to_html()))
 	left.add_child(PuffUIParts.spacer(4))
-	var hero_card := PanelContainer.new()
-	hero_card.add_theme_stylebox_override("panel", PuffUIParts.panel_style("#FFF8E9", "#E2D4B9", 1, 16))
-	left.add_child(hero_card)
-	var hero_margin := MarginContainer.new()
-	PuffUIParts.margin(hero_margin, 16, 10, 16, 10)
-	hero_card.add_child(hero_margin)
-	var hero_box := VBoxContainer.new()
-	hero_box.add_theme_constant_override("separation", 2)
-	hero_margin.add_child(hero_box)
-	role_label = PuffUIParts.label("", "body_sm", PuffTheme.TEAL, true)
-	hero_box.add_child(role_label)
-	desc_label = PuffUIParts.label("", "caption", PuffTheme.INK_SOFT)
-	desc_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	hero_box.add_child(desc_label)
-	left.add_child(PuffUIParts.expander())
+	var tip := PuffUIParts.panel_style(PuffDesignTokens.color("surface_soft").to_html(), PuffDesignTokens.color("border").to_html(), 1, PuffDesignTokens.radius("md", 16), false, 0)
+	var tip_panel := PanelContainer.new()
+	tip_panel.add_theme_stylebox_override("panel", tip)
+	left.add_child(tip_panel)
+	var tip_margin := MarginContainer.new()
+	PuffUIParts.margin(tip_margin, 14, 10, 14, 10)
+	tip_panel.add_child(tip_margin)
+	var tip_label := PuffUIParts.label("手枪备弹无限；不确定时可以先进靶场试射。", "caption", PuffDesignTokens.color("ink_soft").to_html())
+	tip_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	tip_margin.add_child(tip_label)
 
 	var right_panel := PanelContainer.new()
 	right_panel.custom_minimum_size = Vector2(400, 0)
 	right_panel.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	right_panel.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	right_panel.add_theme_stylebox_override("panel", _translucent_style("#F1FBF4", 1.0, "#CFE4D4", 1, 20, false))
+	right_panel.add_theme_stylebox_override("panel", PuffUIParts.panel_style(PuffDesignTokens.color("surface_mint").to_html(), PuffDesignTokens.color("border_strong").to_html(), 1, PuffDesignTokens.radius("lg", 24), false, 0))
 	main_row.add_child(right_panel)
 	var right_margin := MarginContainer.new()
-	PuffUIParts.margin(right_margin, 14, 12, 14, 12)
+	PuffUIParts.margin(right_margin, 18, 14, 18, 14)
 	right_panel.add_child(right_margin)
 	var right_box := VBoxContainer.new()
-	right_box.add_theme_constant_override("separation", 5)
+	right_box.add_theme_constant_override("separation", 8)
 	right_margin.add_child(right_box)
-	var tabs := HBoxContainer.new()
-	tabs.add_theme_constant_override("separation", 8)
+	right_box.add_child(PuffUIParts.label("当前配装", "heading_md", PuffDesignTokens.color("ink").to_html(), true))
+	var tabs := HFlowContainer.new()
+	tabs.add_theme_constant_override("h_separation", 8)
+	tabs.add_theme_constant_override("v_separation", 8)
 	right_box.add_child(tabs)
 	for i in 2:
 		var tab := PuffUIParts.button("主武器" if i == 0 else "副武器", PuffDesignTokens.color("primary").to_html(), false, "button_sm", 68)
@@ -147,30 +144,38 @@ func _build() -> void:
 		tab.pressed.connect(_select_active_slot.bind(i))
 		tabs.add_child(tab)
 		slot_tabs.append(tab)
-	summary_label = PuffUIParts.label("", "caption", PuffDesignTokens.color("ink_soft").to_html())
+	mode_chip = PuffUIParts.label("当前：主武器", "caption", PuffDesignTokens.color("success").to_html(), true)
+	right_box.add_child(mode_chip)
+	summary_label = PuffUIParts.label("", "body_md", PuffDesignTokens.color("ink").to_html(), true)
 	right_box.add_child(summary_label)
 	var icon_card := PanelContainer.new()
-	icon_card.add_theme_stylebox_override("panel", PuffUIParts.panel_style("#EAF7F1", "#CFE4D4", 1, 18, false, 10))
+	icon_card.add_theme_stylebox_override("panel", PuffUIParts.panel_style(PuffDesignTokens.color("surface").to_html(), PuffDesignTokens.color("border").to_html(), 1, PuffDesignTokens.radius("md", 16), false, 10))
 	right_box.add_child(icon_card)
 	weapon_icon = PuffWeaponIcon.new()
-	weapon_icon.custom_minimum_size = Vector2(300, 104)
+	weapon_icon.custom_minimum_size = Vector2(300, 116)
 	weapon_icon.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	icon_card.add_child(weapon_icon)
-	details_button = PuffUIParts.button("改装", PuffDesignTokens.color("primary").to_html(), false, "button_sm", 68)
+	role_label = PuffUIParts.label("", "body_sm", PuffDesignTokens.color("primary").to_html(), true)
+	right_box.add_child(role_label)
+	desc_label = PuffUIParts.label("", "caption", PuffDesignTokens.color("ink_soft").to_html())
+	desc_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	right_box.add_child(desc_label)
+	details_button = PuffUIParts.button("改装与工具", PuffDesignTokens.color("primary").to_html(), false, "button_md", 68)
 	details_button.accessibility_description = "展开或收起模块与随身工具"
 	details_button.pressed.connect(func() -> void:
 		details_box.visible = not details_box.visible
-		details_button.text = "收起" if details_box.visible else "改装"
+		details_button.text = "收起改装" if details_box.visible else "改装与工具"
 		PuffTheme.sync_button_accessibility(details_button, "改装详情已展开，按下收起" if details_box.visible else "改装详情已收起，按下展开")
 	)
 	right_box.add_child(details_button)
 	details_box = VBoxContainer.new()
-	details_box.add_theme_constant_override("separation", 5)
+	details_box.add_theme_constant_override("separation", 6)
 	details_box.visible = false
 	right_box.add_child(details_box)
 	details_box.add_child(PuffUIParts.label("瞄具", "body_sm", PuffDesignTokens.color("ink").to_html(), true))
-	var optic_row := HBoxContainer.new()
-	optic_row.add_theme_constant_override("separation", 6)
+	var optic_row := HFlowContainer.new()
+	optic_row.add_theme_constant_override("h_separation", 6)
+	optic_row.add_theme_constant_override("v_separation", 6)
 	details_box.add_child(optic_row)
 	for module in PuffData.module_list():
 		if str(module.get("slot", "")) != "optic":
@@ -179,8 +184,9 @@ func _build() -> void:
 		optic_row.add_child(button)
 		module_buttons.append({"button": button, "module": module})
 	details_box.add_child(PuffUIParts.label("机件", "body_sm", PuffDesignTokens.color("ink").to_html(), true))
-	var part_row := HBoxContainer.new()
-	part_row.add_theme_constant_override("separation", 6)
+	var part_row := HFlowContainer.new()
+	part_row.add_theme_constant_override("h_separation", 6)
+	part_row.add_theme_constant_override("v_separation", 6)
 	details_box.add_child(part_row)
 	for module in PuffData.module_list():
 		if str(module.get("slot", "")) != "part":
@@ -188,59 +194,57 @@ func _build() -> void:
 		var button := _make_module_button(module)
 		part_row.add_child(button)
 		module_buttons.append({"button": button, "module": module})
-	details_box.add_child(PuffUIParts.label("工具 3 选 1", "body_sm", PuffDesignTokens.color("ink").to_html(), true))
-	var tool_row := HBoxContainer.new()
-	tool_row.add_theme_constant_override("separation", 6)
+	details_box.add_child(PuffUIParts.label("随身工具", "body_sm", PuffDesignTokens.color("ink").to_html(), true))
+	var tool_row := HFlowContainer.new()
+	tool_row.add_theme_constant_override("h_separation", 6)
+	tool_row.add_theme_constant_override("v_separation", 6)
 	details_box.add_child(tool_row)
 	for tool in PuffData.tool_list():
 		var button := _make_tool_button(tool)
 		tool_row.add_child(button)
 		tool_buttons.append({"button": button, "tool": tool})
 	var stats_card := PanelContainer.new()
-	stats_card.add_theme_stylebox_override("panel", PuffUIParts.panel_style("#FFF8E9", "#E2D4B9", 1, 14))
+	stats_card.add_theme_stylebox_override("panel", PuffUIParts.panel_style(PuffDesignTokens.color("surface").to_html(), PuffDesignTokens.color("border").to_html(), 1, PuffDesignTokens.radius("md", 16), false, 0))
 	details_box.add_child(stats_card)
 	var stats_margin := MarginContainer.new()
 	PuffUIParts.margin(stats_margin, 12, 8, 12, 8)
 	stats_card.add_child(stats_margin)
 	var stats_box := VBoxContainer.new()
-	stats_box.add_theme_constant_override("separation", 1)
+	stats_box.add_theme_constant_override("separation", 2)
 	stats_margin.add_child(stats_box)
 	stats_box.add_child(PuffUIParts.label("枪械数据", "caption", PuffDesignTokens.color("success").to_html(), true))
 	stats_label = PuffUIParts.label("", "caption", PuffDesignTokens.color("ink_soft").to_html())
 	stats_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	stats_box.add_child(stats_label)
-	right_box.add_child(PuffUIParts.spacer(2))
+	right_box.add_child(PuffUIParts.expander())
 	var goal_card := PanelContainer.new()
-	goal_card.add_theme_stylebox_override("panel", PuffUIParts.panel_style("#EAF7F1", "", 0, 14))
+	goal_card.add_theme_stylebox_override("panel", PuffUIParts.panel_style(PuffDesignTokens.color("surface").to_html(), "", 0, PuffDesignTokens.radius("md", 16), false, 0))
 	right_box.add_child(goal_card)
 	var goal_margin := MarginContainer.new()
-	PuffUIParts.margin(goal_margin, 12, 7, 12, 7)
+	PuffUIParts.margin(goal_margin, 12, 8, 12, 8)
 	goal_card.add_child(goal_margin)
 	var goal_label := PuffUIParts.label("拿核心后回码头；失败保住普通物资。", "caption", PuffDesignTokens.color("ink_soft").to_html())
 	goal_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	goal_margin.add_child(goal_label)
-	right_box.add_child(PuffUIParts.expander())
 
 	var footer := HBoxContainer.new()
-	footer.add_theme_constant_override("separation", 12)
-	footer.custom_minimum_size.y = 50
+	footer.add_theme_constant_override("separation", 14)
+	footer.custom_minimum_size.y = 68
 	box.add_child(footer)
 	var test := PuffUIParts.button("试射", PuffDesignTokens.color("mint").to_html(), false, "button_md", 68)
 	test.custom_minimum_size.x = 150
 	test.accessibility_description = "进入靶场试射，不消耗物资"
 	test.pressed.connect(_request_test_range)
 	footer.add_child(test)
-	hint_label = PuffUIParts.label("", "caption", PuffDesignTokens.color("ink_soft").to_html())
+	hint_label = PuffUIParts.label("", "body_sm", PuffDesignTokens.color("ink_soft").to_html())
 	hint_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	hint_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	footer.add_child(hint_label)
 	var launch := PuffUIParts.button("出发 →", PuffDesignTokens.color("coral_action").to_html(), true, "button_lg", 68)
-	launch.custom_minimum_size.x = 180
+	launch.custom_minimum_size.x = 190
 	launch.accessibility_description = "使用当前主副武器、模块和工具开始回收"
 	launch.pressed.connect(_request_launch)
 	footer.add_child(launch)
-
-
 func set_loadout(data: Dictionary, save_data: Dictionary) -> void:
 	current_loadout = PuffLoadout.new(data).to_dict()
 	active_slot = 0
@@ -336,6 +340,7 @@ func _refresh() -> void:
 	var a: Dictionary = weapons.get(primary, {})
 	var b: Dictionary = weapons.get(secondary, {})
 	hint_label.text = "主 %s · 副 %s" % [str(a.get("name", "")), str(b.get("name", ""))]
+	loadout_changed.emit(current_loadout.duplicate(true), active_slot)
 
 
 func _make_module_button(module: Dictionary) -> Button:

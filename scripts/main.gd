@@ -736,14 +736,3 @@ func _demo_control() -> void:
 	else:
 		demo_stuck = 0
 	demo_last_x = float(sim.player["x"])
-
-
-func _demo_aim_target() -> Dictionary:
-	var target_id := str(sim.player.get("aim_target", ""))
-	if target_id == "":
-		return {}
-	var origin := Vector2(float(sim.player["x"]), float(sim.player["y"]))
-	for enemy in sim.enemies:
-		if str(enemy["id"]) == target_id and bool(enemy["alive"]):
-			return {"enemy": enemy, "dist": origin.distance_to(Vector2(float(enemy["x"]), float(enemy["y"])))}
-	return {}

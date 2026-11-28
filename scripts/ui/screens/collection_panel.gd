@@ -26,7 +26,7 @@ func _build() -> void:
 	header.add_theme_constant_override("separation", 12)
 	box.add_child(header)
 	header.add_child(PuffUIParts.label("回收图鉴", "heading_lg", PuffDesignTokens.color("ink").to_html(), true))
-	header.add_child(PuffUIParts.expander())
+	header.add_child(PuffUIParts.h_expander())
 	progress_label = PuffUIParts.label("", "body_sm", PuffDesignTokens.color("success").to_html(), true)
 	header.add_child(progress_label)
 	box.add_child(PuffUIParts.label("带回港口才会登记；豆豆护住的也算。", "caption", PuffDesignTokens.color("ink_soft").to_html()))
@@ -49,7 +49,7 @@ func _build() -> void:
 	footer.add_theme_constant_override("separation", 12)
 	box.add_child(footer)
 	footer.add_child(PuffUIParts.label("拿到核心就返航。", "caption", PuffDesignTokens.color("ink_soft").to_html()))
-	footer.add_child(PuffUIParts.expander())
+	footer.add_child(PuffUIParts.h_expander())
 	var close := PuffUIParts.button("关闭", PuffDesignTokens.color("primary").to_html(), false, "button_sm", 68)
 	close.custom_minimum_size.x = 120
 	close.accessibility_description = "关闭回收图鉴"

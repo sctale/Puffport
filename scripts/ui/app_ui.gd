@@ -238,6 +238,7 @@ func _connect_components() -> void:
 	prep_component.back_requested.connect(func() -> void: prep_back_requested.emit())
 	prep_component.launch_requested.connect(func(data: Dictionary) -> void: launch_requested.emit(data))
 	prep_component.test_range_requested.connect(func(data: Dictionary) -> void: test_range_requested.emit(data))
+	prep_component.loadout_changed.connect(_on_prep_loadout_changed)
 
 	pause_component.resume_requested.connect(_resume_from_pause)
 	pause_component.home_requested.connect(_home_from_pause)
@@ -338,6 +339,11 @@ func show_prep(loadout_data: Dictionary, save_data: Dictionary) -> void:
 	current_loadout = prep_component.get_loadout()
 	prep_active_slot = 0
 	call_deferred("_focus_control", prep_back_button)
+
+
+func _on_prep_loadout_changed(data: Dictionary, active_slot: int) -> void:
+	current_loadout = data.duplicate(true)
+	prep_active_slot = active_slot
 
 
 func show_run_hud(run_sim: PuffRunSim, world: PuffWorldView, is_range: bool = false) -> void:

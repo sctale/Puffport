@@ -85,7 +85,40 @@ func _run() -> void:
 	if not scene.ui.prep_details_box.visible:
 		failures += 1
 		push_error("FLOW prep details toggle did not open")
+	var module_entry: Dictionary = scene.ui.prep_module_buttons[0]
+	var module_button: Button = module_entry["button"]
+	var module_data: Dictionary = module_entry["module"]
+	module_button.pressed.emit()
+	checks += 1
+	if str(scene.ui.current_loadout["weapons"][0][str(module_data.get("slot", "part"))]) != str(module_data.get("id", "")):
+		failures += 1
+		push_error("FLOW module selection did not update public loadout")
+	var tool_entry: Dictionary = scene.ui.prep_tool_buttons[0]
+	var tool_button: Button = tool_entry["button"]
+	var tool_data: Dictionary = tool_entry["tool"]
+	tool_button.pressed.emit()
+	checks += 1
+	if str(scene.ui.current_loadout.get("tool", "")) != str(tool_data.get("id", "")):
+		failures += 1
+		push_error("FLOW tool selection did not update public loadout")
 	scene.ui.prep_details_button.pressed.emit()
+	scene.ui.prep_cards[0].pressed.emit()
+	checks += 1
+	if str(scene.ui.current_loadout["weapons"][0]["id"]) != "pistol" or scene.ui.prep_cards[0].selected_slot != "主":
+		failures += 1
+		push_error("FLOW primary weapon card selection failed")
+	scene.ui.prep_slot_tabs[1].pressed.emit()
+	scene.ui.prep_cards[1].pressed.emit()
+	checks += 1
+	if str(scene.ui.current_loadout["weapons"][1]["id"]) != "smg" or scene.ui.prep_cards[1].selected_slot != "副":
+		failures += 1
+		push_error("FLOW secondary weapon card selection failed")
+	scene.ui.prep_slot_tabs[0].pressed.emit()
+	scene.ui.prep_cards[1].pressed.emit()
+	checks += 1
+	if str(scene.ui.current_loadout["weapons"][0]["id"]) != "smg" or str(scene.ui.current_loadout["weapons"][1]["id"]) != "pistol":
+		failures += 1
+		push_error("FLOW selecting equipped secondary weapon did not swap slots")
 	checks += 1
 	if str(scene.ui.current_loadout["weapons"][0]["id"]) == str(scene.ui.current_loadout["weapons"][1]["id"]):
 		failures += 1

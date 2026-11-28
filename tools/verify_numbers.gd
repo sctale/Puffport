@@ -256,7 +256,7 @@ func _verify_tuning_and_simulation() -> void:
 	_check(float(tuning.get("player_depth", 0.0)) >= 0.4, "玩家地面占用深度过小")
 	_check(float(tuning.get("dash_speed", 0.0)) > float(tuning.get("move_speed", 0.0)), "冲刺速度应高于移动速度")
 	_check(float(tuning.get("dash_cooldown", 0.0)) > 0.0, "冲刺冷却无效")
-	_check(float(tuning.get("autoaim_range", 0.0)) >= 10.0, "俯视自动瞄准范围过小")
+	_check(float(tuning.get("manual_aim_distance", 0.0)) >= 6.0, "手动瞄准前方距离过短")
 	_check(float(tuning.get("pursuit_seconds", 0.0)) >= 20.0, "巨像追逐时间过短")
 	_check(int(tuning.get("bag_slots", 0)) == 6, "玩家背包应 6 格")
 	_check(int(tuning.get("partner_slots", 0)) == 2, "豆豆应 2 格")
