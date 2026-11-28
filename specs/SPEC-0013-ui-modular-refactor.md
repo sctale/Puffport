@@ -92,4 +92,4 @@
 - `LAYOUT_OK 810`（1280×720 与 2400×1080，标准/大字、焦点陷阱）、`FLOW_OK 48`、`DESIGN_OK 29`、`SYSTEMS_OK 107`、`WEAPONS_OK 8`、`CONTENT_OK 46`、`SHOT_OK 15`、`ART_OK 8`。
 - APK 实测：`com.sctale.puffport` / 0.7.1 / versionCode 13 / `arm64-v8a`；v2/v3 签名，证书 `CN=Puffport`，zipalign 通过，横屏，无 INTERNET/ACCESS_NETWORK_STATE。
 - APK 大小 42.08 MB，SHA-256 `652986dce3ba4df2436da22030ec14ae3911367d7aa4834ea2dfc5e993f1d7ed`。
-- 提交、Release 与工坊同步待完成；真实 arm64/TalkBack 仍未验收。
+- 提交 `68194ce` 已推送，GitHub Release `v0.7.1` 资产摘要一致，工坊线上 `site-data.js` 已核验为 0.7.1，两条加速节点 6/6 可用；真实 arm64/TalkBack 仍未验收。
