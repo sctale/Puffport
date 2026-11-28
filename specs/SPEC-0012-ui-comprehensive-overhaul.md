@@ -120,7 +120,7 @@
 - [x] 扩展布局探针：Run/Range HUD、焦点陷阱、滚动聚焦、安全区、动态按钮名称、实际对比度。
 - [x] 重拍全部页面普通/大字 16:9 联系表；严格 2400×1080 由无头布局探针验证，20:9 视觉截图记录实际窗口尺寸；增加 HUD 焦点、低弹药/换弹/蓄力/冲刺/Toast 状态截图。
 - [x] `VERIFY_OK`、`MOVEMENT_OK`、`MOVEMENT_VISUAL`、`LAYOUT_OK`、`DESIGN_OK`、`FLOW_OK`、`SIM_OK 20/20`、`SYSTEMS_OK`、`WEAPONS_OK 8`、`CONTENT_OK`、`SHOT_OK 15`、`ART_OK` 全绿。
-- [ ] APK 0.7.0 / versionCode 12 验签通过，提交、Release 与工坊同步完成。
+- [x] APK 0.7.0 / versionCode 12 验签通过，提交、Release 与工坊同步完成。
 
 ## 非目标
 
@@ -148,4 +148,4 @@
 - 全量门禁：`VERIFY_OK 497`、`MOVEMENT_OK 22`、`MOVEMENT_VISUAL frames=7`、`SIM_OK 20/20`、`SYSTEMS_OK 107`、`WEAPONS_OK 8`、`FLOW_OK 48`、`DESIGN_OK 29`、`CONTENT_OK 37`、`SHOT_OK 15`、`ART_OK 8`。
 - APK 实测：`com.sctale.puffport` / 0.7.0 / versionCode 12 / `arm64-v8a`；v2/v3 签名，证书 `CN=Puffport`，zipalign 通过，横屏，无 INTERNET/ACCESS_NETWORK_STATE。
 - APK 大小 42.07 MB，SHA-256 `bc8f4d80c58e7d22bf4a65646d53738035b03148132ea8e744e4ae29ac628cc4`。
-- 提交、Release 与工坊同步待完成；真实 arm64/TalkBack 仍未验收。
+- 提交 `c284d86` 已推送，GitHub Release `v0.7.0` 资产摘要一致，工坊线上 `site-data.js` 已核验为 0.7.0，两条加速节点 6/6 可用；真实 arm64/TalkBack 仍未验收。
