@@ -66,7 +66,7 @@
 - [x] 重拍 15 屏大字联系表，并新增准备页改装展开、退出确认截图。
 - [x] `VERIFY_OK`、`MOVEMENT_OK`、`MOVEMENT_VISUAL`、`SIM_OK 20/20`、`SYSTEMS_OK`、`WEAPONS_OK 8`、`FLOW_OK`、`DESIGN_OK`、`CONTENT_OK`、`SHOT_OK 15`、`ART_OK` 全绿。
 - [x] APK 0.6.2 / versionCode 11，签名、包名、ABI、权限验证通过。
-- [ ] 提交、推送、GitHub Release 与工坊同步完成。
+- [x] 提交、推送、GitHub Release 与工坊同步完成。
 
 ## 非目标
 
@@ -94,4 +94,4 @@
 - 完整门禁：`VERIFY_OK 497`、`MOVEMENT_OK 22`、`MOVEMENT_VISUAL frames=7`、`SIM_OK 20/20`、`SYSTEMS_OK 107`、`WEAPONS_OK 8`、`FLOW_OK 48`、`DESIGN_OK 17`、`CONTENT_OK 37`、`SHOT_OK 15`、`ART_OK 8`。
 - APK 实测：`com.sctale.puffport` / 0.6.2 / versionCode 11 / `arm64-v8a`；v2/v3 签名，证书 `CN=Puffport`，zipalign 通过，横屏，无 INTERNET/ACCESS_NETWORK_STATE。
 - APK 大小 42.06 MB，SHA-256 `37f8d2b123e1ca24bcdc3e4291124fd0464b4849c5766a18f56bd1e802d179ef`。
-- 真实 arm64/TalkBack 仍未验收；提交、Release 与工坊同步待完成。
+- 真实 arm64/TalkBack 仍未验收；提交 `49161b8` 已推送，GitHub Release `v0.6.2` 资产摘要一致，工坊线上 `site-data.js` 已核验为 0.6.2，两条加速节点 6/6 可用。
