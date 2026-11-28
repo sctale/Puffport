@@ -79,4 +79,4 @@
 - `SIM_OK 20/20`：测试 bot 通过走向/停步手动调整朝向，路线回归设置无敌以避免失去自动锁敌后战斗失败。
 - APK 实测：`com.sctale.puffport` / 0.7.2 / versionCode 14 / `arm64-v8a`；v2/v3 签名，证书 `CN=Puffport`，zipalign 通过，横屏，无 INTERNET/ACCESS_NETWORK_STATE。
 - APK 大小 42.08 MB，SHA-256 `5d180622cb527ae1abeed0e48d3ddc4ffc636071d153ea38b63f87d6dadb03a7`。
-- 提交、Release 与工坊同步待完成；真实 arm64/TalkBack 仍未验收。
+- 提交 `7bd1c07` 已推送，GitHub Release `v0.7.2` 资产摘要一致，工坊线上 `site-data.js` 已核验为 0.7.2，两条加速节点 6/6 可用；真实 arm64/TalkBack 仍未验收。
