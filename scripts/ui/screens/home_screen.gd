@@ -15,6 +15,9 @@ var motion_button: Button
 var text_button: Button
 var best_label: Label
 var runs_label: Label
+var home_panel: PanelContainer
+var home_scroll: ScrollContainer
+var home_scroll_hint: Label
 
 
 func _ready() -> void:
@@ -24,15 +27,17 @@ func _ready() -> void:
 
 func _build() -> void:
 	var panel := PanelContainer.new()
-	panel.position = Vector2(44, 34)
-	panel.custom_minimum_size = Vector2(636, 648)
-	panel.size = Vector2(636, 648)
+	home_panel = panel
+	panel.position = Vector2(44, 20)
+	panel.custom_minimum_size = Vector2(636, 680)
+	panel.size = Vector2(636, 680)
 	panel.add_theme_stylebox_override("panel", _translucent_style(PuffDesignTokens.color("surface").to_html(), 0.945, PuffDesignTokens.color("border").to_html(), 1, PuffDesignTokens.radius("xl", 32), true))
 	add_child(panel)
 	var margin := MarginContainer.new()
 	PuffUIParts.margin(margin, 28, 20, 28, 20)
 	panel.add_child(margin)
 	var scroll := PuffUIParts.scroll()
+	home_scroll = scroll
 	margin.add_child(scroll)
 	var box := VBoxContainer.new()
 	box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -121,6 +126,35 @@ func _build() -> void:
 	best_box.add_child(best_label)
 	runs_label = PuffUIParts.label("还没有出发记录", "caption", PuffDesignTokens.color("ink_soft").to_html())
 	best_box.add_child(runs_label)
+	home_scroll_hint = PuffUIParts.label("↓ 设置与最佳在下方", "caption", PuffDesignTokens.color("primary").to_html(), true)
+	home_scroll_hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	home_scroll_hint.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	home_scroll_hint.visible = false
+	add_child(home_scroll_hint)
+	home_scroll.get_v_scroll_bar().value_changed.connect(func(_v: float) -> void: _update_home_scroll_hint())
+
+func _update_home_scroll_hint() -> void:
+	if home_scroll == null or home_scroll_hint == null:
+		return
+	var bar := home_scroll.get_v_scroll_bar()
+	var has_overflow := bar.max_value > bar.min_value + 1.0
+	var at_bottom := home_scroll.scroll_vertical >= int(bar.max_value - home_scroll.size.y) - 4
+	home_scroll_hint.visible = has_overflow and not at_bottom
+	var panel_width := home_panel.size.x if home_panel != null else 636.0
+	home_scroll_hint.position = Vector2(44.0 + (panel_width - 260.0) * 0.5, 20.0 + 680.0 - 34.0)
+
+
+func apply_stage_width(stage_width: float) -> void:
+	# 宽屏只加宽左侧卡片，右侧留给港口场景；16:9 保持 636。
+	if home_panel == null:
+		return
+	var width := clampf(stage_width * 0.42, 636.0, 760.0)
+	home_panel.custom_minimum_size.x = width
+	home_panel.size.x = width
+	if home_scroll_hint != null:
+		home_scroll_hint.position = Vector2(44.0 + (width - 260.0) * 0.5, 20.0 + 680.0 - 34.0)
+	call_deferred("_update_home_scroll_hint")
+
 
 func set_data(data: Dictionary) -> void:
 	if best_label == null:

@@ -93,6 +93,7 @@ var sound_enabled := true
 var pending_bag_sim: PuffRunSim
 var _result_fx_layer: Control
 var _last_root_size := Vector2.ZERO
+var _stage_width := 1280.0
 
 
 func _ready() -> void:
@@ -335,10 +336,23 @@ func _relayout() -> void:
 	var right := float(unsafe.get("right", 0.0))
 	var bottom := float(unsafe.get("bottom", 0.0))
 	var available := Vector2(maxf(1.0, root.size.x - left - right), maxf(1.0, root.size.y - top - bottom))
-	var factor := maxf(0.1, minf(available.x / DESIGN.x, available.y / DESIGN.y))
-	var offset := Vector2(left, top) + (available - DESIGN * factor) * 0.5
+	var aspect := available.x / maxf(1.0, available.y)
+	var factor := 1.0
+	var stage_width := DESIGN.x
+	if aspect >= DESIGN.x / DESIGN.y:
+		# 宽屏（20:9）：按高度定标，画布横向铺满到 1760 设计像素，页面不再居中留 257px 空白。
+		factor = maxf(0.1, available.y / DESIGN.y)
+		stage_width = clampf(available.x / factor, DESIGN.x, 1760.0)
+	else:
+		# 窄屏（4:3 / 平板竖屏）：按宽度定标，保持 16:9 画布等比居中。
+		factor = maxf(0.1, minf(available.x / DESIGN.x, available.y / DESIGN.y))
+	var stage_size := Vector2(stage_width, DESIGN.y)
+	var offset := Vector2(left, top) + (available - stage_size * factor) * 0.5
+	_stage_width = stage_width
+	design_root.size = stage_size
 	design_root.scale = Vector2(factor, factor)
 	design_root.position = offset
+	overlay_design.size = stage_size
 	overlay_design.scale = Vector2(factor, factor)
 	overlay_design.position = offset
 	for panel in overlay_panels:
@@ -348,7 +362,13 @@ func _relayout() -> void:
 			panel.custom_minimum_size = Vector2(480, maxf(300.0, panel.get_combined_minimum_size().y))
 		panel.reset_size()
 		panel.size = panel.custom_minimum_size
-		panel.position = (DESIGN - panel.size) * 0.5
+		panel.position = (stage_size - panel.size) * 0.5
+	if home_component != null and home_component.has_method("apply_stage_width"):
+		home_component.apply_stage_width(stage_width)
+	if prep_component != null and prep_component.has_method("apply_stage_width"):
+		prep_component.apply_stage_width(stage_width)
+	if home_component != null and home_component.has_method("_update_home_scroll_hint"):
+		home_component.call_deferred("_update_home_scroll_hint")
 
 
 func _connect_buttons() -> void:
@@ -473,6 +493,8 @@ func refresh_accessibility_ui() -> void:
 			(node as PuffMeter).refresh_layout()
 		elif node is PuffWeaponCard:
 			(node as PuffWeaponCard).refresh_layout()
+	if prep_component != null and prep_component.has_method("refresh_text_scale"):
+		prep_component.refresh_text_scale()
 	call_deferred("_relayout")
 
 
@@ -570,12 +592,12 @@ func _confirm_exit() -> void:
 
 
 func _make_overlay_panel(panel_size: Vector2, bg: String) -> PanelContainer:
-	var safe_size := Vector2(minf(panel_size.x, DESIGN.x - 32.0), minf(panel_size.y, DESIGN.y - 24.0))
+	var safe_size := Vector2(minf(panel_size.x, _stage_width - 32.0), minf(panel_size.y, DESIGN.y - 24.0))
 	var panel := PanelContainer.new()
 	panel.visible = false
 	panel.custom_minimum_size = safe_size
 	panel.size = safe_size
-	panel.position = (DESIGN - safe_size) * 0.5
+	panel.position = (Vector2(_stage_width, DESIGN.y) - safe_size) * 0.5
 	panel.add_theme_stylebox_override("panel", PuffUIParts.panel_style(bg, "#E3CAAB", 1, 30, true, 0))
 	return panel
 
@@ -647,7 +669,7 @@ func _finalize_overlay_layout(panel: Control) -> void:
 	if not is_instance_valid(panel):
 		return
 	panel.size = panel.custom_minimum_size
-	panel.position = (DESIGN - panel.size) * 0.5
+	panel.position = (Vector2(_stage_width, DESIGN.y) - panel.size) * 0.5
 
 
 func _release_overlay_accessibility(panel: Control) -> void:

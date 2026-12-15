@@ -142,6 +142,7 @@ func _audit_weapon_cards(main: Node, screen_name: String) -> void:
 	var clip: Rect2 = main.ui.prep_component.library_scroll.get_global_rect()
 	var large := screen_name.begins_with("large")
 	var details_screen := screen_name.contains("prep_details")
+	var first_row_count := int(main.ui.prep_component.grid.columns) if main.ui.prep_component.grid != null else 4
 	if details_screen:
 		var overlay: Control = main.ui.prep_component.details_overlay
 		var modal: Control = main.ui.prep_component.details_modal
@@ -165,7 +166,7 @@ func _audit_weapon_cards(main: Node, screen_name: String) -> void:
 				if not card_rect.grow(1.0).encloses(child.get_global_rect()):
 					failures.append("%s 武器卡内容被裁切 %s %s" % [screen_name, str(card.weapon.get("name", "")), child.name])
 		checks += 1
-		if not large or index < 4:
+		if not large or index < first_row_count:
 			if not clip.grow(1.0).encloses(card_rect):
 				failures.append("%s 首排武器卡未完整落在可视区 %s" % [screen_name, str(card.weapon.get("name", ""))])
 		elif not clip.grow(1.0).encloses(card_rect):

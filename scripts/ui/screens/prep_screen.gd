@@ -30,6 +30,9 @@ var library_scroll: ScrollContainer
 var scroll_hint: Control
 var current_loadout: Dictionary = {}
 var active_slot := 0
+var outer_panel: PanelContainer
+var left_column: VBoxContainer
+var _stage_width := 1280.0
 
 
 func _ready() -> void:
@@ -44,6 +47,7 @@ func _build() -> void:
 	dim.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	add_child(dim)
 	var outer := PanelContainer.new()
+	outer_panel = outer
 	outer.position = Vector2(28, 4)
 	outer.size = Vector2(1224, 700)
 	outer.add_theme_stylebox_override("panel", _translucent_style(PuffDesignTokens.color("surface_warm").to_html(), 0.98, PuffDesignTokens.color("border_warm").to_html(), 1, PuffDesignTokens.radius("xl", 32), true))
@@ -106,8 +110,9 @@ func _build() -> void:
 	main_scroll.add_child(main_row)
 
 	var left := VBoxContainer.new()
+	left_column = left
 	left.custom_minimum_size = Vector2(720, 0)
-	left.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	left.size_flags_horizontal = Control.SIZE_FILL
 	left.add_theme_constant_override("separation", 8)
 	main_row.add_child(left)
 	var library_header := HBoxContainer.new()
@@ -121,7 +126,7 @@ func _build() -> void:
 	recommend.pressed.connect(_apply_recommended)
 	library_header.add_child(recommend)
 	grid = GridContainer.new()
-	grid.columns = 4
+	grid.columns = 3 if PuffAccessibility.large_text else 4
 	grid.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
 	grid.add_theme_constant_override("h_separation", 8)
 	grid.add_theme_constant_override("v_separation", 10)
@@ -275,6 +280,28 @@ func _process(_delta: float) -> void:
 	scroll_hint.global_position = library_scroll.global_position + Vector2(0, library_scroll.size.y - 24.0)
 	scroll_hint.size = Vector2(library_scroll.size.x, 24.0)
 	scroll_hint.visible = bar.max_value > bar.min_value + 1.0 and library_scroll.scroll_vertical < bar.max_value - library_scroll.size.y - 1.0
+
+
+func apply_stage_width(stage_width: float) -> void:
+	# 宽屏把整张准备页横向铺开：左侧武器库与右侧当前配装同时变宽。
+	_stage_width = stage_width
+	if outer_panel != null:
+		outer_panel.position.x = 28.0
+		outer_panel.size.x = maxf(1224.0, stage_width - 56.0)
+	if left_column != null:
+		left_column.custom_minimum_size.x = maxf(720.0, stage_width - 56.0 - 48.0 - 20.0 - 400.0)
+	if grid != null and not PuffAccessibility.large_text:
+		grid.columns = 5 if stage_width >= 1560.0 else 4
+	if details_modal != null:
+		details_modal.position = Vector2((stage_width - details_modal.size.x) * 0.5, (720.0 - details_modal.size.y) * 0.5)
+
+
+func refresh_text_scale() -> void:
+	if grid != null:
+		grid.columns = 3 if PuffAccessibility.large_text else (5 if _stage_width >= 1560.0 else 4)
+	for card in cards:
+		if card != null:
+			card.refresh_layout()
 
 
 func set_loadout(data: Dictionary, save_data: Dictionary) -> void:

@@ -128,7 +128,7 @@ func refresh_layout() -> void:
 		return
 	# 使用固定设计高度，避免容器当前尺寸反馈进 minimum 导致每帧增高。
 	# 标准两排必须同时落在可视区（196×2 + 10 间距 = 402）；大字加一行射击模式。
-	custom_minimum_size = Vector2(170, 280.0 if PuffAccessibility.large_text else 196.0)
+	custom_minimum_size = Vector2(216 if PuffAccessibility.large_text else 170, 280.0 if PuffAccessibility.large_text else 196.0)
 	queue_redraw()
 
 
@@ -143,9 +143,10 @@ func refresh() -> void:
 	if weapon.is_empty() or weapon_icon == null:
 		return
 	weapon_icon.set_weapon(weapon)
-	name_label.text = str(weapon.get("name", "")) + ("·连" if bool(weapon.get("auto", false)) else "·单")
-	class_label.text = str(weapon.get("class", ""))
-	mode_label.text = "自动" if bool(weapon.get("auto", false)) else "半自动"
+	var auto_mode := bool(weapon.get("auto", false))
+	name_label.text = str(weapon.get("name", "")) + ("" if PuffAccessibility.large_text else ("·连" if auto_mode else "·单"))
+	class_label.text = str(weapon.get("class", "")) + (" · 连发" if auto_mode and PuffAccessibility.large_text else (" · 单发" if PuffAccessibility.large_text else ""))
+	mode_label.text = "自动" if auto_mode else "半自动"
 	var pellets := int(weapon.get("pellets", 1))
 	var damage := float(weapon.get("damage", 1.0)) * float(pellets)
 	var fire_rate := 1.0 / maxf(0.03, float(weapon.get("fire_interval", 1.0)))
