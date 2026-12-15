@@ -100,7 +100,7 @@ func _run() -> void:
 	if not scene.ui.prep_component.details_overlay.visible or not scene.ui.prep_details_box.visible:
 		failures += 1
 		push_error("FLOW prep details toggle did not open")
-	var module_entry: Dictionary = scene.ui.prep_module_buttons[0]
+	var module_entry: Dictionary = scene.ui.prep_module_buttons[1]
 	var module_button: Button = module_entry["button"]
 	var module_data: Dictionary = module_entry["module"]
 	module_button.pressed.emit()
@@ -108,7 +108,7 @@ func _run() -> void:
 	if str(scene.ui.current_loadout["weapons"][0][str(module_data.get("slot", "part"))]) != str(module_data.get("id", "")):
 		failures += 1
 		push_error("FLOW module selection did not update public loadout")
-	var tool_entry: Dictionary = scene.ui.prep_tool_buttons[0]
+	var tool_entry: Dictionary = scene.ui.prep_tool_buttons[1]
 	var tool_button: Button = tool_entry["button"]
 	var tool_data: Dictionary = tool_entry["tool"]
 	tool_button.pressed.emit()

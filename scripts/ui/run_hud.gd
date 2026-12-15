@@ -218,21 +218,21 @@ func set_enabled(value: bool) -> void:
 	for key in action_buttons:
 		(action_buttons[key] as Button).disabled = not value
 	if not enabled:
-		_release_all()
+		_release_all(true)
 	queue_redraw()
 
 
 func set_paused(value: bool) -> void:
 	paused = value
 	if paused:
-		_release_all()
+		_release_all(true)
 	queue_redraw()
 
 
 func set_bag_open(value: bool) -> void:
 	bag_open = value
 	if bag_open:
-		_release_all()
+		_release_all(true)
 	queue_redraw()
 
 
@@ -241,7 +241,7 @@ func set_range_mode(value: bool) -> void:
 	queue_redraw()
 
 
-func _release_all() -> void:
+func _release_all(preserve_stick := false) -> void:
 	if fire_effective:
 		fire_effective = false
 		fire_changed.emit(false)
@@ -251,11 +251,12 @@ func _release_all() -> void:
 	fire_drag = Vector2.ZERO
 	if sim != null:
 		sim.set_aim_override(Vector2.ZERO)
-	joy_active = false
-	joy_finger = -1
 	move_value = 0.0
 	move_vector = Vector2.ZERO
-	stick_vector = Vector2.ZERO
+	if not preserve_stick:
+		joy_active = false
+		joy_finger = -1
+		stick_vector = Vector2.ZERO
 	queue_redraw()
 
 
@@ -316,11 +317,21 @@ func _process(delta: float) -> void:
 		if move_vector != Vector2.ZERO:
 			move_vector = Vector2.ZERO
 			move_value = 0.0
-			stick_vector = Vector2.ZERO
 	queue_redraw()
 
 
 func _input(event: InputEvent) -> void:
+	if event is InputEventScreenTouch and not event.pressed:
+		var release := event as InputEventScreenTouch
+		if release.index == joy_finger:
+			joy_finger = -1
+			joy_active = false
+			move_value = 0.0
+			move_vector = Vector2.ZERO
+			stick_vector = Vector2.ZERO
+			queue_redraw()
+		if release.index == fire_finger:
+			end_fire_drag(release.index)
 	if not enabled or paused or bag_open:
 		return
 	if event is InputEventKey and event.pressed and not event.echo:

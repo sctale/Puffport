@@ -226,6 +226,7 @@ func _build() -> void:
 		if str(module.get("slot", "")) != "optic":
 			continue
 		var button := _make_module_button(module)
+		button.pressed.connect(_select_module.bind(str(module.get("id", ""))))
 		optic_row.add_child(button)
 		module_buttons.append({"button": button, "module": module})
 	details_box.add_child(PuffUIParts.label("机件", "body_sm", PuffDesignTokens.color("ink").to_html(), true))
@@ -237,6 +238,7 @@ func _build() -> void:
 		if str(module.get("slot", "")) != "part":
 			continue
 		var button := _make_module_button(module)
+		button.pressed.connect(_select_module.bind(str(module.get("id", ""))))
 		part_row.add_child(button)
 		module_buttons.append({"button": button, "module": module})
 	details_box.add_child(PuffUIParts.label("随身工具", "body_sm", PuffDesignTokens.color("ink").to_html(), true))
@@ -246,6 +248,7 @@ func _build() -> void:
 	details_box.add_child(tool_row)
 	for tool in PuffData.tool_list():
 		var button := _make_tool_button(tool)
+		button.pressed.connect(_select_tool.bind(str(tool.get("id", ""))))
 		tool_row.add_child(button)
 		tool_buttons.append({"button": button, "tool": tool})
 	var stats_card := PanelContainer.new()

@@ -50,5 +50,7 @@
   "move_accel": 55.0,
   "move_decel": 75.0,
   "semi_hold_delay": 0.22,
-  "camera_safe_margin": 4.0
+  "camera_safe_margin": 4.0,
+  "auto_aim_cone_deg": 30.0,
+  "auto_aim_range": 12.0
 }

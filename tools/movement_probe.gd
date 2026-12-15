@@ -17,6 +17,7 @@ func _run() -> void:
 	_test_camera_clamp()
 	_test_fire_drag()
 	_test_feedback()
+	_test_stick_preserved_over_modal()
 	_test_turn_response()
 	_test_wall_recovery()
 	_test_dash_recovery()
@@ -261,6 +262,28 @@ func _test_feedback() -> void:
 	_check(hud.low_shield_announced, "低护盾没有触发一次性提示")
 	hud.show_hit_direction(Vector2.RIGHT)
 	_check(hud.hit_dir_time > 0.0 and hud.hit_dir_screen.x > 0.9, "受击方向没有转成屏幕方向提示")
+	hud.free()
+
+
+func _test_stick_preserved_over_modal() -> void:
+	var sim := _sim()
+	var hud := PuffRunHud.new()
+	root.add_child(hud)
+	hud.attach(sim, null)
+	hud.set_enabled(true)
+	hud.joy_radius = 100.0
+	hud._handle_touch_down(Vector2(100, 600), 5)
+	hud._handle_drag(Vector2(160, 600), 5)
+	var held := hud.stick_vector
+	hud.set_bag_open(true)
+	_check(hud.stick_vector.is_equal_approx(held) and hud.joy_active, "满包面板清掉了仍按住的摇杆")
+	hud.set_bag_open(false)
+	_check(hud.joy_active and hud.stick_vector.is_equal_approx(held), "关闭满包后摇杆没有恢复")
+	var release := InputEventScreenTouch.new()
+	release.index = hud.joy_finger
+	release.pressed = false
+	hud._input(release)
+	_check(hud.stick_vector.length() < 0.001 and not hud.joy_active, "面板关闭前抬起手指后摇杆仍残留")
 	hud.free()
 
 

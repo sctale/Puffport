@@ -580,8 +580,8 @@ func _test_aim_directions() -> void:
 	sim.enemies[0]["y"] = 16.0
 	sim.enemies[0]["patrol_range"] = 0.0
 	sim._update_aim()
-	_check(str(sim.player["aim_target"]) == "", "手动瞄准仍然锁定敌人")
-	_check(absf(float(sim.player["aim_angle"])) < 0.01, "静止时没有保持最后朝向")
+	_check(str(sim.player["aim_target"]) == str(sim.enemies[0]["id"]), "前方 30° 扇形没有自动锁定敌人")
+	_check(absf(float(sim.player["aim_angle"])) < 0.01, "锁定前方敌人后瞄准角度不是 0")
 
 	sim.set_move_vec(Vector2.UP)
 	sim._update_aim()
@@ -610,6 +610,18 @@ func _test_aim_directions() -> void:
 	sim.tick()
 	sim._update_aim()
 	_check(absf(float(sim.player["aim_angle"])) < 0.01, "向右移动时瞄准角度不是 0")
+	# 扇形边界：±15°（总 30°）内锁定，超出不锁定。
+	sim.set_move_vec(Vector2.ZERO)
+	sim.player["dir"] = Vector2.RIGHT
+	var origin := Vector2(20.0, 16.0)
+	sim.enemies[0]["x"] = origin.x + 4.0 * cos(deg_to_rad(10.0))
+	sim.enemies[0]["y"] = origin.y + 4.0 * sin(deg_to_rad(10.0))
+	sim._update_aim()
+	_check(str(sim.player["aim_target"]) == str(sim.enemies[0]["id"]), "扇形内 10° 敌人没有锁定")
+	sim.enemies[0]["x"] = origin.x + 4.0 * cos(deg_to_rad(20.0))
+	sim.enemies[0]["y"] = origin.y + 4.0 * sin(deg_to_rad(20.0))
+	sim._update_aim()
+	_check(str(sim.player["aim_target"]) == "", "扇形外 20° 敌人不应锁定")
 
 
 func _test_movement_animation_state() -> void:

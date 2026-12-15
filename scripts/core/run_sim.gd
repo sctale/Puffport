@@ -568,17 +568,48 @@ func _update_partner(dt: float) -> void:
 func _update_aim() -> void:
 	var origin := Vector2(float(player["x"]), float(player["y"]))
 	var moving := input_strength > 0.02
-	var direction := aim_override if aim_override.length_squared() > 0.001 else (input_vector if moving else Vector2(float(player["dir"].x), float(player["dir"].y)))
-	if direction.length_squared() < 0.001:
-		direction = Vector2(float(player["facing"]), 0.0)
-	direction = direction.normalized()
-	# 手动瞄准：只朝移动方向或最后朝向射击，不扫描、不锁定敌人。
-	player["aim_target"] = ""
-	player["aim_x"] = origin.x + direction.x * float(tuning.get("manual_aim_distance", 12.0))
-	player["aim_y"] = origin.y + direction.y * float(tuning.get("manual_aim_distance", 12.0))
+	var base_direction := aim_override if aim_override.length_squared() > 0.001 else (input_vector if moving else Vector2(float(player["dir"].x), float(player["dir"].y)))
+	if base_direction.length_squared() < 0.001:
+		base_direction = Vector2(float(player["facing"]), 0.0)
+	base_direction = base_direction.normalized()
+	# 前方 30° 扇形自动锁定：只锁定基准朝向前方 ±15°、12 m 内、有视线的最近机器人。
+	var target := _find_auto_target(origin, base_direction)
+	var direction := base_direction
+	if not target.is_empty():
+		var target_pos := Vector2(float(target["x"]), float(target["y"]))
+		direction = (target_pos - origin).normalized()
+		player["aim_target"] = str(target["id"])
+		player["aim_x"] = target_pos.x
+		player["aim_y"] = target_pos.y
+	else:
+		player["aim_target"] = ""
+		player["aim_x"] = origin.x + base_direction.x * float(tuning.get("manual_aim_distance", 12.0))
+		player["aim_y"] = origin.y + base_direction.y * float(tuning.get("manual_aim_distance", 12.0))
 	player["aim_angle"] = atan2(direction.y, direction.x)
 	player["face_angle"] = float(player["aim_angle"])
 	player["facing"] = 1 if direction.x >= 0.0 else -1
+
+
+func _find_auto_target(origin: Vector2, base_direction: Vector2) -> Dictionary:
+	var cone_half := deg_to_rad(float(tuning.get("auto_aim_cone_deg", 30.0)) * 0.5)
+	var max_range := float(tuning.get("auto_aim_range", 12.0))
+	var best: Dictionary = {}
+	var best_distance := max_range
+	for enemy in enemies:
+		if not bool(enemy["alive"]) or float(enemy["dying"]) > 0.0:
+			continue
+		var ep := Vector2(float(enemy["x"]), float(enemy["y"]))
+		var to_enemy := ep - origin
+		var distance := to_enemy.length()
+		if distance < 0.01 or distance > best_distance:
+			continue
+		if absf(base_direction.angle_to(to_enemy / distance)) > cone_half:
+			continue
+		if not geometry.has_line_of_sight(origin, ep, 0.5):
+			continue
+		best = enemy
+		best_distance = distance
+	return best
 
 
 func _aim_origin() -> Vector2:
