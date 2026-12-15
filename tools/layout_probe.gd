@@ -123,6 +123,10 @@ func _audit_screen(main: Node, screen_name: String, setup: Callable, required_bu
 	_audit_visible_controls(main.ui.root, screen_name, viewport_rect)
 	if screen_name.contains("/prep"):
 		_audit_weapon_cards(main, screen_name)
+		checks += 1
+		var prep_scroll: ScrollContainer = main.ui.prep_component.library_scroll
+		if prep_scroll.get_h_scroll_bar().max_value > prep_scroll.size.x + 1.0:
+			failures.append("%s 准备页出现横向溢出（右侧当前配装会被裁） max=%.1f width=%.1f" % [screen_name, prep_scroll.get_h_scroll_bar().max_value, prep_scroll.size.x])
 	if screen_name.contains("/run"):
 		_audit_hud(main, screen_name)
 	if screen_name.contains("/collection"):

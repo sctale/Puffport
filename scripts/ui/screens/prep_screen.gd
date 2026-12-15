@@ -36,6 +36,11 @@ var active_slot := 0
 var outer_panel: PanelContainer
 var left_column: VBoxContainer
 var _stage_width := 1280.0
+var _scroll_finger := -1
+var _scroll_last_y := 0.0
+var _scroll_dragged := false
+var _scroll_start_y := 0.0
+var _suppress_click := false
 
 
 func _ready() -> void:
@@ -90,6 +95,12 @@ func _build() -> void:
 
 	var main_scroll := PuffUIParts.scroll()
 	library_scroll = main_scroll
+	# 准备页只纵向滚动：内容宽度必须吃进纵向滚动条，否则右侧“当前配装”会被裁
+	# 并出现横向拖动（手机上表现为“右边显示不全 + 滑动乱跳”）。
+	main_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	main_scroll.scroll_deadzone = 10
+	# 点击武器卡后不要把滚动位置强行拉回焦点卡，否则手机上滑到一半会被弹回。
+	main_scroll.follow_focus = false
 	box.add_child(main_scroll)
 	scroll_hint = Control.new()
 	scroll_hint.name = "LibraryScrollHint"
@@ -282,6 +293,41 @@ func _build() -> void:
 	_build_details_overlay()
 
 
+func _input(event: InputEvent) -> void:
+	# 准备页触摸滚动：不依赖 ScrollContainer 的触摸分支，直接在输入层拖滚动；
+	# 起点落在卡片按钮上也能滚，且拖动结束后吞掉 release，避免误选武器。
+	if not is_visible_in_tree() or (details_overlay != null and details_overlay.visible):
+		return
+	if event is InputEventScreenTouch:
+		var touch := event as InputEventScreenTouch
+		if touch.pressed:
+			if _scroll_finger == -1 and library_scroll != null and library_scroll.get_global_rect().has_point(touch.position):
+				_scroll_finger = touch.index
+				_scroll_start_y = touch.position.y
+				_scroll_last_y = touch.position.y
+				_scroll_dragged = false
+		elif touch.index == _scroll_finger:
+			if _scroll_dragged:
+				# 不吞 release：让按钮正常复位；下一帧前忽略卡片 pressed，避免拖动误选。
+				_suppress_click = true
+				call_deferred("_clear_suppress_click")
+			_scroll_finger = -1
+			_scroll_dragged = false
+	elif event is InputEventScreenDrag:
+		var drag := event as InputEventScreenDrag
+		if drag.index == _scroll_finger and library_scroll != null:
+			if not _scroll_dragged and absf(drag.position.y - _scroll_start_y) > 8.0:
+				_scroll_dragged = true
+				_scroll_last_y = drag.position.y
+			if _scroll_dragged:
+				var delta_y := drag.position.y - _scroll_last_y
+				_scroll_last_y = drag.position.y
+				var bar := library_scroll.get_v_scroll_bar()
+				var max_scroll := maxf(0.0, bar.max_value - library_scroll.size.y)
+				library_scroll.scroll_vertical = int(clampf(float(library_scroll.scroll_vertical) - delta_y, 0.0, max_scroll))
+				get_viewport().set_input_as_handled()
+
+
 func _process(_delta: float) -> void:
 	if library_scroll == null or scroll_hint == null:
 		return
@@ -299,7 +345,7 @@ func apply_stage_width(stage_width: float) -> void:
 		outer_panel.position.x = 28.0
 		outer_panel.size.x = maxf(1224.0, stage_width - 56.0)
 	if left_column != null:
-		left_column.custom_minimum_size.x = maxf(720.0, stage_width - 56.0 - 48.0 - 20.0 - 400.0)
+		left_column.custom_minimum_size.x = maxf(720.0, stage_width - 56.0 - 48.0 - 20.0 - 400.0 - 24.0)
 	if grid != null and not PuffAccessibility.large_text:
 		grid.columns = 5 if stage_width >= 1560.0 else 4
 	if details_modal != null:
@@ -360,7 +406,13 @@ func _apply_recommended() -> void:
 	_refresh()
 
 
+func _clear_suppress_click() -> void:
+	_suppress_click = false
+
+
 func _select_weapon(weapon_id: String) -> void:
+	if _suppress_click:
+		return
 	var other := 1 - active_slot
 	if str(current_loadout["weapons"][other]["id"]) == weapon_id:
 		current_loadout["weapons"][other]["id"] = str(current_loadout["weapons"][active_slot]["id"])
