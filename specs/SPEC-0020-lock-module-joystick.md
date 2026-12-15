@@ -26,3 +26,8 @@
 - [x] 18 张截图 + sidecar；`SHOT_OK 18`。
 - [x] `build.ps1 -VersionCode 21` 出 `Puffport-v0.9.5.apk`，`APK_OK`；推送 GitHub、发布 Release、同步工坊。
 - [x] README/CHANGELOG/SCREEN_SPEC/SPEC 同步 + tag。
+
+## 5. 发布记录（2026-12-16）
+
+- GitHub Release `v0.9.5`（Latest）：`Puffport-v0.9.5.apk`，28,198,488 字节，SHA-256 `07dc243cc75441768e502c07ff57c40ca5c6fe255edcfb81bd5ef6bfeede9137`。
+- 工坊 `site-data.js` 的 puffport 条目升到 0.9.5；`verify-site.mjs` 联网检查：GitHub 直链 7/7 200、gh-proxy.com 7/7 可用；**未通过项**：ghfast.top 本机不可达（已知，用户要求保留两条加速节点，备用保留不删），按 `--skip-links` 通过后发布。
