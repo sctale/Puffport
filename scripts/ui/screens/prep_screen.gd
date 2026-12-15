@@ -4,6 +4,7 @@ extends Control
 signal back_requested
 signal launch_requested(loadout: Dictionary)
 signal test_range_requested(loadout: Dictionary)
+signal level_toggle_requested
 signal loadout_changed(loadout: Dictionary, active_slot: int)
 
 var back_button: Button
@@ -28,6 +29,8 @@ var tool_buttons: Array[Dictionary] = []
 var grid: GridContainer
 var library_scroll: ScrollContainer
 var scroll_hint: Control
+var level_button: Button
+var level_id := "level_01"
 var current_loadout: Dictionary = {}
 var active_slot := 0
 var outer_panel: PanelContainer
@@ -37,6 +40,7 @@ var _stage_width := 1280.0
 
 func _ready() -> void:
 	name = "Prep"
+	size = Vector2(1280, 720)
 	visible = false
 	_build()
 
@@ -74,6 +78,11 @@ func _build() -> void:
 	title_box.add_child(title_label)
 	title_box.add_child(PuffUIParts.label("先选主武器，再切副武器；同枪自动交换", "body_sm", PuffDesignTokens.color("ink_soft").to_html()))
 	header.add_child(PuffUIParts.h_expander())
+	best_label = PuffUIParts.label("最佳 0 分", "caption", PuffDesignTokens.color("success").to_html(), true)
+	level_button = PuffUIParts.button("关卡 · 旧码头", PuffDesignTokens.color("surface_soft").to_html(), false, "button_sm", 68)
+	level_button.accessibility_description = "切换关卡：旧码头 / 夜航回收港"
+	level_button.pressed.connect(func() -> void: level_toggle_requested.emit())
+	header.add_child(level_button)
 	best_label = PuffUIParts.label("最佳 0 分", "caption", PuffDesignTokens.color("success").to_html(), true)
 	best_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	best_label.size_flags_vertical = Control.SIZE_SHRINK_CENTER
@@ -285,6 +294,7 @@ func _process(_delta: float) -> void:
 func apply_stage_width(stage_width: float) -> void:
 	# 宽屏把整张准备页横向铺开：左侧武器库与右侧当前配装同时变宽。
 	_stage_width = stage_width
+	size = Vector2(stage_width, 720.0)
 	if outer_panel != null:
 		outer_panel.position.x = 28.0
 		outer_panel.size.x = maxf(1224.0, stage_width - 56.0)
@@ -308,6 +318,8 @@ func set_loadout(data: Dictionary, save_data: Dictionary) -> void:
 	current_loadout = PuffLoadout.new(data).to_dict()
 	active_slot = 0
 	best_label.text = "本机最佳 %d 分" % int(save_data.get("best_score", 0))
+	level_id = str(save_data.get("level_id", "level_01"))
+	_update_level_button()
 	if details_overlay != null:
 		details_overlay.visible = false
 	if details_box != null:
@@ -316,6 +328,16 @@ func set_loadout(data: Dictionary, save_data: Dictionary) -> void:
 		details_button.text = "改装与工具"
 	_refresh()
 	call_deferred("_reset_scroll")
+
+
+func _update_level_button() -> void:
+	if level_button == null:
+		return
+	var level_name := "旧码头"
+	if level_id == "level_02":
+		level_name = "夜航回收港"
+	level_button.text = "关卡 · %s" % level_name
+	PuffTheme.sync_button_accessibility(level_button, "切换关卡，当前 %s" % level_name)
 
 
 func _reset_scroll() -> void:

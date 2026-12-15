@@ -637,7 +637,7 @@ func _draw_shields() -> void:
 		var delta := core_pos - pv
 		var core_arrow := _next_route_delta(pv, sim.geometry.bot_route_core, core_pos)
 		objective = "目标 · 找到能量核心 %s %s" % [PuffTheme.format_distance(delta.length()), _map_arrow(core_arrow)]
-		next_step = "核心在右下塔" if has_any_loot else "靠近发光物资"
+		next_step = "跟着箭头找核心" if has_any_loot else "靠近发光物资"
 	var chip_rect := _objective_chip_rect()
 	draw_style_box(_style_objective, chip_rect)
 	draw_string(font_bold, Vector2(chip_rect.position.x + 18.0, chip_rect.position.y + 30.0), objective, HORIZONTAL_ALIGNMENT_LEFT, chip_rect.size.x - 36.0, PuffTheme.font_size("body_sm"), PuffDesignTokens.color("surface"))

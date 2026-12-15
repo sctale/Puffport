@@ -8,7 +8,7 @@ info_title | 三步玩法
 step_explore | 探索
 step_clear | 开路
 step_return | 返航
-home_mission | 目标：拿到能量核心，回左上码头。
+home_mission | 目标：拿到能量核心，回码头。
 setting_sound_on | 声音：开 ●
 setting_sound_off | 声音：关 ○
 setting_motion_on | 减少动画：开 ●

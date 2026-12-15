@@ -5,6 +5,7 @@ signal start_requested
 signal prep_back_requested
 signal launch_requested(loadout: Dictionary)
 signal test_range_requested(loadout: Dictionary)
+signal level_toggle_requested
 signal range_back_requested
 signal pause_requested
 signal resume_requested
@@ -294,6 +295,7 @@ func _connect_components() -> void:
 	prep_component.launch_requested.connect(func(data: Dictionary) -> void: launch_requested.emit(data))
 	prep_component.test_range_requested.connect(func(data: Dictionary) -> void: test_range_requested.emit(data))
 	prep_component.loadout_changed.connect(_on_prep_loadout_changed)
+	prep_component.level_toggle_requested.connect(func() -> void: level_toggle_requested.emit())
 
 	pause_component.resume_requested.connect(_resume_from_pause)
 	pause_component.home_requested.connect(_home_from_pause)

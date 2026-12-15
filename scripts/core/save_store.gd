@@ -33,6 +33,7 @@ func _defaults() -> Dictionary:
 		"sfx": 0.78,
 		"last_loadout": PuffData.default_loadout(),
 		"tutorial_seen": false,
+		"level_id": "level_01",
 		"badges": {},
 		"sound_enabled": true,
 		"reduced_motion": false,
@@ -117,6 +118,7 @@ func _validate() -> void:
 	data["reduced_motion"] = bool(data.get("reduced_motion", false))
 	data["large_text"] = bool(data.get("large_text", false))
 	data["schema_version"] = SCHEMA_VERSION
+	data["level_id"] = "level_02" if str(data.get("level_id", "level_01")) == "level_02" else "level_01"
 	var raw_collection: Variant = data.get("collection", {})
 	var clean_collection := {}
 	if typeof(raw_collection) == TYPE_DICTIONARY:

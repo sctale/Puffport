@@ -22,6 +22,7 @@ var cli_seed := -1
 var cli_large_text := false
 var cli_reduced_motion := false
 var save_profile := ""
+var current_level_id := "level_01"
 var tutorial_budget := 0.0
 var tutorial_index := 0
 var tutorial_queue: Array[Dictionary] = []
@@ -49,6 +50,7 @@ func _ready() -> void:
 	PuffAccessibility.reduced_motion = cli_reduced_motion if shot_name != "" else (bool(save.data.get("reduced_motion", false)) or cli_reduced_motion)
 	PuffAccessibility.large_text = cli_large_text if shot_name != "" else (bool(save.data.get("large_text", false)) or cli_large_text)
 	last_loadout = PuffLoadout.new(save.data.get("last_loadout", PuffData.default_loadout())).to_dict()
+	current_level_id = str(save.data.get("level_id", "level_01"))
 	best_before = int(save.data.get("best_score", 0))
 	world = PuffWorldView.new()
 	world.name = "World"
@@ -88,6 +90,7 @@ func _connect_ui() -> void:
 	ui.reduced_motion_changed.connect(_on_reduced_motion_changed)
 	ui.large_text_changed.connect(_on_large_text_changed)
 	ui.exit_run_confirmed.connect(open_home)
+	ui.level_toggle_requested.connect(_toggle_level)
 	ui.ui_click_requested.connect(func() -> void: audio.play_ui_click())
 	ui.fire_changed.connect(_on_fire_changed)
 	ui.jump_requested.connect(func() -> void:
@@ -198,7 +201,7 @@ func start_run(loadout: Dictionary, is_range: bool) -> void:
 		ui.show_run_hud(sim, world, true)
 		audio.play_music()
 	else:
-		sim = PuffRunSim.new(runtime_seed, last_loadout)
+		sim = PuffRunSim.new(runtime_seed, last_loadout, current_level_id)
 		state = "run"
 		range_mode = false
 		world.start_run(sim, false)
@@ -233,6 +236,15 @@ func _update_tutorial(delta: float) -> void:
 	if tutorial_budget >= float(entry.get("at", 0.0)):
 		ui.push_toast(str(entry.get("text", "")), str(entry.get("color", "#FFF3D6")), 4.2)
 		tutorial_index += 1
+
+
+func _toggle_level() -> void:
+	current_level_id = "level_02" if current_level_id == "level_01" else "level_01"
+	save.data["level_id"] = current_level_id
+	save.save_to_disk()
+	ui.prep_component.level_id = current_level_id
+	ui.prep_component._update_level_button()
+	ui.push_toast("切换到 %s" % str(PuffData.level(current_level_id).get("name", "关卡")), "#FFD166", 1.8)
 
 
 func leave_range() -> void:

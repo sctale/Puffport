@@ -22,6 +22,7 @@ var home_scroll_hint: Label
 
 func _ready() -> void:
 	name = "Home"
+	size = Vector2(1280, 720)
 	_build()
 
 
@@ -74,7 +75,7 @@ func _build() -> void:
 	var mission_margin := MarginContainer.new()
 	PuffUIParts.margin(mission_margin, 12, 8, 12, 8)
 	mission.add_child(mission_margin)
-	var mission_label := PuffUIParts.label("目标：拿到能量核心，回左上码头。", "caption", PuffDesignTokens.color("success").to_html(), true)
+	var mission_label := PuffUIParts.label("目标：拿到能量核心，回码头。", "caption", PuffDesignTokens.color("success").to_html(), true)
 	mission_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	mission_margin.add_child(mission_label)
 	box.add_child(PuffUIParts.spacer(4))
@@ -148,6 +149,7 @@ func apply_stage_width(stage_width: float) -> void:
 	# 宽屏只加宽左侧卡片，右侧留给港口场景；16:9 保持 636。
 	if home_panel == null:
 		return
+	size = Vector2(stage_width, 720.0)
 	var width := clampf(stage_width * 0.42, 636.0, 760.0)
 	home_panel.custom_minimum_size.x = width
 	home_panel.size.x = width

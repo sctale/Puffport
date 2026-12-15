@@ -31,7 +31,7 @@ func _build() -> void:
 	box.add_child(row)
 	row.add_child(_step("1", "探索", "靠近发光物资自动拾取。背包 6 格，豆豆 2 格。", PuffDesignTokens.color("surface").to_html()))
 	row.add_child(_step("2", "开路", "选 2 把枪。子弹朝摇杆/最后朝向；按住开火拖动可单独瞄准。盾牌只挡正面，绕侧或声波推/云鲸破盾。", PuffDesignTokens.color("surface_mint").to_html()))
-	row.add_child(_step("3", "返航", "核心在右下塔。带回后到左上门站 2 秒。", PuffDesignTokens.color("surface").to_html()))
+	row.add_child(_step("3", "返航", "找到核心后沿箭头回返航门，站 2 秒。", PuffDesignTokens.color("surface").to_html()))
 	box.add_child(PuffUIParts.spacer(4))
 	var controls := PuffUIParts.label("触屏：左摇杆移动，右侧开火（按住拖动瞄准）、冲刺、换枪、工具。\n键盘：WASD/方向键移动，空格冲刺，J 开火，Q 换枪，E 工具，R 换弹，Esc 暂停。", "caption", PuffDesignTokens.color("ink_soft").to_html())
 	controls.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
